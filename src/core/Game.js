@@ -15,7 +15,14 @@ import { WeaponSystem } from "../systems/WeaponSystem.js";
 import { ChestRewardSystem } from "../systems/ChestRewardSystem.js";
 import { TraitSystem } from "../systems/TraitSystem.js";
 import { SynergySystem } from "../systems/SynergySystem.js";
+import { BuildFamilySystem } from "../systems/BuildFamilySystem.js";
+import { createBuildFamilyEffectState } from "../systems/BuildFamilyEffects.js";
 import { HazardSystem } from "../systems/HazardSystem.js";
+import { ChestDropSystem } from "../systems/ChestDropSystem.js";
+import { BuildEvolutionSystem } from "../systems/BuildEvolutionSystem.js";
+import { MagnetSystem } from "../systems/MagnetSystem.js";
+import { BossRewardSystem } from "../systems/BossRewardSystem.js";
+import { LegendaryRelicSystem } from "../systems/LegendaryRelicSystem.js";
 import { SaveSystem } from "../systems/SaveSystem.js";
 import { MetaUpgradeSystem } from "../systems/MetaUpgradeSystem.js";
 import { ShopSystem } from "../systems/ShopSystem.js";
@@ -35,6 +42,11 @@ import { getTimeForLateGameBiomeIndex, getTimeForNextLateGameBiome } from "../co
 import { preloadEnemyArt } from "../assets/EnemyVisuals.js";
 import { getWaveForTime } from "../config/WaveDefinitions.js";
 import { getWorldForWave } from "../config/WorldDefinitions.js";
+import { applyMerchantOffer } from "../config/MerchantOfferDefinitions.js";
+import {
+  applyShrineBlessing,
+  updateShrineBlessingTimers,
+} from "../config/ShrineBlessingDefinitions.js";
 
 export class Game {
   constructor(canvas) {
@@ -71,6 +83,7 @@ export class Game {
     this.debugChat = new DebugChatSystem(this.context, this.width, this.height, this.debugEnabled);
     this.godMode = false;
     this.timeScale = 1;
+    this.hitStopTime = 0;
     this.feedback = new FeedbackSystem(this);
     this.projectilePool = new ProjectilePool();
     this.runSummary = null;
@@ -112,9 +125,13 @@ export class Game {
       } else if (this.state === "gameOver") {
         this.updateGameOver(deltaTime);
       } else if (this.state === "levelUp") {
-        this.updateLevelUp();
+        this.updateLevelUp(deltaTime);
       } else if (this.state === "chestReward") {
         this.updateChestReward(deltaTime);
+      } else if (this.state === "merchantShop") {
+        this.updateMerchantShop(deltaTime);
+      } else if (this.state === "shrineChoice") {
+        this.updateShrineChoice(deltaTime);
       } else if (this.state === "paused") {
         this.updatePaused();
       } else {
@@ -190,7 +207,9 @@ export class Game {
     }
   }
 
-  updateLevelUp() {
+  updateLevelUp(deltaTime) {
+    this.ui.tickLevelUpPresentation(deltaTime);
+
     if (this.levelUpChoices.length === 0) {
       this.state = "playing";
       this.processLevelUps();
@@ -284,17 +303,127 @@ export class Game {
     this.chestAnimation.time += deltaTime;
 
     const animationConfig = GameConfig.chests.animation;
+    const bundle = this.chestReward;
     const canContinue = this.chestAnimation.time >= animationConfig.revealDelay + 0.12;
 
     if (
-      canContinue &&
-      (this.input.wasActionJustPressed() || this.ui.consumeChestContinueClick(this.input))
+      !bundle ||
+      !canContinue ||
+      (!this.input.wasActionJustPressed() && !this.ui.consumeChestContinueClick(this.input))
     ) {
-      this.chestRewardSystem.applyReward(this, this.chestReward);
-      this.chestReward = null;
-      this.chestAnimation = null;
-      this.state = "playing";
-      this.processLevelUps();
+      return;
+    }
+
+    const current = bundle.rewards[bundle.revealIndex];
+    this.chestRewardSystem.applyReward(this, current);
+    bundle.revealIndex += 1;
+
+    if (bundle.revealIndex < bundle.rewards.length) {
+      this.chestAnimation.time = animationConfig.revealDelay * 0.4;
+      return;
+    }
+
+    this.chestReward = null;
+    this.chestAnimation = null;
+    this.state = "playing";
+    this.processLevelUps();
+  }
+
+  updateMerchantShop(deltaTime) {
+    this.feedback.update(deltaTime);
+
+    const choice = this.ui.getClickedMerchantChoice(this.input);
+
+    if (choice >= 0) {
+      const offer = this.merchantOffers?.[choice];
+
+      if (offer && applyMerchantOffer(this, offer)) {
+        offer.canAfford = false;
+        offer.purchased = true;
+      }
+    } else {
+      const keyboardChoice = this.input.getChoicePressed();
+
+      if (keyboardChoice >= 0) {
+        const offer = this.merchantOffers?.[keyboardChoice];
+
+        if (offer && applyMerchantOffer(this, offer)) {
+          offer.canAfford = false;
+          offer.purchased = true;
+        }
+      }
+    }
+
+    for (const offer of this.merchantOffers ?? []) {
+      if (!offer.purchased) {
+        offer.canAfford = (this.coins ?? 0) >= offer.cost;
+      }
+    }
+
+    if (
+      this.input.wasActionJustPressed()
+      || this.ui.consumeMerchantSkipClick(this.input)
+    ) {
+      this.closeMerchantShop();
+    }
+  }
+
+  updateShrineChoice(deltaTime) {
+    this.feedback.update(deltaTime);
+
+    const choice = this.ui.getClickedShrineChoice(this.input);
+
+    if (choice >= 0) {
+      const blessing = this.shrineBlessings?.[choice];
+
+      if (blessing) {
+        applyShrineBlessing(this, blessing.id);
+      }
+
+      this.closeShrineChoice();
+      return;
+    }
+
+    const keyboardChoice = this.input.getChoicePressed();
+
+    if (keyboardChoice >= 0) {
+      const blessing = this.shrineBlessings?.[keyboardChoice];
+
+      if (blessing) {
+        applyShrineBlessing(this, blessing.id);
+      }
+
+      this.closeShrineChoice();
+      return;
+    }
+
+    if (
+      this.input.wasActionJustPressed()
+      || this.ui.consumeShrineSkipClick(this.input)
+    ) {
+      this.closeShrineChoice();
+    }
+  }
+
+  closeMerchantShop() {
+    const instanceId = this.merchantEventInstanceId;
+    this.merchantOffers = null;
+    this.merchantEventInstanceId = null;
+    this.state = "playing";
+
+    if (instanceId != null) {
+      this.spawner.getRunDirector().endEventInstance(instanceId, this);
+    }
+  }
+
+  closeShrineChoice() {
+    const instanceId = this.shrineEventInstanceId;
+    this.shrineBlessings = null;
+    this.shrineEventInstanceId = null;
+    this.state = "playing";
+
+    if (instanceId != null) {
+      this.spawner.getRunDirector().endEventInstance(instanceId, this);
     }
   }
 
@@ -317,11 +446,15 @@ export class Game {
       return;
     }
 
-    const step = deltaTime * this.timeScale;
+    this.hitStopTime = Math.max(0, this.hitStopTime - deltaTime);
+    const hitStopFactor = this.hitStopTime > 0 ? 0.08 : 1;
+    const step = deltaTime * this.timeScale * hitStopFactor;
 
     this.survivalTime += step;
     this.updateScreenShake(step);
     this.feedback.update(step);
+
+    updateShrineBlessingTimers(this, step);
 
     // Player mechanics: mouse/touch aim, dash (Shift/Space), manual Ink Flick (left click / touch action).
     const aim = this.input.getWorldAimDirection(this.player.position, this.camera);
@@ -331,7 +464,8 @@ export class Game {
       this.player.tryDash(this.input);
     }
 
-    this.player.update(step, this.input);
+    this.player.update(step, this.input, this);
+    this.player.updateFeel(step, this.feedback);
 
     if (this.input.consumeManualShootClick()) {
       this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
@@ -342,7 +476,7 @@ export class Game {
     }
 
     this.applyPlayerWorldWrap();
-    this.camera.follow(this.player.position);
+    this.camera.follow(this.player.position, step);
     this.spawner.update(step, this);
 
     for (const enemy of this.enemies) {
@@ -351,13 +485,15 @@ export class Game {
 
     this.traitSystem.update(step, this);
     this.synergySystem.update(step);
+    this.buildEvolutionSystem?.update(step, this);
+    this.magnetSystem.update(step, this);
     this.hazardSystem.update(step, this);
 
     for (const projectile of this.projectiles) {
       projectile.update(step);
 
-      if (isOffScreen(projectile.position, this.camera, this.width, this.height)) {
-        projectile.isDead = true;
+      if (projectile.alive && isOffScreen(projectile.position, this.camera, this.width, this.height)) {
+        projectile.beginExpire();
       }
     }
 
@@ -374,14 +510,18 @@ export class Game {
     }
 
     for (const chest of this.chests) {
-      chest.update(step);
+      chest.update(step, this.player, this);
+    }
+
+    for (const label of this.floatingLabels) {
+      label.update(step);
     }
 
     this.collisionSystem.prepareFrame(this.enemies);
     this.weaponSystem.update(step, this);
     this.collisionSystem.update(step, this);
     if (this.applyPlayerWorldWrap()) {
-      this.camera.follow(this.player.position);
+      this.camera.follow(this.player.position, step);
     }
     this.removeDeadEntities();
     this.processLevelUps();
@@ -491,6 +631,8 @@ export class Game {
       this.state === "paused" ||
       this.state === "levelUp" ||
       this.state === "chestReward" ||
+      this.state === "merchantShop" ||
+      this.state === "shrineChoice" ||
       this.state === "gameOver";
 
     if (!isGameplayView) {
@@ -499,6 +641,7 @@ export class Game {
     this.renderer.setShake(this.screenShake);
     this.renderer.drawBackground(this.camera, this.worldMap, this.cachedRenderWorld, {
       bossActive: this.bossActive,
+      runEventOverlays: this.spawner.getRunDirector().getVisualOverlays(),
     });
     this.drawBiomeTransitionTint();
     this.biomeAmbience.draw(this.context, this.camera);
@@ -506,7 +649,9 @@ export class Game {
     this.renderer.drawProjectiles(this.projectiles, this.camera);
     this.renderer.drawXPGems(this.xpGems, this.camera);
     this.renderer.drawCoinPickups(this.coinPickups, this.camera);
+    this.renderer.drawMagnetPickups(this.magnetSystem.pickups, this.camera);
     this.renderer.drawChests(this.chests, this.camera);
+    this.renderer.drawRunEventMarkers(this.spawner.getRunDirector().getEventMarkers(), this.camera);
     this.renderer.drawHazards(this.hazardSystem.hazards, this.camera);
     this.renderer.drawEnemies(this.enemies, this.camera);
     this.renderer.drawEnemyProjectiles(this.hazardSystem.projectiles, this.camera);
@@ -520,6 +665,7 @@ export class Game {
       );
     }
     this.renderer.drawParticles(this.feedback.particles, this.camera);
+    this.renderer.drawFloatingLabels(this.floatingLabels, this.camera);
     this.renderer.drawDamageNumbers(this.damageNumbers, this.camera);
     this.renderer.drawBossHealthBar(this.enemies, this.width);
     this.renderer.resetTransform();
@@ -537,12 +683,17 @@ export class Game {
       playerXP: this.player.xp,
       playerXPToNextLevel: this.player.xpToNextLevel,
       weapons: this.weaponSystem.getOwnedWeaponSummary(),
-      passives: this.passiveSystem.getOwnedPassiveSummary(),
+      passives: [
+        ...this.passiveSystem.getOwnedPassiveSummary(),
+        ...this.buildEvolutionSystem.getEvolvedSummary(),
+      ],
+      evolutionHints: this.buildEvolutionSystem.getEvolutionHints(this),
       coins: this.coins,
       wave: this.spawner.getWaveDirector().getDisplayInfo(this.survivalTime),
       waveAnnouncement:
         this.spawner.getBossDirector().getAnnouncement() ??
         this.spawner.getWaveDirector().getAnnouncement(),
+      runEventNotification: this.spawner.getRunDirector().getNotification(),
       muted: this.feedback.isMuted(),
       volume: this.feedback.getVolume(),
       lowHealthPulse: this.feedback.getLowHealthPulse(),
@@ -550,17 +701,27 @@ export class Game {
       manualShotCooldownProgress: this.weaponSystem.getManualShotCooldownProgress(),
       projectileCount: this.projectiles.length,
       particleCount: this.feedback.particles.particles.length,
-      pickupCount: this.xpGems.length + this.coinPickups.length,
+      pickupCount: this.xpGems.length + this.coinPickups.length + this.magnetSystem.pickups.length,
       showPauseButton: this.state === "playing",
       showPerfStats: this.ui.showPerfStats,
+      buildFamilyRows: this.buildFamilySystem.getPanelRows(this),
+      evolutionProgress: this.buildEvolutionSystem.getTrackedEvolutionProgress(this),
     });
 
     if (this.state === "levelUp") {
-      this.ui.drawLevelUp(this.levelUpChoices);
+      this.ui.drawLevelUp(this.levelUpChoices, this.input);
     }
 
     if (this.state === "chestReward") {
       this.ui.drawChestReward(this.chestReward, this.chestAnimation);
+    }
+
+    if (this.state === "merchantShop") {
+      this.ui.drawMerchantShop(this.merchantOffers, this, this.input);
+    }
+
+    if (this.state === "shrineChoice") {
+      this.ui.drawShrineChoice(this.shrineBlessings, this.input);
     }
 
     if (this.state === "gameOver") {
@@ -582,13 +743,30 @@ export class Game {
     this.input.drawTouchControls(this.context, this.state);
   }
 
+  removeDeadEnemies() {
+    let writeIndex = 0;
+
+    for (const enemy of this.enemies) {
+      if (enemy.isDead && enemy.deathLinger <= 0) {
+        continue;
+      }
+
+      this.enemies[writeIndex] = enemy;
+      writeIndex += 1;
+    }
+
+    this.enemies.length = writeIndex;
+  }
+
   removeDeadEntities() {
-    removeDeadInPlace(this.enemies);
+    this.removeDeadEnemies();
     removeDeadInPlace(this.projectiles, (projectile) => this.projectilePool.release(projectile));
     removeDeadInPlace(this.damageNumbers);
     removeDeadInPlace(this.xpGems);
     removeDeadInPlace(this.coinPickups);
     removeDeadInPlace(this.chests);
+    removeDeadInPlace(this.floatingLabels);
+    this.magnetSystem.removeDeadPickups();
   }
 
   resetRun() {
@@ -607,6 +785,22 @@ export class Game {
       moveSpeedMultiplier: 1,
       pickupRangeMultiplier: 1,
     };
+    this.runEventXpMultiplier = 1;
+    this.runEventResourceMultiplier = 1;
+    this.runEventSpawnIntervalMultiplier = 1;
+    this.runEventEnemyDamageMultiplier = 1;
+    this.runBlessingModifiers = {
+      enemySpeedMultiplier: 1,
+      damageTakenMultiplier: 1,
+      critThresholdBonus: 0,
+      enemyDamageMultiplier: 1,
+    };
+    this.shrineBlessingTimers = [];
+    this.merchantOffers = null;
+    this.merchantEventInstanceId = null;
+    this.shrineBlessings = null;
+    this.shrineEventInstanceId = null;
+    this.hitStopTime = 0;
     this.screenShake = { amount: 0, time: 0, duration: 0 };
     this.feedback.clearRunEffects();
     this.player = new Player(0, 0, this.saveData.selectedCharacter ?? "puzas");
@@ -616,6 +810,8 @@ export class Game {
     this.xpGems = [];
     this.coinPickups = [];
     this.chests = [];
+    this.floatingLabels = [];
+    this.magnetSystemExtraCollectibles = [];
     this.coins = 0;
     this.levelUpChoices = [];
     this.chestReward = null;
@@ -629,9 +825,17 @@ export class Game {
     this.collisionSystem = new CollisionSystem();
     this.upgradeSystem = new UpgradeSystem();
     this.chestRewardSystem = new ChestRewardSystem();
+    this.chestDropSystem = new ChestDropSystem();
     this.traitSystem = new TraitSystem();
     this.synergySystem = new SynergySystem();
+    this.buildFamilySystem = new BuildFamilySystem();
+    this.buildFamilySystem.bindEffectsState(createBuildFamilyEffectState());
+    this.buildEvolutionSystem = new BuildEvolutionSystem();
+    this.legendaryRelicSystem = new LegendaryRelicSystem();
+    this.bossRewardSystem = new BossRewardSystem();
+    this.magnetSystem = new MagnetSystem();
     this.hazardSystem = new HazardSystem();
+    this.hazardSystem.reset();
     this.metaUpgradeSystem.applyToRun(this);
     applyCharacterToRun(this);
     this.worldMap.applyWorld(getWorldForWave(getWaveForTime(0)));
@@ -639,7 +843,7 @@ export class Game {
     this.cachedRenderWorldId = this.cachedRenderWorld.id;
     this.bossActive = false;
     this.biomeTransition.time = 0;
-    this.camera.follow(this.player.position);
+    this.camera.snapTo(this.player.position);
     this.syncGodMode();
   }
 
@@ -718,6 +922,8 @@ export class Game {
       return;
     }
 
+    this.magnetSystem.trySpawnFromChest(this, chest.position.x, chest.position.y);
+
     // Blood Price trait: stronger rewards, but opening costs HP unless already low.
     const bloodPrice = this.traitSystem?.hasBloodPrice() ?? false;
 
@@ -726,7 +932,19 @@ export class Game {
       this.player.health = Math.max(1, this.player.health - cost);
     }
 
-    this.chestReward = this.chestRewardSystem.rollReward(this, { bloodPrice });
+    this.chestReward = this.chestRewardSystem.rollRewards(this, {
+      tier: chest.tier ?? "common",
+      bloodPrice,
+    });
+
+    if (chest.bonusRewards?.length) {
+      for (const bonus of chest.bonusRewards) {
+        if (!this.chestReward.rewards.some((reward) => reward.type === bonus.type && reward.name === bonus.name)) {
+          this.chestReward.rewards.unshift(bonus);
+        }
+      }
+    }
+
     this.chestAnimation = { time: 0 };
     this.feedback.onChestOpen();
     this.state = "chestReward";
@@ -734,6 +952,10 @@ export class Game {
 
   endRun() {
     if (this.state === "gameOver" || this.godMode) {
+      return;
+    }
+
+    if (this.player.isDead && this.legendaryRelicSystem?.tryRevive(this)) {
       return;
     }
 
@@ -914,6 +1136,7 @@ export class Game {
       this.finalLevel = this.player.level;
       this.levelUpChoices = this.upgradeSystem.getChoices(3, this);
       this.ui.layoutUpgradeChoiceCards(this.levelUpChoices);
+      this.ui.beginLevelUpPresentation();
       this.feedback.onLevelUp();
       this.state = "levelUp";
       return;
@@ -941,10 +1164,12 @@ export class Game {
     this.state = "playing";
   }
 
+  addHitStop(duration) {
+    this.hitStopTime = Math.max(this.hitStopTime, duration);
+  }
+
   startScreenShake(amount, duration) {
-    this.screenShake.amount = amount;
-    this.screenShake.duration = duration;
-    this.screenShake.time = duration;
+    // Camera shake disabled.
   }
 
   updateScreenShake(deltaTime) {

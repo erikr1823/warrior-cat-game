@@ -5,6 +5,13 @@ import { getEnemyVisualSet, getEnemyRenderSize } from "../assets/EnemyVisuals.js
 import { updateEnemyModifier } from "../config/EnemyModifiers.js";
 import { getEnemyConfig } from "../config/EnemyDefinitions.js";
 
+const FACING_ANGLES = {
+  right: 0,
+  down: Math.PI / 2,
+  left: Math.PI,
+  up: -Math.PI / 2,
+};
+
 export class Enemy {
   constructor(x, y, type = "slime", modifiers = {}) {
     const config = getEnemyConfig(type);
@@ -29,6 +36,8 @@ export class Enemy {
     this.animTime = Math.random() * 2;
     this.isMoving = false;
     this.isDead = false;
+    this.deathLinger = 0;
+    this.spawnTime = GameConfig.feel?.enemySpawnDuration ?? 0.38;
     this.hitFlashTime = 0;
     this.knockbackVelocity = { x: 0, y: 0 };
     this.isElite = type === "elite";
@@ -36,8 +45,10 @@ export class Enemy {
     this.bossIndex = modifiers.bossIndex ?? 1;
     this.spriteSet = getEnemyVisualSet(visualType, enemyPack);
     this.facing = "down";
+    this.facingAngle = FACING_ANGLES.down;
+    this.targetFacingAngle = this.facingAngle;
+    this.attackAnticipation = 0;
 
-    // Elite behavior modifier state (assigned by Spawner via applyEnemyModifier).
     this.modifier = null;
     this.isEliteModified = false;
     this.modifierColor = null;
@@ -45,10 +56,15 @@ export class Enemy {
     this.damageTakenMultiplier = 1;
     this.isSplitChild = false;
     this.staticMark = 0;
-
-    // Optional behavior function (deltaTime-driven). Used by bosses for
-    // telegraphed attack patterns. Returns true if it set velocity itself.
     this.controller = null;
+    this.role = "chaser";
+    this.roleColor = null;
+    this.roleLabel = null;
+    this.roleState = null;
+    this.isRoleSplitChild = false;
+    this.isRoleMinion = false;
+    this.isTreasureGoblin = false;
+    this.isRunEventEnemy = false;
   }
 
   getCurrentSprite() {
@@ -69,6 +85,16 @@ export class Enemy {
   }
 
   update(deltaTime, player, game = null) {
+    if (this.isDead) {
+      this.deathLinger = Math.max(0, this.deathLinger - deltaTime);
+      this.animTime += deltaTime * 0.5;
+      return;
+    }
+
+    if (this.spawnTime > 0) {
+      this.spawnTime = Math.max(0, this.spawnTime - deltaTime);
+    }
+
     let handledMovement = false;
 
     if (this.modifier && game) {
@@ -86,8 +112,9 @@ export class Enemy {
       const direction = GameConfig.world.wrapWorld
         ? wrappedDirectionBetween(this.position, player.position)
         : directionBetween(this.position, player.position);
-      this.velocity.x = direction.x * this.speed + this.knockbackVelocity.x;
-      this.velocity.y = direction.y * this.speed + this.knockbackVelocity.y;
+      const speedMult = game?.runBlessingModifiers?.enemySpeedMultiplier ?? 1;
+      this.velocity.x = direction.x * this.speed * speedMult + this.knockbackVelocity.x;
+      this.velocity.y = direction.y * this.speed * speedMult + this.knockbackVelocity.y;
     }
 
     this.position.x += this.velocity.x * deltaTime;
@@ -95,6 +122,7 @@ export class Enemy {
     this.knockbackVelocity.x *= Math.max(0, 1 - GameConfig.enemies.knockbackFriction * deltaTime);
     this.knockbackVelocity.y *= Math.max(0, 1 - GameConfig.enemies.knockbackFriction * deltaTime);
     this.hitFlashTime = Math.max(0, this.hitFlashTime - deltaTime);
+    this.attackAnticipation = Math.max(0, this.attackAnticipation - deltaTime);
     this.animTime += deltaTime;
 
     const speed = Math.hypot(this.velocity.x, this.velocity.y);
@@ -104,6 +132,10 @@ export class Enemy {
       this.updateFacing({ x: this.velocity.x / speed, y: this.velocity.y / speed });
     }
 
+    const turnSpeed = GameConfig.feel?.enemyTurnSmoothing ?? 12;
+    const angleDelta = normalizeAngle(this.targetFacingAngle - this.facingAngle);
+    this.facingAngle += angleDelta * Math.min(1, deltaTime * turnSpeed);
+
     if (this.staticMark > 0) {
       this.staticMark = Math.max(0, this.staticMark - deltaTime);
     }
@@ -112,10 +144,11 @@ export class Enemy {
   updateFacing(movement) {
     if (Math.abs(movement.x) > Math.abs(movement.y)) {
       this.facing = movement.x > 0 ? "right" : "left";
-      return;
+    } else {
+      this.facing = movement.y > 0 ? "down" : "up";
     }
 
-    this.facing = movement.y > 0 ? "down" : "up";
+    this.targetFacingAngle = FACING_ANGLES[this.facing] ?? 0;
   }
 
   takeDamage(amount, direction) {
@@ -123,8 +156,9 @@ export class Enemy {
     this.hitFlashTime = GameConfig.enemies.hitFlashTime;
     this.applyKnockback(direction, GameConfig.enemies.knockbackForce);
 
-    if (this.health <= 0) {
+    if (this.health <= 0 && !this.isDead) {
       this.isDead = true;
+      this.deathLinger = GameConfig.feel?.enemyDeathFade ?? 0.34;
     }
   }
 
@@ -132,4 +166,37 @@ export class Enemy {
     this.knockbackVelocity.x += direction.x * force;
     this.knockbackVelocity.y += direction.y * force;
   }
+
+  getSpawnScale() {
+    const duration = GameConfig.feel?.enemySpawnDuration ?? 0.38;
+
+    if (duration <= 0 || this.spawnTime <= 0) {
+      return 1;
+    }
+
+    const progress = 1 - this.spawnTime / duration;
+    return 0.35 + progress * 0.65;
+  }
+
+  getDeathAlpha() {
+    const duration = GameConfig.feel?.enemyDeathFade ?? 0.34;
+
+    if (!this.isDead || duration <= 0) {
+      return 1;
+    }
+
+    return Math.max(0, this.deathLinger / duration);
+  }
+}
+
+function normalizeAngle(angle) {
+  while (angle > Math.PI) {
+    angle -= Math.PI * 2;
+  }
+
+  while (angle < -Math.PI) {
+    angle += Math.PI * 2;
+  }
+
+  return angle;
 }

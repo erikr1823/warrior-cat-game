@@ -1,6 +1,8 @@
 import { GameConfig } from "../config/GameConfig.js";
 import { AudioSystem } from "./AudioSystem.js";
 import { ParticleSystem } from "./ParticleSystem.js";
+import { FeelEvent, GameFeelEvents } from "./GameFeelEvents.js";
+import { FloatingLabel } from "../entities/FloatingLabel.js";
 
 const DEATH_COLORS = {
   slime: "#68a850",
@@ -34,8 +36,9 @@ export class FeedbackSystem {
   constructor(game) {
     this.game = game;
     this.audio = new AudioSystem();
-    this.particles = new ParticleSystem(GameConfig.feedback.maxParticles ?? 180);
+    this.particles = new ParticleSystem(GameConfig.feedback.maxParticles ?? 220);
     this.lowHealthPulse = 0;
+    this.dustCooldown = 0;
     this.syncSettingsFromSave();
   }
 
@@ -99,6 +102,7 @@ export class FeedbackSystem {
   update(deltaTime) {
     this.audio.update(deltaTime);
     this.particles.update(deltaTime);
+    this.dustCooldown = Math.max(0, this.dustCooldown - deltaTime);
 
     const player = this.game.player;
     if (player && player.maxHealth > 0) {
@@ -118,22 +122,53 @@ export class FeedbackSystem {
 
   onShoot() {
     this.audio.play("shoot");
+    GameFeelEvents.emit(FeelEvent.Shoot);
   }
 
-  onEnemyHit(enemy) {
+  onEnemyHit(enemy, options = {}) {
+    const { isCrit = false, x = enemy.position.x, y = enemy.position.y } = options;
+
+    this.particles.emitSparkles(x, y, isCrit ? "#ffe09a" : "#fff4dc", isCrit ? 6 : 3);
+    this.particles.emitBurst(x, y, isCrit ? "#ffb347" : "#ffd27e", isCrit ? 5 : 3, {
+      speed: isCrit ? 120 : 80,
+      size: isCrit ? 4 : 3,
+      life: 0.18,
+      gravity: 140,
+    });
     this.audio.play("enemyHit");
+    GameFeelEvents.emit(isCrit ? FeelEvent.Crit : FeelEvent.Hit, { enemy, isCrit, x, y });
+
+    if (isCrit) {
+      this.game.startScreenShake(
+        GameConfig.feel?.critShakeAmount ?? 3,
+        GameConfig.feel?.critShakeDuration ?? 0.1,
+      );
+      this.game.addHitStop(GameConfig.feel?.hitStopCritDuration ?? 0.055);
+    } else {
+      this.game.addHitStop(GameConfig.feel?.hitStopDuration ?? 0.04);
+    }
   }
 
   onEnemyDeath(enemy) {
     const color = DEATH_COLORS[enemy.type] ?? "#72db77";
-    const count = enemy.isBoss ? 18 : enemy.isElite ? 12 : 8;
+    const count = enemy.isBoss ? 22 : enemy.isElite || enemy.isEliteModified ? 14 : 10;
 
     this.particles.emitBurst(enemy.position.x, enemy.position.y, color, count, {
-      speed: enemy.isBoss ? 190 : 150,
+      speed: enemy.isBoss ? 210 : enemy.isElite || enemy.isEliteModified ? 175 : 155,
       size: enemy.isBoss ? 7 : 5,
-      life: enemy.isBoss ? 0.55 : 0.42,
+      life: enemy.isBoss ? 0.58 : 0.45,
     });
+    this.particles.emitSparkles(enemy.position.x, enemy.position.y, "#fff4dc", enemy.isBoss ? 12 : 7);
+
+    if (enemy.isElite || enemy.isEliteModified) {
+      this.game.startScreenShake(
+        GameConfig.feel?.eliteDeathShakeAmount ?? 4,
+        GameConfig.feel?.eliteDeathShakeDuration ?? 0.14,
+      );
+    }
+
     this.audio.play("enemyDeath");
+    GameFeelEvents.emit(FeelEvent.Death, { enemy });
   }
 
   onXPCollect(x, y, tier = "small") {
@@ -143,8 +178,65 @@ export class FeedbackSystem {
       red: "#ff5c5c",
     };
 
-    this.particles.emitSparkles(x, y, colors[tier] ?? colors.small, tier === "red" ? 10 : 6);
+    this.particles.emitSparkles(x, y, colors[tier] ?? colors.small, tier === "red" ? 12 : 8);
+    this.particles.emitBurst(x, y, colors[tier] ?? colors.small, tier === "red" ? 8 : 5, {
+      speed: 95,
+      size: 4,
+      life: 0.28,
+      gravity: 60,
+    });
     this.audio.play("xpPickup");
+    GameFeelEvents.emit(FeelEvent.Pickup, { x, y, tier });
+  }
+
+  onCoinCollect(x, y, amount = 1) {
+    this.particles.emitSparkles(x, y, "#ffe09a", 6);
+    GameFeelEvents.emit(FeelEvent.CoinPickup, { x, y, amount });
+  }
+
+  onMagnetSpawn(x, y, source = "unknown") {
+    this.particles.emitSparkles(x, y, "#43a9ff", 8);
+    this.particles.emitBurst(x, y, "#9ad8ff", 10, {
+      speed: 70,
+      size: 4,
+      life: 0.35,
+      gravity: 20,
+    });
+    this.audio.play("magnetSpawn");
+    GameFeelEvents.emit(FeelEvent.MagnetSpawn, { x, y, source });
+  }
+
+  emitMagnetSparkle(x, y) {
+    this.particles.emitSparkles(x, y, "#b8dcff", 3);
+  }
+
+  onMagnetPickup(x, y) {
+    this.particles.emitBurst(x, y, "#43a9ff", 28, {
+      speed: 260,
+      size: 7,
+      life: 0.72,
+      gravity: 40,
+    });
+    this.particles.emitSparkles(x, y, "#9ad8ff", 16);
+    this.game.floatingLabels.push(
+      new FloatingLabel(x, y - 24, "MAGNET!", {
+        color: "#9ad8ff",
+        outline: "#102030",
+        life: 1.2,
+        velocityY: -88,
+      }),
+    );
+    this.game.startScreenShake(8, 0.22);
+    this.audio.play("magnetPickup");
+    GameFeelEvents.emit(FeelEvent.MagnetPickup, { x, y });
+  }
+
+  onMagnetCollecting() {
+    this.audio.play("magnetCollecting");
+    GameFeelEvents.emit(FeelEvent.MagnetCollecting, {
+      x: this.game.player.position.x,
+      y: this.game.player.position.y,
+    });
   }
 
   onPlayerDamage() {
@@ -153,10 +245,23 @@ export class FeedbackSystem {
       GameConfig.feedback.screenShakeDamageDuration,
     );
     this.audio.play("playerDamage");
+    GameFeelEvents.emit(FeelEvent.PlayerDamage);
   }
 
   onLevelUp() {
+    this.game.startScreenShake(
+      GameConfig.feel?.levelUpShakeAmount ?? 5,
+      GameConfig.feel?.levelUpShakeDuration ?? 0.22,
+    );
+    this.particles.emitBurst(
+      this.game.player.position.x,
+      this.game.player.position.y,
+      "#ffe09a",
+      14,
+      { speed: 130, size: 5, life: 0.4, gravity: 90 },
+    );
     this.audio.play("levelUp");
+    GameFeelEvents.emit(FeelEvent.LevelUp);
   }
 
   onChestOpen() {
@@ -165,6 +270,75 @@ export class FeedbackSystem {
       GameConfig.feedback.screenShakeChestDuration ?? 0.18,
     );
     this.audio.play("chestOpen");
+    GameFeelEvents.emit(FeelEvent.ChestOpen);
+  }
+
+  onChestSpawn(x, y, tierDef) {
+    this.particles.emitSparkles(x, y, tierDef?.color ?? "#ffe09a", 8);
+    this.particles.emitBurst(x, y, tierDef?.color ?? "#ffe09a", 6, {
+      speed: 90,
+      size: 4,
+      life: 0.35,
+      gravity: 50,
+    });
+  }
+
+  emitChestSparkle(x, y, color = "#ffe09a") {
+    this.particles.emitSparkles(x, y, color, 2);
+  }
+
+  onBossSpawn(boss) {
+    this.game.startScreenShake(
+      GameConfig.feel?.bossSpawnShakeAmount ?? 6,
+      GameConfig.feel?.bossSpawnShakeDuration ?? 0.28,
+    );
+    GameFeelEvents.emit(FeelEvent.BossSpawn, { boss });
+  }
+
+  onBossAttack(x, y) {
+    this.game.startScreenShake(
+      GameConfig.feel?.bossAttackShakeAmount ?? 3.5,
+      GameConfig.feel?.bossAttackShakeDuration ?? 0.12,
+    );
+    GameFeelEvents.emit(FeelEvent.BossAttack, { x, y });
+  }
+
+  onBossPhaseChange(boss, phase, phaseDef) {
+    const x = boss.position.x;
+    const y = boss.position.y;
+    this.particles.emitBurst(x, y, "#ff5a4a", 22, {
+      speed: 260,
+      size: 8,
+      life: 0.55,
+      gravity: 40,
+    });
+    this.particles.emitBurst(x, y, "#ffe09a", 14, {
+      speed: 180,
+      size: 6,
+      life: 0.45,
+      gravity: 30,
+    });
+    this.game.startScreenShake(
+      GameConfig.bosses?.phaseShakeAmount ?? 5,
+      GameConfig.bosses?.phaseShakeDuration ?? 0.2,
+    );
+    boss.hitFlashTime = (GameConfig.enemies.hitFlashTime ?? 0.12) * 2.5;
+    GameFeelEvents.emit(FeelEvent.BossAttack, { x, y, phase });
+  }
+
+  onBossDefeated(boss) {
+    const x = boss.position.x;
+    const y = boss.position.y;
+    this.particles.emitBurst(x, y, "#ffe09a", 32, {
+      speed: 320,
+      size: 9,
+      life: 0.75,
+      gravity: 60,
+    });
+    this.particles.emitSparkles(x, y, "#fff4dc", 20);
+    this.game.addHitStop(GameConfig.bosses?.defeatHitStop ?? 0.1);
+    this.audio.play("chestOpen");
+    GameFeelEvents.emit(FeelEvent.BossSpawn, { boss, defeated: true });
   }
 
   onWeaponEvolution() {
@@ -180,6 +354,33 @@ export class FeedbackSystem {
       GameConfig.feedback.screenShakeEvolutionDuration ?? 0.32,
     );
     this.audio.play("evolution");
+    GameFeelEvents.emit(FeelEvent.Evolution);
+  }
+
+  onBuildEvolution(evolution) {
+    const player = this.game.player;
+    const color = evolution?.color ?? "#ffe09a";
+    this.particles.emitBurst(player.position.x, player.position.y, color, 24, {
+      speed: 230,
+      size: 7,
+      life: 0.72,
+      gravity: 70,
+    });
+    this.game.startScreenShake(
+      GameConfig.feedback.screenShakeEvolutionAmount ?? 10,
+      GameConfig.feedback.screenShakeEvolutionDuration ?? 0.32,
+    );
+    this.audio.play("evolution");
+    GameFeelEvents.emit(FeelEvent.Evolution);
+  }
+
+  spawnBurst(x, y, color, count = 6) {
+    this.particles.emitBurst(x, y, color, count, {
+      speed: 140,
+      size: 5,
+      life: 0.45,
+      gravity: 60,
+    });
   }
 
   onGameOver() {
@@ -188,10 +389,35 @@ export class FeedbackSystem {
 
   onBiomeTransition() {
     this.audio.play("biomeTransition");
+    GameFeelEvents.emit(FeelEvent.BiomeTransition);
   }
 
   onWorldWrap(position) {
     this.particles.emitSparkles(position.x, position.y, "#b8dcff", 8);
+  }
+
+  maybeEmitSprintDust(player) {
+    if (!player?.isMoving || this.dustCooldown > 0) {
+      return;
+    }
+
+    const sprinting = player.dashDuration > 0 || player.traitSpeedBoostTime > 0;
+    if (!sprinting) {
+      return;
+    }
+
+    this.dustCooldown = 0.07;
+    this.particles.emitBurst(player.position.x, player.position.y + 18, "#8a7868", 3, {
+      speed: 36,
+      size: 4,
+      life: 0.22,
+      gravity: 40,
+      drag: 0.88,
+    });
+  }
+
+  emitImpact(x, y, color = "#ffd27e", count = 4) {
+    this.particles.emitSparkles(x, y, color, count);
   }
 
   getLowHealthPulse() {

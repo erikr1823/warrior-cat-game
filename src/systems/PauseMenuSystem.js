@@ -247,7 +247,7 @@ export class PauseMenuSystem {
       rowY += 34;
     } else {
       for (const weapon of info.weapons) {
-        ctx.fillText(`• ${weapon.name}  Lv ${weapon.level}`, leftX, rowY);
+        ctx.fillText(`• ${weapon.name}  ${weapon.rankLabel ?? `Rank ${weapon.level}`}`, leftX, rowY);
         rowY += 32;
       }
     }
@@ -259,7 +259,7 @@ export class PauseMenuSystem {
       rowY += 34;
     } else {
       for (const passive of info.passives) {
-        ctx.fillText(`• ${passive.name}  Lv ${passive.level}`, leftX, rowY);
+        ctx.fillText(`• ${passive.name}  ${passive.rankLabel ?? `Rank ${passive.level}`}`, leftX, rowY);
         rowY += 32;
       }
     }

@@ -3,9 +3,23 @@ import { GameConfig } from "../config/GameConfig.js";
 import { getGodModeDamage, isGodMode } from "../debug/GodMode.js";
 import { DamageNumber } from "../entities/DamageNumber.js";
 import { XPGem } from "../entities/XPGem.js";
-import { Chest } from "../entities/Chest.js";
 import { CoinPickup } from "../entities/CoinPickup.js";
 import { onEnemyModifierDeath } from "../config/EnemyModifiers.js";
+import { onEnemyRoleDeath } from "./EnemyRoleBehaviors.js";
+import {
+  computeCrit,
+  onBuildEvolutionHit,
+  onBuildEvolutionKill,
+  bindBuildEvolutionDamageEnemy,
+  getShadowFormDamageMultiplier,
+} from "./BuildEvolutionEffects.js";
+import {
+  bindBuildFamilyDamageEnemy,
+  getBuildFamilyDamageMultiplier,
+  onBuildFamilyEnemyDeath,
+  onBuildFamilyHit,
+} from "./BuildFamilyEffects.js";
+import { updateBossPhase } from "./BossPhaseSystem.js";
 
 export function damageEnemy(game, enemy, damage, direction = null) {
   if (enemy.isDead) {
@@ -14,16 +28,30 @@ export function damageEnemy(game, enemy, damage, direction = null) {
 
   const hitDirection = direction ?? directionBetween(game.player.position, enemy.position);
   const runMultiplier = game.runModifiers?.damageMultiplier ?? 1;
+  const eventMultiplier = game.runEventDamageMultiplier ?? 1;
   const traitMultiplier = game.traitSystem?.getCombatDamageMultiplier(game, enemy) ?? 1;
   const synergyMultiplier = game.synergySystem?.getDamageMultiplier() ?? 1;
+  const familyMultiplier = getBuildFamilyDamageMultiplier(game);
+  const evolutionMultiplier = getShadowFormDamageMultiplier(game);
+  const legendaryMultiplier = game.legendaryRelicSystem?.getOutgoingDamageMultiplier(game) ?? 1;
   const resistance = enemy.damageTakenMultiplier ?? 1;
   const baseDamage = Math.max(
     1,
-    Math.round(damage * runMultiplier * traitMultiplier * synergyMultiplier * resistance),
+    Math.round(
+      damage
+        * runMultiplier
+        * eventMultiplier
+        * traitMultiplier
+        * synergyMultiplier
+        * familyMultiplier
+        * evolutionMultiplier
+        * legendaryMultiplier
+        * resistance,
+    ),
   );
   const finalDamage = isGodMode(game) ? getGodModeDamage(game, baseDamage, enemy) : baseDamage;
+  const isCrit = computeCrit(game, enemy, finalDamage);
 
-  // Feed Arcane Overflow (trait) hit counter; suppressed during its own burst.
   game.traitSystem?.registerWeaponHit();
 
   enemy.takeDamage(finalDamage, hitDirection);
@@ -32,88 +60,114 @@ export function damageEnemy(game, enemy, damage, direction = null) {
       enemy.position.x,
       enemy.position.y - enemy.renderSize * GameConfig.feedback.damageNumberEnemyYOffsetRatio,
       finalDamage,
+      { isCrit },
     ),
   );
 
   if (!enemy.isDead) {
-    game.feedback.onEnemyHit(enemy);
+    onBuildEvolutionHit(game, enemy, finalDamage, isCrit);
+    onBuildFamilyHit(game, enemy, finalDamage, isCrit);
+    game.legendaryRelicSystem?.onWeaponHit(game, enemy, finalDamage, isCrit);
+
+    if (legendaryMultiplier >= 2.4) {
+      game.feedback?.spawnBurst(enemy.position.x, enemy.position.y, "#d8c4a0", 10);
+    }
+
+    if (enemy.isBoss) {
+      updateBossPhase(enemy, game);
+    }
+
+    game.feedback.onEnemyHit(enemy, { isCrit, x: enemy.position.x, y: enemy.position.y });
     return false;
+  }
+
+  onBuildEvolutionHit(game, enemy, finalDamage, isCrit);
+  onBuildFamilyHit(game, enemy, finalDamage, isCrit);
+  onBuildEvolutionKill(game, enemy);
+  onBuildFamilyEnemyDeath(game, enemy);
+
+  if (enemy.isTreasureGoblin) {
+    awardTreasureGoblinLoot(game, enemy);
+    game.spawner.getRunDirector().onTreasureGoblinDefeated(game);
+    game.killCount += 1;
+    game.feedback.onEnemyDeath(enemy);
+    return true;
   }
 
   game.killCount += 1;
   game.feedback.onEnemyDeath(enemy);
 
   if (enemy.isBoss) {
-    awardBossRewards(game, enemy);
+    game.bossRewardSystem.grantDefeatRewards(game, enemy);
     return true;
   }
 
-  // Death effects for elite modifiers (Splitter spawns, Exploder hazard).
+  onEnemyRoleDeath(enemy, game);
   onEnemyModifierDeath(enemy, game);
 
   if (enemy.isEliteModified) {
-    // Elites drop a larger gem plus a guaranteed coin.
     const eliteTier = GameConfig.eliteModifiers?.xpReward ?? "green";
     game.xpGems.push(new XPGem(enemy.position.x, enemy.position.y, eliteTier));
     game.coinPickups.push(new CoinPickup(enemy.position.x + 12, enemy.position.y, GameConfig.coins.enemyDropMax));
+    game.chestDropSystem.tryDrop(game, enemy.position.x, enemy.position.y, "elite");
+    game.magnetSystem.trySpawnFromEnemy(game, enemy.position.x, enemy.position.y, enemy);
     return true;
   }
 
   game.xpGems.push(new XPGem(enemy.position.x, enemy.position.y, chooseGemTier()));
   maybeDropCoin(game, enemy.position.x, enemy.position.y);
+  game.magnetSystem.trySpawnFromEnemy(game, enemy.position.x, enemy.position.y, enemy);
   return true;
 }
 
-function awardBossRewards(game, enemy) {
-  game.bossDefeatedCount += 1;
-  game.spawner.getBossDirector().onBossDefeated(enemy);
-  game.chests.push(new Chest(enemy.position.x, enemy.position.y));
+function maybeDropCoin(game, x, y) {
+  const resourceMultiplier = game.runEventResourceMultiplier ?? 1;
+  let coinChance = game.traitSystem?.has("gemHunger")
+    ? GameConfig.coins.enemyDropChance * 0.55
+    : GameConfig.coins.enemyDropChance;
 
-  // Bonus XP burst: a ring of orbs so the kill clearly accelerates leveling.
-  const bonusOrbs = GameConfig.bosses?.bonusXpOrbs ?? 6;
+  coinChance = Math.min(0.95, coinChance * resourceMultiplier);
 
-  for (let index = 0; index < bonusOrbs; index += 1) {
-    const angle = (Math.PI * 2 * index) / bonusOrbs;
-    const tier = index % 2 === 0 ? "red" : "green";
+  if (Math.random() >= coinChance) {
+    return;
+  }
+
+  const baseAmount =
+    GameConfig.coins.enemyDropMin +
+    Math.floor(Math.random() * (GameConfig.coins.enemyDropMax - GameConfig.coins.enemyDropMin + 1));
+  const amount = Math.max(1, Math.round(baseAmount * resourceMultiplier));
+
+  game.coinPickups.push(new CoinPickup(x, y, amount));
+}
+
+function awardTreasureGoblinLoot(game, enemy) {
+  const intensity = game.spawner.getRunDirector().getIntensity(game.survivalTime);
+  const { x, y } = enemy.position;
+  const gemCount = Math.min(8, 3 + Math.floor(intensity));
+
+  for (let index = 0; index < gemCount; index += 1) {
+    const angle = (Math.PI * 2 * index) / gemCount;
+    const tier = index % 3 === 0 ? "red" : index % 2 === 0 ? "green" : "small";
     game.xpGems.push(
       new XPGem(
-        enemy.position.x + Math.cos(angle) * 30,
-        enemy.position.y + Math.sin(angle) * 30,
+        x + Math.cos(angle) * 24,
+        y + Math.sin(angle) * 24,
         tier,
       ),
     );
   }
 
   game.coinPickups.push(
-    new CoinPickup(enemy.position.x + 18, enemy.position.y + 12, GameConfig.coins.bossDropAmount),
+    new CoinPickup(x + 10, y, Math.max(6, Math.round(8 + intensity * 2))),
   );
 
-  // First boss kill of the run guarantees an extra chest (strong reward).
-  if (game.bossDefeatedCount === 1 && GameConfig.bosses?.firstKillGuaranteedChest) {
-    game.chests.push(new Chest(enemy.position.x - 40, enemy.position.y + 8));
+  game.chestDropSystem.tryDrop(game, x, y, "treasureGoblin");
+
+  const magnetChance = GameConfig.magnet.drops.treasureGoblinChance ?? 0.18;
+  if (Math.random() < magnetChance) {
+    game.magnetSystem.trySpawn(game, x, y, "treasureGoblin");
   }
-
-  game.startScreenShake(
-    GameConfig.feedback.screenShakeBossAmount,
-    GameConfig.feedback.screenShakeBossDuration,
-  );
-}
-
-function maybeDropCoin(game, x, y) {
-  // Gem Hunger trait: trades coin drops for faster leveling.
-  const coinChance = game.traitSystem?.has("gemHunger")
-    ? GameConfig.coins.enemyDropChance * 0.55
-    : GameConfig.coins.enemyDropChance;
-
-  if (Math.random() >= coinChance) {
-    return;
-  }
-
-  const amount =
-    GameConfig.coins.enemyDropMin +
-    Math.floor(Math.random() * (GameConfig.coins.enemyDropMax - GameConfig.coins.enemyDropMin + 1));
-
-  game.coinPickups.push(new CoinPickup(x, y, amount));
+  game.feedback.spawnBurst?.(x, y, "#ffe09a", 18);
 }
 
 function chooseGemTier() {
@@ -130,3 +184,6 @@ function chooseGemTier() {
 
   return "small";
 }
+
+bindBuildEvolutionDamageEnemy(damageEnemy);
+bindBuildFamilyDamageEnemy(damageEnemy);

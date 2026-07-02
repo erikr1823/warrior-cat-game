@@ -1,10 +1,15 @@
 import { clamp } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getWorldDefinition } from "../config/WorldDefinitions.js";
+import { BOSS_PHASE_MARKERS } from "../config/BossPhaseDefinitions.js";
 import { UITheme, drawPanel, drawProgressBar, drawTextOutline, drawTextShadow } from "../config/UITheme.js";
 import { getEffectSprite, getPickupSprite, getProjectileSprite } from "../assets/SpriteCache.js";
 
 const SOURCE_SIZE = GameConfig.sprites.sourceSize;
+
+function glowPhaseAngle(glowPhase, index) {
+  return (glowPhase ?? 0) * 0.7 + (index / 6) * Math.PI * 2;
+}
 
 export class Renderer {
   constructor(context, width, height) {
@@ -47,6 +52,18 @@ export class Renderer {
     if (options.bossActive && world?.bossArenaMood) {
       ctx.save();
       ctx.fillStyle = world.bossArenaMood;
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
+
+    for (const overlay of options.runEventOverlays ?? []) {
+      if (!overlay?.color) {
+        continue;
+      }
+
+      ctx.save();
+      ctx.fillStyle = overlay.color;
+      ctx.globalAlpha = overlay.alpha ?? 0.2;
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
@@ -118,6 +135,9 @@ export class Renderer {
     const height = player.renderHeight;
     const halfWidth = width / 2;
     const footOffset = player.collisionRadius * 0.75;
+    const breath = 1 + Math.sin(player.breathPhase) * (player.isMoving ? 0.008 : 0.022);
+    const scaleX = (player.feelScaleX ?? 1) * breath;
+    const scaleY = (player.feelScaleY ?? 1) * (2 - breath);
 
     if (player.bumpTime > 0) {
       this.context.save();
@@ -133,6 +153,10 @@ export class Renderer {
     if (!shouldFlash) {
       this.context.save();
       this.context.imageSmoothingEnabled = false;
+      this.context.translate(screenPosition.x, screenPosition.y + footOffset * 0.5);
+      this.context.rotate(player.turnTilt ?? 0);
+      this.context.scale(scaleX, scaleY);
+      this.context.translate(-screenPosition.x, -(screenPosition.y + footOffset * 0.5));
 
       const drawX = screenPosition.x - halfWidth;
       const drawY = screenPosition.y - height + footOffset;
@@ -219,6 +243,16 @@ export class Renderer {
       const size = enemy.renderSize;
       const halfSize = size / 2;
       const sprite = enemy.getCurrentSprite();
+      const spawnScale = enemy.getSpawnScale();
+      const deathAlpha = enemy.getDeathAlpha();
+      const anticipate = enemy.attackAnticipation > 0 ? 1 + Math.sin((1 - enemy.attackAnticipation) * Math.PI) * 0.08 : 1;
+      const drawScale = spawnScale * anticipate;
+
+      ctx.save();
+      ctx.globalAlpha = deathAlpha;
+      ctx.translate(screen.x, screen.y);
+      ctx.scale(drawScale, 2 - drawScale);
+      ctx.translate(-screen.x, -screen.y);
 
       if (sprite?.image) {
         const drawX = screen.x - halfSize;
@@ -248,6 +282,39 @@ export class Renderer {
         ctx.drawImage(sprite, 0, 0, sourceSize, sourceSize, screen.x - halfSize, screen.y - halfSize, size, size);
       }
 
+      if (enemy.role && enemy.role !== "chaser" && enemy.roleColor) {
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = enemy.roleColor;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, halfSize * 0.92, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = enemy.roleColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, enemy.collisionRadius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (enemy.attackAnticipation > 0) {
+        const pulse = clamp(enemy.attackAnticipation / 0.75, 0, 1);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 120, 72, ${0.25 + pulse * 0.55})`;
+        ctx.lineWidth = 2 + pulse * 2;
+        ctx.beginPath();
+        ctx.arc(
+          screen.x,
+          screen.y,
+          enemy.collisionRadius + 10 + pulse * 12,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (enemy.isEliteModified) {
         ctx.save();
         ctx.globalAlpha = 0.85;
@@ -255,6 +322,22 @@ export class Renderer {
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(screen.x, screen.y, enemy.collisionRadius + 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (enemy.isTreasureGoblin) {
+        ctx.save();
+        ctx.globalAlpha = 0.22 + Math.sin(enemy.animTime * 8) * 0.08;
+        ctx.fillStyle = "#ffe09a";
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, halfSize * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = "#ffd27e";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, enemy.collisionRadius + 10, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -291,6 +374,8 @@ export class Renderer {
         ctx.lineWidth = 2 + flashStrength * 2;
         ctx.stroke();
       }
+
+      ctx.restore();
     }
 
     ctx.restore();
@@ -401,6 +486,16 @@ export class Renderer {
     const margin = 80;
 
     for (const projectile of projectiles) {
+      if (projectile.isDead) {
+        continue;
+      }
+
+      const alpha = projectile.getRenderAlpha?.() ?? 1;
+
+      if (alpha <= 0) {
+        continue;
+      }
+
       const screenPosition = camera.worldToScreen(projectile.position);
 
       if (
@@ -412,13 +507,43 @@ export class Renderer {
         continue;
       }
 
+      if (projectile.trailCount > 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.strokeStyle = projectile.visualStyle === "storm" ? "#c89bff" : "#7ec8ff";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+
+        const trailLength = projectile.trailCount;
+        const startIndex = projectile.trailIndex - trailLength;
+
+        for (let step = 0; step < trailLength; step += 1) {
+          const index = (startIndex + step + projectile.trailX.length) % projectile.trailX.length;
+          const trailScreen = camera.worldToScreen({
+            x: projectile.trailX[index],
+            y: projectile.trailY[index],
+          });
+
+          if (step === 0) {
+            ctx.moveTo(trailScreen.x, trailScreen.y);
+          } else {
+            ctx.lineTo(trailScreen.x, trailScreen.y);
+          }
+        }
+
+        ctx.stroke();
+        ctx.restore();
+      }
+
       const style = projectile.visualStyle === "storm" ? "storm" : "arcane";
       const sprite = getProjectileSprite(style);
-      const visualSize = projectile.renderRadius * 4.8;
+      const visualSize = projectile.renderRadius * 4.8 * (projectile.getRenderScale?.() ?? 1);
       const isEvolved = projectile.visualStyle === "storm";
+      const angle = Math.atan2(projectile.velocity.y, projectile.velocity.x);
 
       if (isEvolved) {
         ctx.save();
+        ctx.globalAlpha = alpha * 0.2;
         ctx.fillStyle = "rgba(184, 140, 255, 0.2)";
         ctx.beginPath();
         ctx.arc(screenPosition.x, screenPosition.y, visualSize * 0.55, 0, Math.PI * 2);
@@ -427,8 +552,10 @@ export class Renderer {
       }
 
       ctx.save();
-      ctx.globalAlpha = 0.95;
-      this.drawCenteredSprite(ctx, sprite, screenPosition.x, screenPosition.y, visualSize);
+      ctx.globalAlpha = alpha * 0.95;
+      ctx.translate(screenPosition.x, screenPosition.y);
+      ctx.rotate(angle);
+      this.drawCenteredSprite(ctx, sprite, 0, 0, visualSize);
       ctx.restore();
     }
   }
@@ -444,6 +571,59 @@ export class Renderer {
 
     for (const hazard of hazards) {
       const screenPosition = camera.worldToScreen(hazard);
+      const kind = hazard.kind ?? "circle";
+
+      if (kind === "line") {
+        const progress = clamp(1 - hazard.warnTime / hazard.warnMax, 0, 1);
+        const length = hazard.length * progress;
+        const endX = screenPosition.x + hazard.dir.x * length;
+        const endY = screenPosition.y + hazard.dir.y * length;
+        ctx.globalAlpha = 0.35 + progress * 0.45;
+        ctx.strokeStyle = hazard.color ?? "#ff5a4a";
+        ctx.lineWidth = hazard.width ?? 12;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(screenPosition.x, screenPosition.y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        continue;
+      }
+
+      if (kind === "cone") {
+        const progress = clamp(1 - hazard.warnTime / hazard.warnMax, 0, 1);
+        const range = hazard.range * progress;
+        ctx.globalAlpha = 0.22 + progress * 0.35;
+        ctx.fillStyle = hazard.color ?? "#ff6a8a";
+        ctx.beginPath();
+        ctx.moveTo(screenPosition.x, screenPosition.y);
+        ctx.arc(
+          screenPosition.x,
+          screenPosition.y,
+          range,
+          hazard.baseAngle - hazard.spread / 2,
+          hazard.baseAngle + hazard.spread / 2,
+        );
+        ctx.closePath();
+        ctx.fill();
+        continue;
+      }
+
+      if (kind === "ring") {
+        const progress = clamp(1 - hazard.warnTime / hazard.warnMax, 0, 1);
+        const inner = hazard.innerRadius + (hazard.outerRadius - hazard.innerRadius) * progress * 0.5;
+        const outer = hazard.outerRadius * progress;
+        ctx.globalAlpha = 0.25 + progress * 0.35;
+        ctx.strokeStyle = hazard.color ?? "#c86cff";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(screenPosition.x, screenPosition.y, outer, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(screenPosition.x, screenPosition.y, inner, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
 
       if (!hazard.exploded) {
         const progress = clamp(1 - hazard.warnTime / hazard.warnMax, 0, 1);
@@ -495,13 +675,24 @@ export class Renderer {
   }
 
   drawXPGems(xpGems, camera) {
+    const ctx = this.context;
+
     for (const gem of xpGems) {
       const screenPosition = camera.worldToScreen(gem.position);
       const frameIndex = Math.floor(gem.animTime) % 2;
       const sprite = getPickupSprite("xpGem", gem.tier, frameIndex);
       const visualSize = gem.radius * 4.6;
+      const glow = gem.getGlowPulse?.() ?? 1;
 
-      this.drawCenteredSprite(this.context, sprite, screenPosition.x, screenPosition.y, visualSize);
+      ctx.save();
+      ctx.globalAlpha = 0.18 + glow * 0.22;
+      ctx.fillStyle = gem.color ?? "#48a7ff";
+      ctx.beginPath();
+      ctx.arc(screenPosition.x, screenPosition.y, visualSize * (0.55 + glow * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      this.drawCenteredSprite(ctx, sprite, screenPosition.x, screenPosition.y, visualSize * (0.96 + glow * 0.08));
     }
   }
 
@@ -516,12 +707,20 @@ export class Renderer {
     for (const damageNumber of damageNumbers) {
       const screenPosition = camera.worldToScreen(damageNumber.position);
       const alpha = damageNumber.getAlpha();
+      const isCrit = damageNumber.isCrit;
 
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = "#1b1010";
+      ctx.font = isCrit ? UITheme.fonts.subheading : UITheme.fonts.body;
+      ctx.fillStyle = "rgba(8, 9, 12, 0.85)";
       ctx.fillText(String(damageNumber.amount), screenPosition.x + 3, screenPosition.y + 3);
-      ctx.fillStyle = "#ffeb9e";
+      ctx.fillStyle = isCrit ? "#ffe09a" : "#ffeb9e";
       ctx.fillText(String(damageNumber.amount), screenPosition.x, screenPosition.y);
+
+      if (isCrit) {
+        ctx.strokeStyle = "rgba(255, 140, 72, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.strokeText(String(damageNumber.amount), screenPosition.x, screenPosition.y);
+      }
     }
 
     ctx.restore();
@@ -559,17 +758,110 @@ export class Renderer {
     }
   }
 
+  drawMagnetPickups(magnetPickups, camera) {
+    const ctx = this.context;
+
+    for (const magnet of magnetPickups) {
+      if (magnet.isDead) {
+        continue;
+      }
+
+      const screenPosition = camera.worldToScreen(magnet.position);
+      const glow = magnet.getGlowPulse?.() ?? 1;
+      const size = magnet.radius * 4.8;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 10, 14, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(screenPosition.x, screenPosition.y + size * 0.42, size * 0.42, size * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.16 + glow * 0.24;
+      ctx.fillStyle = "#43a9ff";
+      ctx.beginPath();
+      ctx.arc(screenPosition.x, screenPosition.y, size * (0.72 + glow * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.translate(screenPosition.x, screenPosition.y);
+      ctx.rotate(magnet.rotation);
+      ctx.fillStyle = "#d8ecff";
+      ctx.strokeStyle = "#43a9ff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.34, Math.PI * 0.15, Math.PI * 1.05);
+      ctx.stroke();
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.34, size * 0.08);
+      ctx.lineTo(-size * 0.34, size * 0.34);
+      ctx.lineTo(-size * 0.12, size * 0.34);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(size * 0.34, size * 0.08);
+      ctx.lineTo(size * 0.34, size * 0.34);
+      ctx.lineTo(size * 0.12, size * 0.34);
+      ctx.stroke();
+      ctx.fillStyle = "#ff5c5c";
+      ctx.beginPath();
+      ctx.arc(-size * 0.22, -size * 0.08, size * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#61a7ff";
+      ctx.beginPath();
+      ctx.arc(size * 0.22, -size * 0.08, size * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawFloatingLabels(labels, camera) {
+    const ctx = this.context;
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = UITheme.fonts.subheading;
+
+    for (const label of labels) {
+      if (label.isDead) {
+        continue;
+      }
+
+      const screenPosition = camera.worldToScreen(label.position);
+      const alpha = label.getAlpha();
+
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = label.outline ?? "#102030";
+      ctx.strokeText(label.text, screenPosition.x, screenPosition.y);
+      ctx.fillStyle = label.color ?? "#9ad8ff";
+      ctx.fillText(label.text, screenPosition.x, screenPosition.y);
+    }
+
+    ctx.restore();
+  }
+
   drawChests(chests, camera) {
+    const ctx = this.context;
+
     for (const chest of chests) {
       const screenPosition = camera.worldToScreen(chest.position);
       const bob = Math.sin(chest.bobPhase) * 6;
       const size = chest.renderSize;
       const halfSize = size / 2;
+      const glow = chest.getGlowPulse?.() ?? 1;
+      const tierDef = chest.tierDef ?? { shadowColor: "rgba(255, 207, 115, 0.55)", glowColor: "rgba(255, 207, 115, 0.35)" };
 
-      this.context.save();
-      this.context.shadowColor = "rgba(255, 207, 115, 0.55)";
-      this.context.shadowBlur = 18;
-      this.context.drawImage(
+      ctx.save();
+      ctx.globalAlpha = 0.14 + glow * 0.2;
+      ctx.fillStyle = tierDef.glowColor ?? "rgba(255, 207, 115, 0.35)";
+      ctx.beginPath();
+      ctx.arc(screenPosition.x, screenPosition.y + bob, halfSize * (0.9 + glow * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = tierDef.shadowColor ?? "rgba(255, 207, 115, 0.55)";
+      ctx.shadowBlur = 14 + glow * 10;
+      ctx.drawImage(
         chest.getCurrentSprite(),
         0,
         0,
@@ -580,7 +872,170 @@ export class Renderer {
         size,
         size,
       );
-      this.context.restore();
+      ctx.restore();
+    }
+  }
+
+  drawRunEventMarkers(markers, camera) {
+    if (!markers || markers.length === 0) {
+      return;
+    }
+
+    const ctx = this.context;
+    ctx.save();
+
+    for (const marker of markers) {
+      const screen = camera.worldToScreen(marker);
+      const glowPhase = marker.glowPhase ?? 0;
+      const bobPhase = marker.bobPhase ?? 0;
+      const pulse = 0.5 + Math.sin(glowPhase) * 0.5;
+      const bob = Math.sin(bobPhase) * 4;
+
+      if (marker.type === "merchant") {
+        this.drawMerchantMarker(ctx, screen, marker, pulse, bob);
+        continue;
+      }
+
+      if (marker.type === "shrine") {
+        this.drawShrineMarker(ctx, screen, marker, pulse, bob);
+        continue;
+      }
+
+      const styles = {
+        healingSpring: { fill: "#61e3c0", ring: "rgba(97, 227, 192, 0.28)" },
+      };
+      const style = styles[marker.type] ?? { fill: "#b06cff", ring: "rgba(176, 108, 255, 0.35)" };
+
+      if (marker.type === "healingSpring") {
+        ctx.fillStyle = style.ring;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, marker.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = style.ring;
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, marker.radius * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = style.fill;
+      ctx.beginPath();
+      ctx.arc(screen.x, screen.y, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  drawMerchantMarker(ctx, screen, marker, pulse, bob) {
+    const radius = marker.radius ?? 54;
+    const y = screen.y + bob;
+
+    ctx.fillStyle = `rgba(255, 224, 154, ${0.12 + pulse * 0.12})`;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(255, 196, 84, ${0.22 + pulse * 0.18})`;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowColor = "rgba(255, 196, 84, 0.75)";
+    ctx.shadowBlur = 18 + pulse * 12;
+    ctx.fillStyle = "#ffc454";
+    ctx.beginPath();
+    ctx.arc(screen.x - 18, y - 8, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#d4a05a";
+    ctx.fillRect(screen.x - 22, y - 2, 44, 30);
+    ctx.fillStyle = "#f0c878";
+    ctx.fillRect(screen.x - 18, y + 2, 36, 22);
+    ctx.fillStyle = "#3a2a1a";
+    ctx.fillRect(screen.x - 6, y + 10, 4, 4);
+    ctx.fillRect(screen.x + 2, y + 10, 4, 4);
+    ctx.fillStyle = "#d4a05a";
+    ctx.beginPath();
+    ctx.moveTo(screen.x - 14, y - 2);
+    ctx.lineTo(screen.x - 10, y - 14);
+    ctx.lineTo(screen.x - 6, y - 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(screen.x + 6, y - 2);
+    ctx.lineTo(screen.x + 10, y - 14);
+    ctx.lineTo(screen.x + 14, y - 2);
+    ctx.fill();
+
+    const iconY = y - 34 - Math.sin((marker.bobPhase ?? 0) * 1.6) * 5;
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = `rgba(255, 240, 196, ${0.75 + pulse * 0.25})`;
+    ctx.fillText("🛒", screen.x + 24, iconY);
+
+    if (marker.label) {
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillStyle = "#ffe09a";
+      ctx.fillText(marker.label, screen.x, y + 38);
+    }
+  }
+
+  drawShrineMarker(ctx, screen, marker, pulse, bob) {
+    const radius = marker.radius ?? 58;
+    const y = screen.y + bob;
+
+    for (let index = 0; index < 6; index += 1) {
+      const angle = glowPhaseAngle(marker.glowPhase, index);
+      const orbit = radius * 0.45 + Math.sin(marker.glowPhase + index) * 6;
+      const px = screen.x + Math.cos(angle) * orbit;
+      const py = y + Math.sin(angle) * orbit * 0.55 - 8;
+      ctx.fillStyle = `rgba(176, 108, 255, ${0.15 + pulse * 0.2})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 2 + pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = `rgba(176, 108, 255, ${0.1 + pulse * 0.14})`;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(140, 88, 210, ${0.28 + pulse * 0.2})`;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius * 0.58, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#5a4a62";
+    ctx.fillRect(screen.x - 20, y + 4, 40, 26);
+    ctx.fillStyle = "#7a6a82";
+    ctx.fillRect(screen.x - 16, y - 18, 32, 24);
+    ctx.fillStyle = "#b06cff";
+    ctx.beginPath();
+    ctx.arc(screen.x, y - 8, 10 + pulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d8c4ff";
+    ctx.beginPath();
+    ctx.moveTo(screen.x - 8, y - 10);
+    ctx.lineTo(screen.x, y - 18);
+    ctx.lineTo(screen.x + 8, y - 10);
+    ctx.fill();
+
+    ctx.shadowColor = "rgba(176, 108, 255, 0.85)";
+    ctx.shadowBlur = 16 + pulse * 14;
+    ctx.strokeStyle = `rgba(220, 180, 255, ${0.35 + pulse * 0.45})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(screen.x, y - 4, 18 + pulse * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    if (marker.label) {
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#d8b4ff";
+      ctx.fillText(marker.label, screen.x, y + 42);
     }
   }
 
@@ -598,6 +1053,7 @@ export class Renderer {
     const y = 78;
     const percent = clamp(boss.health / boss.maxHealth, 0, 1);
     const bossName = boss.name === "Boss" ? `Boss #${boss.bossIndex}` : boss.name;
+    const currentPhase = boss.bossPhase ?? 1;
 
     ctx.save();
     ctx.textAlign = "center";
@@ -605,25 +1061,39 @@ export class Renderer {
 
     drawPanel(ctx, x - 8, y - 34, barWidth + 16, barHeight + 48, {
       fillStyle: UITheme.colors.panelBg,
-      borderColor: "rgba(255, 90, 72, 0.65)",
+      borderColor: currentPhase >= 3 ? "rgba(255, 40, 48, 0.85)" : "rgba(255, 90, 72, 0.65)",
       borderWidth: 2,
     });
 
     ctx.font = UITheme.fonts.heading;
     drawTextOutline(ctx, bossName.toUpperCase(), screenWidth / 2, y - 32, {
-      fillStyle: "#ff8a72",
+      fillStyle: currentPhase >= 3 ? "#ff4a48" : "#ff8a72",
       strokeStyle: UITheme.colors.shadow,
       lineWidth: 2,
       align: "center",
     });
 
+    ctx.font = UITheme.fonts.label;
+    ctx.fillStyle = currentPhase >= 3 ? "#ff8a88" : "#d8a090";
+    ctx.fillText(`PHASE ${currentPhase}`, screenWidth / 2, y - 12);
+
     drawProgressBar(ctx, x, y, barWidth, barHeight, percent, {
       trackColor: "#3a1018",
-      fillColor: "#ff4a3a",
+      fillColor: currentPhase >= 3 ? "#ff2a28" : "#ff4a3a",
       label: `${Math.ceil(boss.health)} / ${boss.maxHealth}`,
       labelColor: UITheme.colors.textPrimary,
       fontStyle: UITheme.fonts.label,
     });
+
+    for (const marker of BOSS_PHASE_MARKERS) {
+      const markerX = x + barWidth * marker;
+      ctx.strokeStyle = "rgba(255, 244, 220, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(markerX, y - 2);
+      ctx.lineTo(markerX, y + barHeight + 2);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

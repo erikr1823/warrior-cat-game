@@ -1,6 +1,6 @@
 import { GameConfig } from "../config/GameConfig.js";
 import { Enemy } from "../entities/Enemy.js";
-import { createBossController } from "./BossBehavior.js";
+import { createBossController, initBossPhase } from "./BossBehavior.js";
 
 /** Boss type for live spawns — must match GameConfig.bosses.activeType and EnemyRoster.md */
 const ACTIVE_BOSS_TYPE = GameConfig.bosses.activeType ?? "skeletonCaptain";
@@ -49,9 +49,14 @@ export class BossDirector {
   spawnBoss(game) {
     const waveDirector = this.spawner.getWaveDirector();
     const world = waveDirector.getCurrentWorld(game.survivalTime);
-    const healthMultiplier =
+    const floor = this.spawner.getRunDirector().getFloor(game.survivalTime);
+    let healthMultiplier =
       waveDirector.getHealthMultiplier(game.survivalTime, game.bossDefeatedCount) *
       (1 + this.bossSpawnCount * GameConfig.bosses.healthScalePerSpawn);
+    const levelScale = 1 + Math.max(0, game.player.level - 1) * (GameConfig.bosses.levelHealthScale ?? 0.04);
+    const timeScale = 1 + game.survivalTime / (GameConfig.bosses.timeHealthDivisor ?? 600) * (GameConfig.bosses.timeHealthScale ?? 0.15);
+    const floorScale = 1 + Math.max(0, floor - 1) * (GameConfig.bosses.floorHealthScale ?? 0.06);
+    healthMultiplier *= levelScale * timeScale * floorScale;
     const bossConfig = GameConfig.enemies[ACTIVE_BOSS_TYPE] ?? GameConfig.enemies.slime;
 
     const spawnPosition = this.spawner.getSpawnPosition(game.player.position, game.camera);
@@ -69,8 +74,10 @@ export class BossDirector {
 
     const boss = game.enemies.at(-1);
     boss.name = bossConfig.name;
-    // Telegraphed attack pattern (charge / slam / spread / summon / enrage).
-    boss.controller = createBossController();
+    boss.controller = createBossController(ACTIVE_BOSS_TYPE);
+    initBossPhase(boss);
+
+    game.feedback.onBossSpawn(boss);
 
     this.announcement = {
       text: `${bossConfig.name.toUpperCase()} APPROACHES`,
@@ -84,6 +91,15 @@ export class BossDirector {
       text: "BOSS DEFEATED",
       subtitle: enemy.name,
       time: GameConfig.bosses.defeatAnnouncementDuration ?? 2.4,
+      alpha: 1,
+    };
+  }
+
+  onBossPhaseChange(phaseDef) {
+    this.announcement = {
+      text: phaseDef.label?.toUpperCase() ?? "PHASE SHIFT",
+      subtitle: phaseDef.subtitle,
+      time: GameConfig.bosses.phaseAnnouncementDuration ?? 1.8,
       alpha: 1,
     };
   }

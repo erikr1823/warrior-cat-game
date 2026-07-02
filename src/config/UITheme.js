@@ -140,15 +140,30 @@ export function drawPanel(ctx, x, y, width, height, options = {}) {
     borderWidth = 2,
     cornerAccent = true,
     accentColor = UITheme.colors.border,
+    radius = 0,
   } = options;
 
   ctx.fillStyle = fillStyle;
-  ctx.fillRect(x, y, width, height);
+
+  if (radius > 0 && typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, width, height);
+  }
 
   if (borderWidth > 0) {
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = borderWidth;
-    ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+
+    if (radius > 0 && typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(x + 0.5, y + 0.5, width - 1, height - 1, radius);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+    }
   }
 
   if (cornerAccent) {
@@ -261,11 +276,11 @@ export function drawProgressBar(ctx, x, y, width, height, percent, options = {})
 }
 
 export function getRarityColor(kind) {
-  if (kind === "synergy" || kind === "evolution") {
+  if (kind === "legendary" || kind === "evolution") {
     return UITheme.colors.rarityEvolved;
   }
 
-  if (kind === "trait") {
+  if (kind === "epic" || kind === "synergy" || kind === "trait") {
     return UITheme.colors.rarityEpic;
   }
 

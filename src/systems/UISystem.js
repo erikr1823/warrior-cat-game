@@ -11,6 +11,9 @@ import {
   drawWrappedText as wrapThemeText,
   getRarityColor,
 } from "../config/UITheme.js";
+import { enrichOfferDescription, canPurchaseOffer, canAffordOffer } from "../config/MerchantOfferDefinitions.js";
+import { formatBuildFamilyTags } from "../config/BuildFamilyDefinitions.js";
+import { getBuildFamiliesForChoice } from "../config/BuildFamilyTags.js";
 
 export class UISystem {
   constructor(context, width, height) {
@@ -18,7 +21,11 @@ export class UISystem {
     this.width = width;
     this.height = height;
     this.upgradeChoiceCards = [];
+    this.merchantChoiceCards = [];
+    this.shrineChoiceCards = [];
     this.chestContinueButton = null;
+    this.merchantSkipButton = null;
+    this.shrineSkipButton = null;
     this.gameOverShopButton = null;
     this.gameOverRestartButton = null;
     this.gameOverSubmitButton = null;
@@ -48,6 +55,16 @@ export class UISystem {
       height: 108,
     };
     this.showPerfStats = false;
+    this.levelUpAnim = 0;
+    this.buildFamilyPanelHeight = 0;
+  }
+
+  beginLevelUpPresentation() {
+    this.levelUpAnim = 0;
+  }
+
+  tickLevelUpPresentation(deltaTime) {
+    this.levelUpAnim = Math.min(1, this.levelUpAnim + deltaTime * 3.2);
   }
 
   draw({
@@ -64,9 +81,11 @@ export class UISystem {
     playerXPToNextLevel,
     weapons = [],
     passives = [],
+    evolutionHints = [],
     coins = 0,
     wave = null,
     waveAnnouncement = null,
+    runEventNotification = null,
     muted = false,
     volume = 1,
     lowHealthPulse = 0,
@@ -77,6 +96,8 @@ export class UISystem {
     pickupCount = 0,
     showPauseButton = true,
     showPerfStats = false,
+    buildFamilyRows = [],
+    evolutionProgress = [],
   }) {
     const ctx = this.context;
 
@@ -90,9 +111,11 @@ export class UISystem {
       killCount,
       coins,
     });
-    this.drawLoadoutPanel(weapons, passives);
+    this.drawBuildFamilyPanel(buildFamilyRows, evolutionProgress);
+    this.drawLoadoutPanel(weapons, passives, evolutionHints);
     this.drawWaveInfo(wave);
     this.drawWaveAnnouncement(waveAnnouncement);
+    this.drawRunEventNotification(runEventNotification);
     this.drawXPBar(playerLevel, playerXP, playerXPToNextLevel);
     this.drawAbilityCooldowns(dashCooldownProgress, manualShotCooldownProgress);
     if (showPauseButton) {
@@ -123,6 +146,7 @@ export class UISystem {
     drawPanel(ctx, card.x, card.y, card.width, card.height, {
       fillStyle: UITheme.colors.panelBgHud,
       borderWidth: 1.5,
+      radius: 8,
     });
 
     const hpPercent = playerMaxHealth > 0 ? playerHealth / playerMaxHealth : 0;
@@ -151,11 +175,114 @@ export class UISystem {
     ctx.textAlign = "left";
   }
 
+  drawBuildFamilyPanel(rows = [], evolutionProgress = []) {
+    if (!rows.length && !evolutionProgress.length) {
+      return;
+    }
+
+    const ctx = this.context;
+    const card = this.playerStatusCard;
+    const panelX = card.x;
+    let panelY = card.y + card.height + 10;
+    const panelWidth = Math.max(card.width, 300);
+    const headerHeight = 48;
+    let contentHeight = 0;
+
+    for (const row of rows) {
+      contentHeight += row.totalRank > 0 ? 54 : 20;
+    }
+
+    const evolutionHeader = evolutionProgress.length > 0 ? 22 : 0;
+    const evolutionRowHeight = 34;
+    contentHeight += evolutionHeader + evolutionProgress.length * evolutionRowHeight;
+    const panelHeight = headerHeight + contentHeight + 10;
+    this.buildFamilyPanelHeight = panelHeight + 10;
+
+    drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
+      fillStyle: UITheme.colors.panelBgHud,
+      borderWidth: 1.5,
+      radius: 8,
+    });
+
+    ctx.font = UITheme.fonts.subheading;
+    ctx.fillStyle = UITheme.colors.textPrimary;
+    ctx.fillText("Build Synergy", panelX + 12, panelY + 10);
+
+    let rowY = panelY + headerHeight;
+
+    for (const row of rows) {
+      const active = row.totalRank > 0;
+      ctx.fillStyle = active ? row.color : UITheme.colors.textMuted;
+      ctx.beginPath();
+      ctx.arc(panelX + 16, rowY + 7, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = UITheme.fonts.bodySmall;
+      ctx.fillStyle = active ? UITheme.colors.textPrimary : UITheme.colors.textMuted;
+      ctx.fillText(`${row.name} — Rank ${row.totalRank}`, panelX + 26, rowY);
+
+      if (!active) {
+        ctx.font = UITheme.fonts.hudSmall;
+        ctx.fillStyle = UITheme.colors.textMuted;
+        ctx.fillText(`Next ${row.nextMilestone}`, panelX + 26, rowY + 12);
+        rowY += 20;
+        continue;
+      }
+
+      if (row.progressToNext < 1 && row.nextBonus) {
+        const barX = panelX + 26;
+        const barY = rowY + 18;
+        const barWidth = panelWidth - 44;
+        drawProgressBar(ctx, barX, barY, barWidth, 6, row.progressToNext, {
+          trackColor: "rgba(255,255,255,0.08)",
+          fillColor: row.color,
+        });
+      }
+
+      if (row.unlockedBonuses.length > 0) {
+        ctx.font = UITheme.fonts.hudSmall;
+        ctx.fillStyle = UITheme.colors.accent;
+        const unlockedText = row.unlockedBonuses.map((bonus) => bonus.label).join(" · ");
+        const clipped =
+          unlockedText.length > 42 ? `${unlockedText.slice(0, 41)}…` : unlockedText;
+        ctx.fillText(`✓ ${clipped}`, panelX + 26, rowY + 30);
+      }
+
+      if (row.nextBonus) {
+        ctx.fillStyle = UITheme.colors.textMuted;
+        ctx.fillText(`Next ${row.nextBonus.rank}: ${row.nextBonus.label}`, panelX + 26, rowY + 44);
+      } else {
+        ctx.fillStyle = UITheme.colors.textMuted;
+        ctx.fillText("All milestones unlocked", panelX + 26, rowY + 44);
+      }
+
+      rowY += 54;
+    }
+
+    if (evolutionProgress.length > 0) {
+      rowY += 8;
+      ctx.font = UITheme.fonts.label;
+      ctx.fillStyle = UITheme.colors.accentBright;
+      ctx.fillText("Evolutions", panelX + 12, rowY);
+      rowY += 18;
+      ctx.font = UITheme.fonts.hudSmall;
+
+      for (const entry of evolutionProgress) {
+        ctx.fillStyle = entry.eligible ? UITheme.colors.accent : entry.color ?? UITheme.colors.textPrimary;
+        ctx.fillText(`${entry.icon ?? "✦"} ${entry.name}`, panelX + 12, rowY);
+        ctx.fillStyle = UITheme.colors.textMuted;
+        const detail = entry.detail.length > 38 ? `${entry.detail.slice(0, 37)}…` : entry.detail;
+        ctx.fillText(detail, panelX + 12, rowY + 12);
+        rowY += evolutionRowHeight;
+      }
+    }
+  }
+
   drawPerfStats({ fps, enemyCount, projectileCount, particleCount, pickupCount }) {
     const ctx = this.context;
     const card = this.playerStatusCard;
     const panelX = card.x;
-    const panelY = card.y + card.height + 10;
+    const panelY = card.y + card.height + 10 + (this.buildFamilyPanelHeight ?? 0);
     const panelWidth = card.width;
     const panelHeight = 96;
 
@@ -312,7 +439,7 @@ export class UISystem {
     return input.consumeUiClick(this.muteButton);
   }
 
-  drawLoadoutPanel(weapons, passives) {
+  drawLoadoutPanel(weapons, passives, evolutionHints = []) {
     const ctx = this.context;
     const panelX = this.width - 348;
     const panelY = 28;
@@ -320,9 +447,14 @@ export class UISystem {
     const rowHeight = 28;
     const headerHeight = 32;
     const sectionGap = 14;
+    const hintHeight = evolutionHints.length > 0 ? 18 + evolutionHints.length * 22 : 0;
     const weaponsHeight = headerHeight + weapons.length * rowHeight;
     const passivesHeight = passives.length > 0 ? headerHeight + passives.length * rowHeight : 0;
-    const panelHeight = weaponsHeight + (passives.length > 0 ? sectionGap + passivesHeight : 0) + 12;
+    const panelHeight =
+      weaponsHeight +
+      (passives.length > 0 ? sectionGap + passivesHeight : 0) +
+      (hintHeight > 0 ? sectionGap + hintHeight : 0) +
+      12;
 
     drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
       fillStyle: UITheme.colors.panelBgHud,
@@ -342,7 +474,25 @@ export class UISystem {
       ctx.font = UITheme.fonts.subheading;
       ctx.fillText("Relics", panelX + 16, rowY);
       rowY += 26;
-      this.drawLoadoutRows(panelX, panelWidth, rowY, passives);
+      rowY = this.drawLoadoutRows(panelX, panelWidth, rowY, passives);
+    }
+
+    if (evolutionHints.length > 0) {
+      rowY += sectionGap;
+      ctx.fillStyle = UITheme.colors.accentBright;
+      ctx.font = UITheme.fonts.label;
+      ctx.fillText("Evolution near…", panelX + 16, rowY);
+      rowY += 18;
+      ctx.font = UITheme.fonts.hudSmall;
+
+      for (const hint of evolutionHints) {
+        ctx.fillStyle = hint.color ?? UITheme.colors.accent;
+        ctx.fillText(`${hint.icon ?? "✦"} ${hint.name}`, panelX + 16, rowY);
+        ctx.fillStyle = UITheme.colors.textMuted;
+        const detail = hint.detail.length > 34 ? `${hint.detail.slice(0, 33)}…` : hint.detail;
+        ctx.fillText(detail, panelX + 16, rowY + 12);
+        rowY += 22;
+      }
     }
   }
 
@@ -367,11 +517,17 @@ export class UISystem {
       if (item.isEvolved) {
         levelText = "EVO";
         levelColor = item.color ?? UITheme.colors.accent;
+      } else if (item.rankLabel) {
+        levelText = item.rankLabel;
+        levelColor = item.isMaxLevel ? UITheme.colors.accent : UITheme.colors.textMuted;
+      } else if (item.isInfinite || item.maxLevel == null) {
+        levelText = `Rank ${item.level}`;
+        levelColor = UITheme.colors.textMuted;
       } else if (item.isMaxLevel) {
-        levelText = "MAX";
+        levelText = `${item.level}/${item.maxLevel}`;
         levelColor = UITheme.colors.accent;
       } else {
-        levelText = `Lv${item.level}`;
+        levelText = `Rank ${item.level}`;
         levelColor = UITheme.colors.textMuted;
       }
 
@@ -463,6 +619,50 @@ export class UISystem {
     ctx.restore();
   }
 
+  drawRunEventNotification(notification) {
+    if (!notification) {
+      return;
+    }
+
+    const ctx = this.context;
+    const panelWidth = 420;
+    const panelHeight = 64;
+    const x = this.width / 2 - panelWidth / 2;
+    const y = 84;
+    const fade = notification.alpha ?? 1;
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    drawPanel(ctx, x, y, panelWidth, panelHeight, {
+      fillStyle: "rgba(12, 14, 20, 0.82)",
+      borderColor: UITheme.colors.borderSoft,
+      borderWidth: 1.5,
+      cornerAccent: false,
+    });
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = UITheme.fonts.subheading;
+    drawTextOutline(ctx, notification.title ?? "Event", this.width / 2, y + 22, {
+      fillStyle: UITheme.colors.accentBright,
+      lineWidth: 1.5,
+      align: "center",
+      baseline: "middle",
+    });
+
+    ctx.font = UITheme.fonts.bodySmall;
+    drawTextShadow(ctx, notification.subtitle ?? "", this.width / 2, y + 44, {
+      fillStyle: UITheme.colors.textMuted,
+      shadowX: 1,
+      shadowY: 1,
+      align: "center",
+      baseline: "middle",
+    });
+
+    ctx.restore();
+  }
+
   drawPlayerHealthBar(current, max, x, y, width, height) {
     const percent = clamp(current / max, 0, 1);
 
@@ -544,21 +744,28 @@ export class UISystem {
     ctx.textAlign = "left";
   }
 
-  drawLevelUp(choices) {
+  drawLevelUp(choices, input = null) {
     this.layoutUpgradeChoiceCards(choices);
 
     const ctx = this.context;
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 300;
+    const basePanelX = this.width / 2 - 650;
+    const basePanelY = this.height / 2 - 300;
+    const ease = 1 - (1 - this.levelUpAnim) ** 3;
+    const panelX = basePanelX;
+    const panelY = basePanelY + (1 - ease) * 72;
+    const panelAlpha = 0.55 + ease * 0.45;
 
     ctx.save();
+    ctx.globalAlpha = panelAlpha;
     ctx.fillStyle = UITheme.colors.overlay;
     ctx.fillRect(0, 0, this.width, this.height);
+    ctx.globalAlpha = 1;
 
     drawPanel(ctx, panelX, panelY, 1300, 600, {
       fillStyle: UITheme.colors.panelBg,
       borderColor: UITheme.colors.border,
       borderWidth: 3,
+      radius: 14,
     });
 
     ctx.textAlign = "center";
@@ -574,7 +781,16 @@ export class UISystem {
     ctx.fillText("Choose one insight", this.width / 2, panelY + 112);
 
     choices.forEach((choice, index) => {
-      this.drawUpgradeCard(choice, this.upgradeChoiceCards[index], index);
+      const card = this.upgradeChoiceCards[index];
+      const cardEase = Math.min(1, Math.max(0, this.levelUpAnim - index * 0.08) * 1.35);
+      const cardLift = (1 - (1 - cardEase) ** 2) * 18;
+      const hovered = input?.isMouseOver(card) ?? false;
+      const hoverLift = hovered ? 10 : 0;
+
+      ctx.save();
+      ctx.translate(0, -cardLift - hoverLift);
+      this.drawUpgradeCard(choice, card, index, cardEase, hovered);
+      ctx.restore();
     });
 
     ctx.restore();
@@ -595,18 +811,43 @@ export class UISystem {
     }));
   }
 
-  drawUpgradeCard(choice, card, index) {
+  drawUpgradeCard(choice, card, index, reveal = 1, hovered = false) {
     const ctx = this.context;
     const rankText = getUpgradeRankText(choice);
     const categoryText = getUpgradeCategoryText(choice);
     const accentColor = getUpgradeAccentColor(choice);
-    const isSpecial = choice.type === "trait" || choice.type === "synergy";
+    const isEvolution =
+      choice.type === "buildEvolution" || choice.type === "buildEvolutionUpgrade";
+    const isSpecial =
+      choice.type === "trait" ||
+      choice.type === "synergy" ||
+      isEvolution;
+    const scale = 0.92 + reveal * 0.08;
+
+    ctx.save();
+    ctx.translate(card.x + card.width / 2, card.y + card.height / 2);
+    ctx.scale(scale, scale);
+    ctx.translate(-(card.x + card.width / 2), -(card.y + card.height / 2));
+
+    if (isEvolution) {
+      ctx.shadowColor = accentColor;
+      ctx.shadowBlur = 22;
+    }
 
     drawPanel(ctx, card.x, card.y, card.width, card.height, {
-      fillStyle: UITheme.colors.panelBgLight,
+      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
       borderColor: accentColor,
-      borderWidth: isSpecial ? 3 : 2,
+      borderWidth: isEvolution ? 4 : isSpecial ? 3 : 2,
+      radius: 12,
     });
+
+    ctx.shadowBlur = 0;
+
+    if (isEvolution) {
+      ctx.strokeStyle = `${accentColor}55`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(card.x + 8, card.y + 8, card.width - 16, card.height - 16);
+    }
 
     ctx.fillStyle = UITheme.colors.buttonInner;
     ctx.fillRect(card.x + 18, card.y + 18, 58, 58);
@@ -615,8 +856,8 @@ export class UISystem {
     ctx.strokeRect(card.x + 18, card.y + 18, 58, 58);
 
     ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.heading;
-    drawTextShadow(ctx, String(index + 1), card.x + 47, card.y + 24, {
+    ctx.font = choice.icon ? "28px serif" : UITheme.fonts.heading;
+    drawTextShadow(ctx, choice.icon ?? String(index + 1), card.x + 47, card.y + choice.icon ? 20 : 24, {
       fillStyle: UITheme.colors.textPrimary,
       align: "center",
     });
@@ -632,12 +873,46 @@ export class UISystem {
 
     ctx.fillStyle = UITheme.colors.textSecondary;
     ctx.font = UITheme.fonts.body;
-    this.drawWrappedText(choice.description, card.x + 30, card.y + 126, card.width - 60, 26, 4);
+    this.drawWrappedText(choice.description, card.x + 30, card.y + 126, card.width - 60, 26, 3);
+
+    const familyTags = formatBuildFamilyTags(
+      choice.buildFamilies ?? getBuildFamiliesForChoice(choice),
+    );
+    ctx.fillStyle = UITheme.colors.textMuted;
+    ctx.font = UITheme.fonts.bodySmall;
+    ctx.fillText(`Tags: ${familyTags}`, card.x + 30, card.y + 200);
+
+    if (choice.requirementsText) {
+      ctx.fillStyle = UITheme.colors.accentBright;
+      ctx.font = UITheme.fonts.bodySmall;
+      ctx.fillText(`Req: ${choice.requirementsText}`, card.x + 30, card.y + 218);
+    }
+
+    if (choice.nextRankPreview) {
+      ctx.fillStyle = UITheme.colors.accentBright;
+      ctx.font = UITheme.fonts.bodySmall;
+      this.drawWrappedText(
+        choice.nextRankPreview,
+        card.x + 30,
+        card.y + (choice.requirementsText ? 238 : 224),
+        card.width - 60,
+        22,
+        2,
+      );
+    }
 
     ctx.fillStyle = UITheme.colors.accent;
     ctx.font = UITheme.fonts.bodySmall;
-    this.drawWrappedText(rankText, card.x + 30, card.y + 286, card.width - 60, 22, 2);
+    this.drawWrappedText(
+      rankText,
+      card.x + 30,
+      card.y + (choice.requirementsText ? 310 : 296),
+      card.width - 60,
+      22,
+      2,
+    );
     ctx.textAlign = "center";
+    ctx.restore();
   }
 
   drawWrappedText(text, x, y, maxWidth, lineHeight, maxLines = 8) {
@@ -662,13 +937,265 @@ export class UISystem {
     return input.isMouseOver(this.chestContinueButton);
   }
 
-  drawChestReward(reward, animation) {
-    if (!reward || !animation) {
+  drawMerchantShop(offers = [], game = null, input = null) {
+    if (!offers?.length) {
       return;
     }
 
+    const coins = game?.coins ?? 0;
+    this.layoutMerchantChoiceCards(offers);
+    const ctx = this.context;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(5, 6, 9, 0.78)";
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const panelX = this.width / 2 - 650;
+    const panelY = this.height / 2 - 300;
+
+    drawPanel(ctx, panelX, panelY, 1300, 600, {
+      fillStyle: UITheme.colors.panelBg,
+      borderColor: "#ffe09a",
+      borderWidth: 3,
+      radius: 14,
+    });
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.font = UITheme.fonts.title;
+    drawTextOutline(ctx, "Whiskers the Wandering Merchant", this.width / 2, panelY + 36, {
+      fillStyle: "#ffe09a",
+      align: "center",
+    });
+
+    ctx.font = UITheme.fonts.body;
+    ctx.fillStyle = UITheme.colors.textSecondary;
+    ctx.fillText("Trade memory coins for curios", this.width / 2, panelY + 96);
+    ctx.fillStyle = UITheme.colors.accent;
+    ctx.fillText(`${GameIdentity.memoryCoinLabel}: ${coins}`, this.width / 2, panelY + 124);
+
+    offers.forEach((offer, index) => {
+      const card = this.merchantChoiceCards[index];
+      const affordable =
+        !offer.purchased && canAffordOffer(game, offer.cost) && canPurchaseOffer(game, offer);
+      const hovered = affordable && (input?.isMouseOver(card) ?? false);
+      this.drawOfferCard(offer, card, index, hovered, affordable, offer.purchased);
+    });
+
+    const skip = this.merchantSkipButton;
+    drawThemeButton(ctx, skip, {
+      hovered: input?.isMouseOver(skip) ?? false,
+      fontStyle: UITheme.fonts.button,
+    });
+
+    ctx.restore();
+  }
+
+  drawShrineChoice(blessings = [], input = null) {
+    if (!blessings?.length) {
+      return;
+    }
+
+    this.layoutShrineChoiceCards(blessings);
+    const ctx = this.context;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(5, 6, 9, 0.78)";
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const panelX = this.width / 2 - 650;
+    const panelY = this.height / 2 - 300;
+
+    drawPanel(ctx, panelX, panelY, 1300, 600, {
+      fillStyle: UITheme.colors.panelBg,
+      borderColor: "#b06cff",
+      borderWidth: 3,
+      radius: 14,
+    });
+
+    ctx.textAlign = "center";
+    ctx.font = UITheme.fonts.title;
+    drawTextOutline(ctx, "Ancient Shrine", this.width / 2, panelY + 36, {
+      fillStyle: "#b06cff",
+      align: "center",
+    });
+
+    ctx.font = UITheme.fonts.body;
+    ctx.fillStyle = UITheme.colors.textSecondary;
+    ctx.fillText("Choose one blessing — or walk away", this.width / 2, panelY + 100);
+
+    blessings.forEach((blessing, index) => {
+      const card = this.shrineChoiceCards[index];
+      const hovered = input?.isMouseOver(card) ?? false;
+      this.drawBlessingCard(blessing, card, index, hovered);
+    });
+
+    const skip = this.shrineSkipButton;
+    drawThemeButton(ctx, skip, {
+      hovered: input?.isMouseOver(skip) ?? false,
+      fontStyle: UITheme.fonts.button,
+    });
+
+    ctx.restore();
+  }
+
+  layoutMerchantChoiceCards(offers) {
+    const panelX = this.width / 2 - 650;
+    const panelY = this.height / 2 - 300;
+    const cardWidth = 390;
+    const cardHeight = 340;
+    const gap = 34;
+
+    this.merchantChoiceCards = offers.map((_, index) => ({
+      x: panelX + 34 + index * (cardWidth + gap),
+      y: panelY + 160,
+      width: cardWidth,
+      height: cardHeight,
+    }));
+
+    this.merchantSkipButton = {
+      x: this.width / 2 - 180,
+      y: panelY + 520,
+      width: 360,
+      height: 56,
+      label: "LEAVE SHOP",
+    };
+  }
+
+  layoutShrineChoiceCards(blessings) {
+    const panelX = this.width / 2 - 650;
+    const panelY = this.height / 2 - 300;
+    const cardWidth = 390;
+    const cardHeight = 360;
+    const gap = 34;
+
+    this.shrineChoiceCards = blessings.map((_, index) => ({
+      x: panelX + 34 + index * (cardWidth + gap),
+      y: panelY + 150,
+      width: cardWidth,
+      height: cardHeight,
+    }));
+
+    this.shrineSkipButton = {
+      x: this.width / 2 - 180,
+      y: panelY + 530,
+      width: 360,
+      height: 56,
+      label: "WALK AWAY",
+    };
+  }
+
+  drawOfferCard(offer, card, index, hovered, affordable, purchased) {
+    const ctx = this.context;
+    const accent = getRarityColor(offer.rarity ?? "common");
+
+    drawPanel(ctx, card.x, card.y, card.width, card.height, {
+      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
+      borderColor: purchased ? UITheme.colors.textMuted : accent,
+      borderWidth: 2,
+      radius: 12,
+    });
+
+    ctx.textAlign = "left";
+    ctx.font = UITheme.fonts.label;
+    ctx.fillStyle = accent;
+    ctx.fillText(String(offer.rarity ?? "common").toUpperCase(), card.x + 20, card.y + 16);
+    ctx.font = UITheme.fonts.heading;
+    ctx.fillStyle = UITheme.colors.textPrimary;
+    ctx.fillText(`${offer.icon ?? "★"} ${offer.name}`, card.x + 20, card.y + 42);
+    ctx.font = UITheme.fonts.bodySmall;
+    ctx.fillStyle = UITheme.colors.textSecondary;
+    this.drawWrappedText(enrichOfferDescription(offer), card.x + 20, card.y + 88, card.width - 40, 22, 4);
+    ctx.font = UITheme.fonts.subheading;
+    ctx.fillStyle = affordable ? UITheme.colors.accent : UITheme.colors.textMuted;
+    ctx.fillText(`${offer.cost} ${GameIdentity.memoryCoinLabel}`, card.x + 20, card.y + card.height - 52);
+    ctx.font = UITheme.fonts.label;
+    ctx.fillStyle = purchased
+      ? UITheme.colors.success
+      : affordable
+        ? UITheme.colors.textPrimary
+        : UITheme.colors.textMuted;
+    ctx.fillText(
+      purchased ? "PURCHASED" : affordable ? `CLICK TO BUY (${index + 1})` : "CANNOT AFFORD",
+      card.x + 20,
+      card.y + card.height - 28,
+    );
+  }
+
+  drawBlessingCard(blessing, card, index, hovered) {
+    const ctx = this.context;
+    const accent = getRarityColor(blessing.rarity ?? "rare");
+
+    drawPanel(ctx, card.x, card.y, card.width, card.height, {
+      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
+      borderColor: accent,
+      borderWidth: 2,
+      radius: 12,
+    });
+
+    ctx.textAlign = "left";
+    ctx.font = UITheme.fonts.label;
+    ctx.fillStyle = accent;
+    ctx.fillText(String(blessing.rarity ?? "rare").toUpperCase(), card.x + 20, card.y + 16);
+    ctx.font = UITheme.fonts.heading;
+    ctx.fillStyle = UITheme.colors.textPrimary;
+    ctx.fillText(`${blessing.icon ?? "✦"} ${blessing.name}`, card.x + 20, card.y + 42);
+    ctx.font = UITheme.fonts.bodySmall;
+    ctx.fillStyle = UITheme.colors.accentBright;
+    ctx.fillText(blessing.description, card.x + 20, card.y + 88);
+    ctx.fillStyle = "#ff8a7a";
+    this.drawWrappedText(`Risk: ${blessing.risk}`, card.x + 20, card.y + 150, card.width - 40, 22, 3);
+    ctx.font = UITheme.fonts.label;
+    ctx.fillStyle = UITheme.colors.textPrimary;
+    ctx.fillText(`CHOOSE (${index + 1})`, card.x + 20, card.y + card.height - 28);
+  }
+
+  getClickedMerchantChoice(input) {
+    for (let index = 0; index < this.merchantChoiceCards.length; index += 1) {
+      if (input.consumeUiClick(this.merchantChoiceCards[index])) {
+        return index;
+      }
+    }
+
+    return -1;
+  }
+
+  getClickedShrineChoice(input) {
+    for (let index = 0; index < this.shrineChoiceCards.length; index += 1) {
+      if (input.consumeUiClick(this.shrineChoiceCards[index])) {
+        return index;
+      }
+    }
+
+    return -1;
+  }
+
+  consumeMerchantSkipClick(input) {
+    if (!this.merchantSkipButton || !input.consumeClick()) {
+      return false;
+    }
+
+    return input.isMouseOver(this.merchantSkipButton);
+  }
+
+  consumeShrineSkipClick(input) {
+    if (!this.shrineSkipButton || !input.consumeClick()) {
+      return false;
+    }
+
+    return input.isMouseOver(this.shrineSkipButton);
+  }
+
+  drawChestReward(bundle, animation) {
+    if (!bundle?.rewards?.length || !animation) {
+      return;
+    }
+
+    const reward = bundle.rewards[bundle.revealIndex] ?? bundle.rewards[0];
+    const tierDef = bundle.tierDef;
     const ctx = this.context;
     const animationConfig = GameConfig.chests.animation;
+    const animScale = tierDef?.animationScale ?? 1;
     const time = animation.time;
     const centerX = this.width / 2;
     const centerY = this.height / 2 - 40;
@@ -677,6 +1204,10 @@ export class UISystem {
       time >= animationConfig.shakeDuration &&
       time < animationConfig.shakeDuration + animationConfig.burstDuration;
     const inReveal = time >= animationConfig.revealDelay;
+    const accent = reward.accent ?? tierDef?.color ?? "#ffd27e";
+    const totalRewards = bundle.rewards.length;
+    const rewardIndex = bundle.revealIndex + 1;
+    const isEpicReward = reward.isEvolution || reward.isLegendary || reward.type === "buildEvolution";
 
     ctx.save();
     ctx.fillStyle = "rgba(5, 6, 9, 0.72)";
@@ -686,12 +1217,11 @@ export class UISystem {
       const burstProgress = inReveal
         ? 1
         : (time - animationConfig.shakeDuration) / animationConfig.burstDuration;
-      const radius = 120 + burstProgress * (reward.isEvolution ? 560 : 420);
-      const alpha = inReveal ? (reward.isEvolution ? 0.34 : 0.22) : 0.55 * (1 - burstProgress * 0.35);
+      const radius = (120 + burstProgress * (isEpicReward ? 560 : 420)) * animScale;
+      const alpha = inReveal ? (isEpicReward ? 0.34 : 0.22) : 0.55 * (1 - burstProgress * 0.35);
       const burst = ctx.createRadialGradient(centerX, centerY + 40, 20, centerX, centerY + 40, radius);
-      const accent = reward.accent ?? "#ffd27e";
 
-      if (reward.isEvolution) {
+      if (isEpicReward) {
         burst.addColorStop(0, `rgba(255, 244, 220, ${alpha})`);
         burst.addColorStop(0.25, `rgba(185, 140, 255, ${alpha * 0.85})`);
         burst.addColorStop(0.55, `rgba(255, 207, 115, ${alpha * 0.65})`);
@@ -708,8 +1238,8 @@ export class UISystem {
 
     const shakeX = inShake ? Math.sin(time * 48) * (8 + time * 10) : 0;
     const shakeY = inShake ? Math.cos(time * 62) * (4 + time * 6) : 0;
-    const chestWidth = 180;
-    const chestHeight = 150;
+    const chestWidth = 180 * animScale;
+    const chestHeight = 150 * animScale;
     const chestX = centerX - chestWidth / 2 + shakeX;
     const chestY = centerY - chestHeight / 2 + 40 + shakeY;
 
@@ -717,33 +1247,49 @@ export class UISystem {
     ctx.fillRect(chestX, chestY + 52, chestWidth, 72);
     ctx.fillStyle = "#8f5528";
     ctx.fillRect(chestX, chestY + 52, chestWidth, 18);
-    ctx.fillStyle = inReveal ? "#ffe09a" : "#ffd27e";
+    ctx.fillStyle = inReveal ? accent : tierDef?.color ?? "#ffd27e";
     ctx.fillRect(chestX - 8, chestY + 18, chestWidth + 16, 44);
     ctx.strokeStyle = "#fff4dc";
     ctx.lineWidth = 5;
     ctx.strokeRect(chestX - 8, chestY + 18, chestWidth + 16, 44);
     ctx.fillStyle = "#fff4dc";
     ctx.beginPath();
-    ctx.arc(centerX + shakeX, chestY + 40 + shakeY, 14, 0, Math.PI * 2);
+    ctx.arc(centerX + shakeX, chestY + 40 + shakeY, 14 * animScale, 0, Math.PI * 2);
     ctx.fill();
 
     if (inReveal) {
       const panelX = centerX - 420;
       const panelY = centerY - 260;
       const panelWidth = 840;
-      const panelHeight = reward.isEvolution ? 560 : 520;
-      const accent = reward.accent ?? UITheme.colors.border;
+      const panelHeight = isEpicReward ? 560 : 520;
 
       drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
-        fillStyle: reward.isEvolution ? "rgba(18, 12, 28, 0.97)" : UITheme.colors.panelBg,
+        fillStyle: isEpicReward ? "rgba(18, 12, 28, 0.97)" : UITheme.colors.panelBg,
         borderColor: accent,
-        borderWidth: reward.isEvolution ? 4 : 3,
+        borderWidth: isEpicReward ? 4 : 3,
       });
 
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.font = reward.isEvolution ? UITheme.fonts.title : UITheme.fonts.titleSmall;
-      drawTextOutline(ctx, reward.isEvolution ? "TALE REWRITTEN!" : "CATALOG OPENED!", centerX, panelY + 36, {
+      ctx.font = UITheme.fonts.label;
+      ctx.fillStyle = getRarityColor(reward.rarity ?? tierDef?.rarity ?? "common");
+      ctx.fillText(
+        totalRewards > 1
+          ? `${tierDef?.name ?? "Chest"} · Reward ${rewardIndex}/${totalRewards}`
+          : tierDef?.name ?? "Chest",
+        centerX,
+        panelY + 18,
+      );
+
+      const headlineText = reward.isEvolution
+        ? "TALE REWRITTEN!"
+        : reward.isLegendary
+          ? "LEGEND AWAKENS!"
+          : reward.type === "buildEvolution"
+            ? "RELIC EVOLUTION!"
+            : "CATALOG OPENED!";
+      ctx.font = isEpicReward ? UITheme.fonts.title : UITheme.fonts.titleSmall;
+      drawTextOutline(ctx, headlineText, centerX, panelY + 36, {
         fillStyle: accent,
         align: "center",
       });
@@ -754,7 +1300,7 @@ export class UISystem {
         align: "center",
       });
 
-      const iconPulse = reward.isEvolution ? 1 + Math.sin(time * 10) * 0.08 : 1;
+      const iconPulse = isEpicReward ? 1 + Math.sin(time * 10) * 0.08 : 1;
       ctx.save();
       ctx.translate(centerX, panelY + 224);
       ctx.scale(iconPulse, iconPulse);
@@ -767,13 +1313,13 @@ export class UISystem {
       ctx.restore();
 
       ctx.font = UITheme.fonts.titleSmall;
-      drawTextShadow(ctx, reward.name, centerX, panelY + (reward.isEvolution ? 268 : 252), {
+      drawTextShadow(ctx, reward.name, centerX, panelY + (isEpicReward ? 268 : 252), {
         fillStyle: UITheme.colors.textPrimary,
         align: "center",
       });
 
       ctx.font = UITheme.fonts.heading;
-      drawTextShadow(ctx, reward.headline, centerX, panelY + (reward.isEvolution ? 334 : 316), {
+      drawTextShadow(ctx, reward.headline, centerX, panelY + (isEpicReward ? 334 : 316), {
         fillStyle: UITheme.colors.accent,
         align: "center",
       });
@@ -783,7 +1329,7 @@ export class UISystem {
       this.drawWrappedText(
         reward.description,
         centerX - 320,
-        panelY + (reward.isEvolution ? 392 : 372),
+        panelY + (isEpicReward ? 392 : 372),
         640,
         26,
         4,
@@ -793,12 +1339,17 @@ export class UISystem {
       const buttonHeight = 64;
       const buttonX = centerX - buttonWidth / 2;
       const buttonY = panelY + panelHeight - 92;
+      const continueLabel =
+        bundle.revealIndex < totalRewards - 1
+          ? `SPACE OR CLICK — NEXT (${rewardIndex}/${totalRewards})`
+          : "SPACE OR CLICK TO CONTINUE";
+
       this.chestContinueButton = {
         x: buttonX,
         y: buttonY,
         width: buttonWidth,
         height: buttonHeight,
-        label: "SPACE OR CLICK TO CONTINUE",
+        label: continueLabel,
       };
 
       drawThemeButton(ctx, this.chestContinueButton, {
@@ -1104,20 +1655,20 @@ export class UISystem {
 }
 
 function getUpgradeRankText(choice) {
-  if (choice.type === "newWeapon") {
-    return "New tool";
+  if (choice.rankLabel) {
+    return choice.rankLabel;
   }
 
-  if (choice.type === "weaponUpgrade") {
-    return `Tool level ${choice.rank + 1} / ${choice.maxRank}`;
+  if (choice.type === "newWeapon" || choice.type === "newPassive") {
+    return "Rank 1";
   }
 
-  if (choice.type === "newPassive") {
-    return "New relic";
-  }
+  if (choice.type === "weaponUpgrade" || choice.type === "passiveUpgrade") {
+    if (choice.isInfinite || choice.maxRank == null || choice.maxRank === Number.POSITIVE_INFINITY) {
+      return `Rank ${choice.rank + 1}`;
+    }
 
-  if (choice.type === "passiveUpgrade") {
-    return `Relic level ${choice.rank + 1} / ${choice.maxRank}`;
+    return `${choice.rank + 1}/${choice.maxRank}`;
   }
 
   if (choice.type === "fallback") {
@@ -1125,11 +1676,23 @@ function getUpgradeRankText(choice) {
   }
 
   if (choice.type === "trait") {
-    return choice.tradeoff ? `Trait — ${choice.tradeoff}` : "Run Trait";
+    if (choice.maxRank != null && choice.maxRank <= 1) {
+      return choice.tradeoff ? `Trait — ${choice.tradeoff}` : "Run Trait";
+    }
+
+    return choice.isInfinite ? `Rank ${(choice.rank ?? 0) + 1}` : `${(choice.rank ?? 0) + 1}/${choice.maxRank}`;
   }
 
   if (choice.type === "synergy") {
     return "Synergy unlocked!";
+  }
+
+  if (choice.type === "buildEvolution") {
+    return "Build evolution unlocked!";
+  }
+
+  if (choice.type === "buildEvolutionUpgrade") {
+    return choice.isInfinite ? `Rank ${(choice.rank ?? 0) + 1}` : `${(choice.rank ?? 0) + 1}/${choice.maxRank}`;
   }
 
   return "";
@@ -1152,10 +1715,18 @@ function getUpgradeCategoryText(choice) {
     return "SYNERGY";
   }
 
+  if (choice.type === "buildEvolution" || choice.type === "buildEvolutionUpgrade") {
+    return "EVOLUTION";
+  }
+
   return "BONUS";
 }
 
 function getUpgradeAccentColor(choice) {
+  if (choice.rarity) {
+    return getRarityColor(choice.rarity);
+  }
+
   if (choice.color) {
     return choice.color;
   }

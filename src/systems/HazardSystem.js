@@ -1,6 +1,7 @@
 import { distanceBetween, normalizeVector } from "../core/MathUtils.js";
 import { wrappedDistanceBetween } from "../core/WorldWrap.js";
 import { GameConfig } from "../config/GameConfig.js";
+import { getPlayerDamageReduction } from "./BuildEvolutionEffects.js";
 
 // Lightweight, capped system for telegraphed ground hazards (delayed explosions)
 // and slow enemy projectiles. Both deal damage to the player only and are drawn
@@ -9,11 +10,13 @@ const MAX_HAZARDS = 40;
 const MAX_PROJECTILES = 120;
 
 function hurtPlayer(game, amount, sourcePosition) {
-  const tookDamage = game.player.takeDamage(amount, sourcePosition);
+  const adjusted = Math.max(1, Math.round(amount * getPlayerDamageReduction(game)));
+  const tookDamage = game.player.takeDamage(adjusted, sourcePosition);
 
   if (tookDamage) {
     game.feedback.onPlayerDamage();
     game.traitSystem?.onPlayerDamaged(game);
+    game.legendaryRelicSystem?.onPlayerDamaged(game);
 
     if (game.player.isDead) {
       game.endRun();
@@ -39,6 +42,7 @@ export class HazardSystem {
     }
 
     this.hazards.push({
+      kind: "circle",
       x,
       y,
       radius,
@@ -49,6 +53,103 @@ export class HazardSystem {
       exploded: false,
       color,
     });
+  }
+
+  spawnWarningLine(x, y, direction, length, warnTime, { color = "#ff5a4a", width = 12 } = {}) {
+    if (this.hazards.length >= MAX_HAZARDS) {
+      return;
+    }
+
+    const dir = normalizeVector(direction);
+
+    this.hazards.push({
+      kind: "line",
+      x,
+      y,
+      dir,
+      length,
+      width,
+      damage: 0,
+      warnTime,
+      warnMax: warnTime,
+      flashTime: 0,
+      exploded: false,
+      color,
+    });
+  }
+
+  spawnConeWarning(x, y, direction, { spread = 0.7, range = 200, warnTime = 0.65, color = "#ff6a8a" } = {}) {
+    if (this.hazards.length >= MAX_HAZARDS) {
+      return;
+    }
+
+    const dir = normalizeVector(direction);
+    const baseAngle = Math.atan2(dir.y, dir.x);
+
+    this.hazards.push({
+      kind: "cone",
+      x,
+      y,
+      baseAngle,
+      spread,
+      range,
+      damage: 0,
+      warnTime,
+      warnMax: warnTime,
+      flashTime: 0,
+      exploded: false,
+      color,
+    });
+  }
+
+  spawnRingWarning(x, y, { innerRadius = 60, outerRadius = 180, warnTime = 0.8, color = "#c86cff" } = {}) {
+    if (this.hazards.length >= MAX_HAZARDS) {
+      return;
+    }
+
+    this.hazards.push({
+      kind: "ring",
+      x,
+      y,
+      innerRadius,
+      outerRadius,
+      damage: 0,
+      warnTime,
+      warnMax: warnTime,
+      flashTime: 0,
+      exploded: false,
+      color,
+    });
+  }
+
+  spawnConeBurst(x, y, direction, { spread = 0.7, count = 5, speed = 260, damage = 12, radius = 11, life = 3.5, color = "#ff6a8a" } = {}) {
+    const dir = normalizeVector(direction);
+    const baseAngle = Math.atan2(dir.y, dir.x);
+    const step = count > 1 ? spread / (count - 1) : 0;
+    const start = baseAngle - spread / 2;
+
+    for (let index = 0; index < count; index += 1) {
+      const angle = start + step * index;
+      this.spawnProjectile(x, y, { x: Math.cos(angle), y: Math.sin(angle) }, {
+        speed,
+        damage,
+        radius,
+        life,
+        color,
+      });
+    }
+  }
+
+  spawnRingBurst(x, y, { count = 8, radius = 160, damage = 12, warnTime = 0.35, color = "#c86cff" } = {}) {
+    for (let index = 0; index < count; index += 1) {
+      const angle = (Math.PI * 2 * index) / count;
+      this.spawnExplosion(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, {
+        radius: 55,
+        damage,
+        warnTime,
+        color,
+      });
+    }
   }
 
   spawnProjectile(x, y, direction, { speed = 200, damage = 12, radius = 9, life = 4, color = "#b06cff" } = {}) {
@@ -84,10 +185,14 @@ export class HazardSystem {
 
         if (hazard.warnTime <= 0) {
           hazard.exploded = true;
-          hazard.flashTime = 0.18;
+          hazard.flashTime = hazard.kind === "circle" ? 0.18 : 0.12;
 
-          if (playerDistance(game.player.position, hazard) <= hazard.radius + game.player.radius) {
-            hurtPlayer(game, hazard.damage, hazard);
+          if (hazard.damage > 0) {
+            game.feedback.onBossAttack(hazard.x, hazard.y);
+
+            if (playerDistance(game.player.position, hazard) <= hazard.radius + game.player.radius) {
+              hurtPlayer(game, hazard.damage, hazard);
+            }
           }
         }
       } else {

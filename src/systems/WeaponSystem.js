@@ -11,12 +11,20 @@ import {
 import { GameConfig } from "../config/GameConfig.js";
 import {
   STARTER_WEAPON_ID,
-  WEAPON_MAX_LEVEL,
   getWeaponDefinition,
   getLevelUpWeaponIds,
 } from "../config/WeaponDefinitions.js";
+import {
+  applyWeaponUpgradeStat,
+  getWeaponHardCap,
+  getWeaponUpgradePreview,
+  isInfiniteWeaponLevels,
+  resolveWeaponUpgrade,
+  WEAPON_EVOLUTION_LEVEL,
+} from "../config/UpgradeScaling.js";
 import { getAllEvolutions } from "../config/EvolutionDefinitions.js";
 import { damageEnemy } from "./EnemyDamage.js";
+import { applyPlayerHeal } from "./BuildFamilyEffects.js";
 
 export class WeaponSystem {
   constructor() {
@@ -113,20 +121,36 @@ export class WeaponSystem {
   levelUpWeapon(id) {
     const weapon = this.weapons.get(id) ?? this.addWeapon(id);
 
-    if (!weapon || weapon.isEvolution || this.isMaxLevel(weapon)) {
+    if (!weapon || !this.canLevelUp(weapon)) {
       return weapon;
     }
 
-    const upgrade = weapon.upgrades[weapon.level - 1];
-
-    if (upgrade.multiplier !== undefined) {
-      weapon[upgrade.stat] *= upgrade.multiplier;
-    } else {
-      weapon[upgrade.stat] += upgrade.amount;
-    }
-
+    const upgrade = resolveWeaponUpgrade(weapon, weapon.level + 1);
+    applyWeaponUpgradeStat(weapon, upgrade);
     weapon.level += 1;
     return weapon;
+  }
+
+  canLevelUp(weapon) {
+    if (!weapon) {
+      return false;
+    }
+
+    const hardCap = getWeaponHardCap(weapon.id);
+
+    if (hardCap != null && weapon.level >= hardCap) {
+      return false;
+    }
+
+    if (!isInfiniteWeaponLevels() && weapon.upgrades && weapon.level >= weapon.upgrades.length + 1) {
+      return false;
+    }
+
+    return true;
+  }
+
+  meetsEvolutionLevel(weapon) {
+    return weapon.level >= WEAPON_EVOLUTION_LEVEL;
   }
 
   evolveWeapon(evolution) {
@@ -135,7 +159,7 @@ export class WeaponSystem {
     if (
       !baseWeapon ||
       baseWeapon.isEvolution ||
-      !this.isMaxLevel(baseWeapon) ||
+      !this.meetsEvolutionLevel(baseWeapon) ||
       this.weapons.has(evolution.evolvedWeaponId)
     ) {
       return null;
@@ -151,7 +175,7 @@ export class WeaponSystem {
 
     const evolvedWeapon = {
       ...structuredClone(config),
-      level: WEAPON_MAX_LEVEL,
+      level: baseWeapon.level,
       timer: 0,
       angle: baseWeapon.angle ?? 0,
       hitTimers: new Map(),
@@ -173,7 +197,7 @@ export class WeaponSystem {
 
     const baseWeapon = this.weapons.get(evolution.baseWeaponId);
 
-    if (!baseWeapon || baseWeapon.isEvolution || !this.isMaxLevel(baseWeapon)) {
+    if (!baseWeapon || baseWeapon.isEvolution || !this.meetsEvolutionLevel(baseWeapon)) {
       return false;
     }
 
@@ -181,11 +205,11 @@ export class WeaponSystem {
   }
 
   isMaxLevel(weapon) {
-    if (weapon.isEvolution) {
-      return true;
-    }
+    return !this.canLevelUp(weapon);
+  }
 
-    return weapon.level >= WEAPON_MAX_LEVEL;
+  isEvolutionReady(weapon) {
+    return Boolean(weapon && !weapon.isEvolution && this.meetsEvolutionLevel(weapon));
   }
 
   ownsWeapon(id) {
@@ -203,16 +227,23 @@ export class WeaponSystem {
   getOwnedWeaponSummary() {
     return [...this.weapons.values()].map((weapon) => {
       const definition = getWeaponDefinition(weapon.id);
+      const hardCap = getWeaponHardCap(weapon.id);
+      const isInfinite = isInfiniteWeaponLevels() && hardCap == null;
+      const preview = getWeaponUpgradePreview(weapon, weapon.level);
 
       return {
         id: weapon.id,
         name: weapon.name,
         level: weapon.level,
-        maxLevel: WEAPON_MAX_LEVEL,
+        rank: weapon.level,
+        maxLevel: hardCap,
         color: definition?.color ?? (weapon.visualStyle === "celestial" ? "#ffe09a" : "#fff4dc"),
-        isMaxLevel: this.isMaxLevel(weapon),
+        isInfinite,
+        isMaxLevel: !this.canLevelUp(weapon),
+        isEvolutionReady: this.isEvolutionReady(weapon),
         isEvolved: Boolean(weapon.isEvolution),
         canEvolve: false,
+        rankLabel: preview.rankLabel,
       };
     });
   }
@@ -234,23 +265,29 @@ export class WeaponSystem {
         name: definition?.name ?? weaponId,
         description: definition?.description ?? "Adds a new automatic weapon",
         rank: 0,
-        maxRank: WEAPON_MAX_LEVEL,
+        maxRank: getWeaponHardCap(weaponId),
+        isInfinite: isInfiniteWeaponLevels() && getWeaponHardCap(weaponId) == null,
+        rankLabel: "Rank 1",
+        nextRankPreview: "Unlocks this tool at Rank 1",
       };
     }
 
-    if (this.isMaxLevel(ownedWeapon)) {
+    if (!this.canLevelUp(ownedWeapon)) {
       return null;
     }
 
-    const nextUpgrade = ownedWeapon.upgrades[ownedWeapon.level - 1];
+    const preview = getWeaponUpgradePreview(ownedWeapon, ownedWeapon.level);
 
     return {
       type: "weaponUpgrade",
       weaponId: ownedWeapon.id,
-      name: `${ownedWeapon.name} Lv ${ownedWeapon.level + 1}`,
-      description: nextUpgrade.label,
+      name: ownedWeapon.name,
+      description: preview.description,
       rank: ownedWeapon.level,
-      maxRank: WEAPON_MAX_LEVEL,
+      maxRank: preview.maxRank,
+      isInfinite: preview.isInfinite,
+      rankLabel: preview.rankLabel,
+      nextRankPreview: preview.nextRankPreview,
     };
   }
 
@@ -379,10 +416,7 @@ export class WeaponSystem {
     }
 
     if (weapon.healOnHit && hits > 0) {
-      game.player.health = Math.min(
-        game.player.maxHealth,
-        game.player.health + weapon.healOnHit * hits,
-      );
+      applyPlayerHeal(game, weapon.healOnHit * hits);
     }
 
     // Synergy: Iron Faith — a Lantern Pulse that hits enough foes grants a shield.

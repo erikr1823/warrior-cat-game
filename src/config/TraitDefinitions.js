@@ -47,6 +47,7 @@ export const TRAIT_DEFINITIONS = [
     color: "#e85a8a",
     description: "Enemies below 20% HP take +60% bonus damage.",
     tradeoff: "Finishes weakened foes fast.",
+    buildFamilies: ["blood"],
   },
   {
     id: "bloodPrice",
@@ -54,6 +55,7 @@ export const TRAIT_DEFINITIONS = [
     color: "#d4504a",
     description: "Chests give stronger rewards, but cost some HP to open (unless low HP).",
     tradeoff: "Pay in blood for better loot.",
+    buildFamilies: ["blood"],
   },
   {
     id: "momentum",
@@ -68,6 +70,7 @@ export const TRAIT_DEFINITIONS = [
     color: "#b98cff",
     description: "Every few weapon hits, release a small arcane burst around you.",
     tradeoff: "Passive extra damage.",
+    buildFamilies: ["lightning"],
   },
   {
     id: "safeRecovery",
@@ -75,6 +78,7 @@ export const TRAIT_DEFINITIONS = [
     color: "#7fd4ff",
     description: "After taking damage, gain a brief speed boost and longer invincibility.",
     tradeoff: "Easier to escape after a hit.",
+    buildFamilies: ["nature"],
   },
 ];
 

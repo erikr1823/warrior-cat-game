@@ -1,12 +1,13 @@
-import { distanceBetween, directionBetween } from "../core/MathUtils.js";
-import { wrappedDirectionBetween, wrappedDistanceBetween } from "../core/WorldWrap.js";
 import { GameConfig } from "../config/GameConfig.js";
+import { movePickupTowardPlayer } from "../systems/pickups/PickupMagnet.js";
 
 export class XPGem {
   constructor(x, y, tier = "small") {
     const config = GameConfig.xpGems[tier] ?? GameConfig.xpGems.small;
+    const feel = GameConfig.feel ?? {};
 
     this.position = { x, y };
+    this.baseY = y;
     this.velocity = { x: 0, y: 0 };
     this.radius = config.radius;
     this.value = config.value;
@@ -15,27 +16,27 @@ export class XPGem {
     this.isDead = false;
     this.isMagnetized = false;
     this.animTime = Math.random() * 2;
+    this.glowPhase = Math.random() * Math.PI * 2;
+    this.bounceTime = feel.xpBounceDuration ?? 0.42;
+    this.bounceDuration = this.bounceTime;
+    this.bounceHeight = feel.xpBounceHeight ?? 16;
   }
 
   update(deltaTime, player, game) {
     this.animTime += deltaTime * 5;
-    const distance = GameConfig.world.wrapWorld
-      ? wrappedDistanceBetween(this.position, player.position)
-      : distanceBetween(this.position, player.position);
+    this.glowPhase += deltaTime * 4;
 
-    if (distance <= player.magnetRadius) {
-      this.isMagnetized = true;
+    if (this.bounceTime > 0) {
+      this.bounceTime = Math.max(0, this.bounceTime - deltaTime);
+      const progress = 1 - this.bounceTime / this.bounceDuration;
+      const bounce = Math.sin(progress * Math.PI) * this.bounceHeight * (1 - progress * 0.35);
+      this.position.y = this.baseY - bounce;
     }
 
-    if (this.isMagnetized) {
-      const direction = GameConfig.world.wrapWorld
-        ? wrappedDirectionBetween(this.position, player.position)
-        : directionBetween(this.position, player.position);
-      this.velocity.x = direction.x * GameConfig.xpGems.magnetSpeed;
-      this.velocity.y = direction.y * GameConfig.xpGems.magnetSpeed;
-      this.position.x += this.velocity.x * deltaTime;
-      this.position.y += this.velocity.y * deltaTime;
-    }
+    const distance = movePickupTowardPlayer(this, deltaTime, player, game, {
+      baseSpeed: GameConfig.xpGems.magnetSpeed,
+      accelerateNearPlayer: true,
+    });
 
     if (distance <= player.pickupRadius) {
       player.addXP(this.value, game);
@@ -43,5 +44,9 @@ export class XPGem {
       game.synergySystem?.onXPCollected();
       this.isDead = true;
     }
+  }
+
+  getGlowPulse() {
+    return 0.65 + Math.sin(this.glowPhase) * 0.35;
   }
 }

@@ -1,0 +1,85 @@
+import { Chest } from "../entities/Chest.js";
+import { CoinPickup } from "../entities/CoinPickup.js";
+import { XPGem } from "../entities/XPGem.js";
+import {
+  CHEST_DROP_SOURCES,
+  getChestTier,
+  rollChestTier,
+} from "../config/ChestDefinitions.js";
+import { GameConfig } from "../config/GameConfig.js";
+
+export class ChestDropSystem {
+  spawn(game, x, y, tier = "common") {
+    game.chests.push(new Chest(x, y, tier));
+    const tierDef = getChestTier(tier);
+    game.feedback.onChestSpawn?.(x, y, tierDef);
+    return true;
+  }
+
+  tryDrop(game, x, y, sourceKey) {
+    const source = CHEST_DROP_SOURCES[sourceKey];
+
+    if (!source) {
+      return false;
+    }
+
+    if (source.guaranteed) {
+      return this.spawn(game, x, y, source.tier ?? "common");
+    }
+
+    const chance = source.chance ?? source.chestChance ?? 0;
+
+    if (Math.random() >= chance) {
+      return false;
+    }
+
+    const tier = source.tier ?? rollChestTier(source.tierRoll ?? { common: 1 });
+    return this.spawn(game, x, y, tier);
+  }
+
+  dropBoss(game, x, y) {
+    return this.spawn(game, x, y, CHEST_DROP_SOURCES.boss.tier);
+  }
+
+  dropEventComplete(game, eventId) {
+    const source = CHEST_DROP_SOURCES[`${eventId}Complete`] ?? CHEST_DROP_SOURCES[eventId];
+
+    if (!source) {
+      return false;
+    }
+
+    const player = game.player;
+
+    if (source.guaranteed) {
+      return this.spawn(game, player.position.x, player.position.y, source.tier);
+    }
+
+    if (source.resourceBurst && Math.random() >= (source.chestChance ?? 0.4)) {
+      this.spawnResourceBurst(game, player.position.x, player.position.y);
+      return false;
+    }
+
+    return this.tryDrop(game, player.position.x, player.position.y, `${eventId}Complete`);
+  }
+
+  spawnResourceBurst(game, x, y) {
+    const intensity = game.spawner?.getRunDirector?.().getIntensity(game.survivalTime) ?? 1;
+    const coinAmount = Math.max(8, Math.round(12 + intensity * 4));
+
+    game.coinPickups.push(new CoinPickup(x, y, coinAmount));
+
+    for (let index = 0; index < 4; index += 1) {
+      const angle = (Math.PI * 2 * index) / 4;
+      const tier = index % 2 === 0 ? "green" : "small";
+      game.xpGems.push(
+        new XPGem(
+          x + Math.cos(angle) * 28,
+          y + Math.sin(angle) * 28,
+          tier,
+        ),
+      );
+    }
+
+    game.feedback.spawnBurst?.(x, y, "#ff5c5c", 12);
+  }
+}

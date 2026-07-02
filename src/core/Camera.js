@@ -1,3 +1,5 @@
+import { GameConfig } from "../config/GameConfig.js";
+
 export class Camera {
   constructor(width, height) {
     this.width = width;
@@ -5,7 +7,18 @@ export class Camera {
     this.position = { x: 0, y: 0 };
   }
 
-  follow(targetPosition) {
+  follow(targetPosition, deltaTime = 1 / 60) {
+    const targetX = targetPosition.x - this.width / 2;
+    const targetY = targetPosition.y - this.height / 2;
+    const smoothing = GameConfig.feel?.cameraSmoothing ?? 0.11;
+    const frameRateScale = Math.min(deltaTime * 60, 2);
+    const blend = 1 - (1 - smoothing) ** frameRateScale;
+
+    this.position.x += (targetX - this.position.x) * blend;
+    this.position.y += (targetY - this.position.y) * blend;
+  }
+
+  snapTo(targetPosition) {
     this.position.x = targetPosition.x - this.width / 2;
     this.position.y = targetPosition.y - this.height / 2;
   }

@@ -1,7 +1,11 @@
 import { GameConfig } from "./GameConfig.js";
 import { getEvolutionByEvolvedId } from "./EvolutionDefinitions.js";
 
-export const WEAPON_MAX_LEVEL = GameConfig.weapons.maxLevel;
+export const WEAPON_EVOLUTION_LEVEL = GameConfig.weapons.evolutionLevel ?? 8;
+
+/** Legacy alias used by evolution checks. */
+export const WEAPON_MAX_LEVEL = WEAPON_EVOLUTION_LEVEL;
+
 export const STARTER_WEAPON_ID = GameConfig.weapons.starterWeapon;
 
 export const WEAPON_DEFINITIONS = [
@@ -14,7 +18,7 @@ export const WEAPON_DEFINITIONS = [
     evolution: {
       id: "arcaneStorm",
       requiredPassiveId: "spellbook",
-      requiredLevel: WEAPON_MAX_LEVEL,
+      requiredLevel: WEAPON_EVOLUTION_LEVEL,
       name: "Tempest Codex",
     },
   },
@@ -27,7 +31,7 @@ export const WEAPON_DEFINITIONS = [
     evolution: {
       id: "celestialBlades",
       requiredPassiveId: "powerStone",
-      requiredLevel: WEAPON_MAX_LEVEL,
+      requiredLevel: WEAPON_EVOLUTION_LEVEL,
       name: "Living Margins",
     },
   },
@@ -37,10 +41,11 @@ export const WEAPON_DEFINITIONS = [
     role: "area",
     color: "#ffc86a",
     description: "Your story-lantern flares, scorching nearby ink.",
+    buildFamilies: ["fire"],
     evolution: {
       id: "divineNova",
       requiredPassiveId: "ironHeart",
-      requiredLevel: WEAPON_MAX_LEVEL,
+      requiredLevel: WEAPON_EVOLUTION_LEVEL,
       name: "Concord Dawn",
     },
   },
@@ -50,10 +55,11 @@ export const WEAPON_DEFINITIONS = [
     role: "random-strike",
     color: "#7ec8ff",
     description: "A copper quill marks random targets with ink lightning.",
+    buildFamilies: ["lightning"],
     evolution: {
       id: "thunderCrown",
       requiredPassiveId: "cloverCoin",
-      requiredLevel: WEAPON_MAX_LEVEL,
+      requiredLevel: WEAPON_EVOLUTION_LEVEL,
       name: "Storm Glossary",
     },
   },

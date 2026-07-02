@@ -3,6 +3,15 @@ import { SpatialGrid } from "../core/SpatialGrid.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { isGodMode } from "../debug/GodMode.js";
 import { damageEnemy } from "./EnemyDamage.js";
+import { getPlayerDamageReduction, getShadowFormDodgeBonus } from "./BuildEvolutionEffects.js";
+import {
+  absorbDamageWithShield,
+  applyBuildFamilyThorns,
+  getBuildFamilyDamageTakenMultiplier,
+  getPoisonedEnemyDamageMultiplier,
+  onPlayerDamaged,
+  tryBuildFamilyDodge,
+} from "./BuildFamilyEffects.js";
 
 export class CollisionSystem {
   constructor() {
@@ -35,7 +44,7 @@ export class CollisionSystem {
 
   handleProjectileEnemyCollisions(game) {
     for (const projectile of game.projectiles) {
-      if (projectile.isDead) {
+      if (projectile.isDead || !projectile.alive) {
         continue;
       }
 
@@ -56,7 +65,7 @@ export class CollisionSystem {
         this.maybeSplitIntoShards(game, projectile, enemy);
 
         if (projectile.pierce <= 0) {
-          projectile.isDead = true;
+          projectile.beginExpire();
           break;
         }
 
@@ -116,12 +125,38 @@ export class CollisionSystem {
       }
 
       if (circlesOverlap(game.player, enemy)) {
-        const tookDamage = game.player.takeDamage(enemy.damage, enemy.position);
+        if (tryBuildFamilyDodge(game) || rollShadowDodge(game)) {
+          this.playerBumpCooldown = this.playerBumpCooldownDuration;
+          return;
+        }
+
+        let adjusted = Math.max(
+          1,
+          Math.round(
+            enemy.damage
+              * getPlayerDamageReduction(game)
+              * getBuildFamilyDamageTakenMultiplier(game)
+              * getPoisonedEnemyDamageMultiplier(game, enemy)
+              * (game.runBlessingModifiers?.damageTakenMultiplier ?? 1)
+              * (game.runEventEnemyDamageMultiplier ?? 1),
+          ),
+        );
+        adjusted = absorbDamageWithShield(game, adjusted);
+
+        if (adjusted <= 0) {
+          this.playerBumpCooldown = this.playerBumpCooldownDuration;
+          return;
+        }
+
+        const tookDamage = game.player.takeDamage(adjusted, enemy.position);
         this.playerBumpCooldown = this.playerBumpCooldownDuration;
 
         if (tookDamage) {
           game.feedback.onPlayerDamage();
           game.traitSystem?.onPlayerDamaged(game);
+          onPlayerDamaged(game);
+          game.legendaryRelicSystem?.onPlayerDamaged(game);
+          applyBuildFamilyThorns(game, enemy, adjusted);
 
           if (game.player.isDead) {
             game.endRun();
@@ -150,4 +185,15 @@ export class CollisionSystem {
       }
     }
   }
+}
+
+function rollShadowDodge(game) {
+  const bonus = getShadowFormDodgeBonus(game);
+
+  if (bonus <= 0 || Math.random() >= bonus) {
+    return false;
+  }
+
+  game.feedback.spawnBurst?.(game.player.position.x, game.player.position.y, "#b06cff", 5);
+  return true;
 }

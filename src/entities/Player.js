@@ -1,6 +1,7 @@
 import { normalizeVector } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { loadPlayerSpriteSet } from "../assets/PlayerSprites.js";
+import { getShadowFormSpeedMultiplier } from "../systems/BuildEvolutionEffects.js";
 
 export class Player {
   constructor(x, y, characterId) {
@@ -45,9 +46,13 @@ export class Player {
     this.dashDirection = { x: 0, y: 0 };
     this.dashSpeed = GameConfig.player.dash.speed;
     this.traitSpeedBoostTime = 0;
+    this.breathPhase = Math.random() * Math.PI * 2;
+    this.feelScaleX = 1;
+    this.feelScaleY = 1;
+    this.turnTilt = 0;
   }
 
-  update(deltaTime, input) {
+  update(deltaTime, input, game = null) {
     this.dashCooldown = Math.max(0, this.dashCooldown - deltaTime);
 
     if (this.dashDuration > 0) {
@@ -69,7 +74,11 @@ export class Player {
     }
 
     this.traitSpeedBoostTime = Math.max(0, this.traitSpeedBoostTime - deltaTime);
-    const speedMultiplier = this.traitSpeedBoostTime > 0 ? 1.3 : 1;
+    let speedMultiplier = this.traitSpeedBoostTime > 0 ? 1.3 : 1;
+
+    if (game) {
+      speedMultiplier *= getShadowFormSpeedMultiplier(game);
+    }
     const movement = normalizeVector(input.getMovementVector());
     this.velocity.x = movement.x * this.speed * speedMultiplier;
     this.velocity.y = movement.y * this.speed * speedMultiplier;
@@ -175,7 +184,8 @@ export class Player {
   }
 
   addXP(amount, game = null) {
-    const multiplier = game?.runModifiers?.xpMultiplier ?? 1;
+    const multiplier =
+      (game?.runModifiers?.xpMultiplier ?? 1) * (game?.runEventXpMultiplier ?? 1);
     this.xp += Math.max(1, Math.floor(amount * multiplier));
   }
 
@@ -191,6 +201,39 @@ export class Player {
     this.xp -= this.xpToNextLevel;
     this.level += 1;
     this.xpToNextLevel = getXPRequirement(this.level);
+  }
+
+  updateFeel(deltaTime, feedback) {
+    const feel = GameConfig.feel ?? {};
+    this.breathPhase += deltaTime * (feel.playerBreathSpeed ?? 1.8);
+
+    let targetScaleX = 1;
+    let targetScaleY = 1;
+
+    if (this.dashDuration > 0) {
+      targetScaleX = 1.1;
+      targetScaleY = 0.9;
+    } else if (this.isMoving) {
+      const horizontal = Math.abs(this.velocity.x) >= Math.abs(this.velocity.y);
+      targetScaleX = horizontal ? 1.05 : 0.96;
+      targetScaleY = horizontal ? 0.96 : 1.05;
+    }
+
+    const blend = Math.min(1, deltaTime * 14);
+    this.feelScaleX += (targetScaleX - this.feelScaleX) * blend;
+    this.feelScaleY += (targetScaleY - this.feelScaleY) * blend;
+
+    const speed = Math.hypot(this.velocity.x, this.velocity.y);
+    const maxTilt = feel.playerTurnTiltMax ?? 0.07;
+
+    if (speed > 40) {
+      const targetTilt = (this.velocity.x / speed) * maxTilt;
+      this.turnTilt += (targetTilt - this.turnTilt) * Math.min(1, deltaTime * 12);
+    } else {
+      this.turnTilt *= 1 - Math.min(1, deltaTime * 8);
+    }
+
+    feedback?.maybeEmitSprintDust(this);
   }
 }
 

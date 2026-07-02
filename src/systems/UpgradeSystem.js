@@ -11,6 +11,7 @@ function uniqueChoices(choices) {
       choice.passiveId,
       choice.traitId,
       choice.synergyId,
+      choice.evolutionId,
       choice.id,
       choice.name,
     ].filter(Boolean).join(":");
@@ -69,9 +70,25 @@ export class UpgradeSystem {
       _weight: GameConfig.synergies?.appearWeight ?? 0.75,
     }));
 
+    const buildEvolutionChoices = (game.buildEvolutionSystem?.getAvailableEvolutionChoices(game) ?? []).map(
+      (choice) => ({
+        ...choice,
+        _weight: choice._weight ?? GameConfig.buildEvolutions?.appearWeight ?? 2.5,
+      }),
+    );
+
+    const buildEvolutionUpgradeChoices = (
+      game.buildEvolutionSystem?.getEvolutionRankChoices(game) ?? []
+    ).map((choice) => ({
+      ...choice,
+      _weight: choice._weight ?? GameConfig.buildEvolutions?.rankUpWeight ?? 1.35,
+    }));
+
     let pool = uniqueChoices([
       ...weaponChoices,
       ...passiveChoices,
+      ...buildEvolutionChoices,
+      ...buildEvolutionUpgradeChoices,
       ...traitChoices,
       ...synergyChoices,
     ]);
@@ -113,6 +130,16 @@ export class UpgradeSystem {
 
     if (upgrade.type === "synergy") {
       game.synergySystem?.acquireSynergy(upgrade.synergyId, game);
+      return;
+    }
+
+    if (upgrade.type === "buildEvolution") {
+      game.buildEvolutionSystem?.applyEvolution(upgrade.evolutionId, game);
+      return;
+    }
+
+    if (upgrade.type === "buildEvolutionUpgrade") {
+      game.buildEvolutionSystem?.levelUpEvolution(upgrade.evolutionId, game);
       return;
     }
 
