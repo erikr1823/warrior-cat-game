@@ -1,10 +1,9 @@
-import { randomBetween } from "../../core/MathUtils.js";
-import { wrappedDistanceBetween } from "../../core/WorldWrap.js";
-import { distanceBetween } from "../../core/MathUtils.js";
 import { GameConfig } from "../../config/GameConfig.js";
+import { randomBetween, distanceBetween } from "../../core/MathUtils.js";
+import { wrappedDistanceBetween } from "../../core/WorldWrap.js";
 
 export const COMBAT_RUN_EVENTS = new Set(["eliteInvasion", "treasureGoblin", "bloodMoon"]);
-export const PEACEFUL_RUN_EVENTS = new Set(["merchant", "shrine"]);
+export const PEACEFUL_RUN_EVENTS = new Set(["merchant", "shrine", "clanEncounter", "rescue"]);
 
 export function hasBossActive(game) {
   return game.enemies.some((enemy) => enemy.isBoss && !enemy.isDead);
@@ -16,6 +15,44 @@ export function hasCombatEventActive(director) {
 
 export function hasPeacefulEventActive(director) {
   return director.activeEvents.some((event) => PEACEFUL_RUN_EVENTS.has(event.id));
+}
+
+export function hasClanEncounterActive(director) {
+  return director.activeEvents.some((event) => event.id === "clanEncounter");
+}
+
+export function canStartClanEncounter(director, game) {
+  const config = GameConfig.clanEncounters ?? {};
+
+  if (game.survivalTime < (config.minSurvivalTime ?? 240)) {
+    return false;
+  }
+
+  if (game.state !== "playing") {
+    return false;
+  }
+
+  if (hasBossActive(game)) {
+    return false;
+  }
+
+  if (director.activeEvents.some((event) => event.id === "bloodMoon")) {
+    return false;
+  }
+
+  if (hasPeacefulEventActive(director)) {
+    return false;
+  }
+
+  if (hasClanEncounterActive(director)) {
+    return false;
+  }
+
+  if (director.activeEvents.length > 0) {
+    return false;
+  }
+
+  return true;
 }
 
 export function canStartPeacefulEvent(ctx) {

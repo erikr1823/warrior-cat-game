@@ -18,6 +18,8 @@ export class BossRewardSystem {
     this.playDefeatFeel(game);
 
     game.feedback?.onBossDefeated(enemy);
+    game.clanReputationSystem?.grantFromSource("bossDefeated", {}, game.saveSystem);
+    game.questSystem?.onBossDefeated();
   }
 
   spawnLootExplosion(game, x, y) {
@@ -64,7 +66,7 @@ export class BossRewardSystem {
     const bonuses = [];
 
     if (
-      Math.random() < (config.legendaryRelicChance ?? 0.28)
+      Math.random() < (config.legendaryRelicChance ?? 0.28) + (game.runModifiers?.legendaryChestBonus ?? 0) + (game.runModifiers?.bossRewardQualityBonus ?? 0)
       && game.chestRewardSystem.canOfferKind(game, "legendaryRelic")
     ) {
       const reward = game.chestRewardSystem.buildLegendaryRelicReward(game, getChestTier("boss"));
@@ -75,7 +77,10 @@ export class BossRewardSystem {
     }
 
     if (
-      Math.random() < (config.buildEvolutionChance ?? 0.22)
+      Math.random()
+        < (config.buildEvolutionChance ?? 0.22)
+          + (game.runModifiers?.evolutionChanceBonus ?? 0)
+          + (game.runModifiers?.bossRewardQualityBonus ?? 0) * 0.5
       && game.chestRewardSystem.canOfferKind(game, "buildEvolution")
     ) {
       const reward = game.chestRewardSystem.buildRelicEvolutionReward(game, getChestTier("boss"));

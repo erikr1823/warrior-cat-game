@@ -10,8 +10,10 @@ export class Input {
     this.mousePosition = { x: 0, y: 0 };
     this.mouseClicked = false;
     this.clickFramesRemaining = 0;
+    this.wheelDeltaY = 0;
     this.pointerHeld = false;
     this.lastAimDirection = { x: 1, y: 0 };
+    this.wheelDeltaY = 0;
     this.touch = new TouchControls(GameConfig.resolution.width, GameConfig.resolution.height);
 
     window.addEventListener("keydown", (event) => {
@@ -43,6 +45,15 @@ export class Input {
       this.registerClick();
       this.pointerHeld = true;
     });
+
+    canvas.addEventListener(
+      "wheel",
+      (event) => {
+        this.wheelDeltaY += event.deltaY;
+        event.preventDefault();
+      },
+      { passive: false },
+    );
 
     window.addEventListener("mouseup", () => {
       this.pointerHeld = false;
@@ -89,6 +100,7 @@ export class Input {
       this.pointerHeld = false;
       this.touch.resetJoystick();
       this.touch.actionHeld = false;
+      this.wheelDeltaY = 0;
     });
   }
 
@@ -263,6 +275,10 @@ export class Input {
     return this.justPressedKeys.has("F9");
   }
 
+  wasKeyJustPressed(code) {
+    return this.justPressedKeys.has(code);
+  }
+
   getChoicePressed() {
     if (this.justPressedKeys.has("Digit1")) {
       return 0;
@@ -312,6 +328,12 @@ export class Input {
     const wasClicked = this.mouseClicked;
     this.clearClick();
     return wasClicked;
+  }
+
+  consumeWheelDelta() {
+    const delta = this.wheelDeltaY;
+    this.wheelDeltaY = 0;
+    return delta;
   }
 
   clearClick() {

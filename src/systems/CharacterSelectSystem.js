@@ -1,6 +1,10 @@
-import { getCharacterDefinition, PLAYABLE_CHARACTERS } from "../config/CharacterDefinitions.js";
+import { DEFAULT_CHARACTER_ID } from "../config/PlayableCatDefinitions.js";
 import { GameConfig } from "../config/GameConfig.js";
-import { UITheme, drawPanel, drawTextShadow, drawWrappedText as wrapThemeText } from "../config/UITheme.js";
+import { UITheme, drawPanel as drawThemePanel, drawTextShadow, drawWrappedText as wrapThemeText } from "../config/UITheme.js";
+import { DenTheme, drawPanel as drawDenPanel, drawBadge, wrapText, hubFont } from "./WarriorsDenUI.js";
+import { PlayableCatSystem } from "./PlayableCatSystem.js";
+
+const fallbackPlayableCatSystem = new PlayableCatSystem();
 
 export class CharacterSelectSystem {
   constructor(context, width) {
@@ -8,24 +12,47 @@ export class CharacterSelectSystem {
     this.width = width;
     this.characterButtons = [];
     this.previews = {};
+    this.lastGridHeight = 0;
+    this.loadedSpriteSetIds = new Set();
+  }
 
-    for (const character of PLAYABLE_CHARACTERS) {
-      const image = new Image();
-      image.src = GameConfig.player.spriteSets[character.id].preview;
-      this.previews[character.id] = image;
+  ensurePreview(spriteSetId) {
+    if (this.loadedSpriteSetIds.has(spriteSetId)) {
+      return;
     }
+
+    const spriteConfig = GameConfig.player.spriteSets[spriteSetId];
+
+    if (!spriteConfig?.preview) {
+      return;
+    }
+
+    const image = new Image();
+    image.src = spriteConfig.preview;
+    this.previews[spriteSetId] = image;
+    this.loadedSpriteSetIds.add(spriteSetId);
   }
 
-  getSelectedCharacterId(saveData) {
-    return saveData.selectedCharacter ?? "puzas";
+  resolvePlayableCatSystem(playableCatSystem) {
+    return playableCatSystem ?? fallbackPlayableCatSystem;
   }
 
-  update(input, saveData) {
-    this.characterButtons = this.buildCharacterButtons();
+  getSelectedCharacterId(saveData, playableCatSystem) {
+    return this.resolvePlayableCatSystem(playableCatSystem).normalizeSelectedCharacter(saveData);
+  }
+
+  update(input, saveData, layout = {}, playableCatSystem = null) {
+    const system = this.resolvePlayableCatSystem(playableCatSystem);
+    const entries = system.getDisplayEntries(saveData);
+    this.characterButtons = this.buildCharacterButtons(entries, layout);
 
     for (const button of this.characterButtons) {
-      if (input.isMouseOver(button) && input.consumeClick()) {
-        saveData.selectedCharacter = button.characterId;
+      if (!button.canSelect || !input.isMouseOver(button)) {
+        continue;
+      }
+
+      if (input.consumeUiClick(button)) {
+        system.select(saveData, button.characterId, null);
         return "select";
       }
     }
@@ -33,87 +60,199 @@ export class CharacterSelectSystem {
     return null;
   }
 
-  draw(input, saveData) {
+  draw(input, saveData, layout = {}, playableCatSystem = null) {
     const ctx = this.context;
-    const selectedId = this.getSelectedCharacterId(saveData);
-    this.characterButtons = this.buildCharacterButtons();
+    const system = this.resolvePlayableCatSystem(playableCatSystem);
+    const entries = system.getDisplayEntries(saveData);
+    const selectedId = this.getSelectedCharacterId(saveData, system);
+    this.characterButtons = this.buildCharacterButtons(entries, layout);
+    const titleY = layout.titleY ?? 206;
+    const showTitle = layout.showTitle !== false;
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.heading;
-    drawTextShadow(ctx, "CHOOSE YOUR KEEPER", this.width / 2, 206, {
-      fillStyle: UITheme.colors.textPrimary,
-      align: "center",
-    });
+
+    if (showTitle) {
+      ctx.font = layout.useDenTheme ? DenTheme.fonts.section : UITheme.fonts.heading;
+      const title = layout.sectionTitle ?? (layout.useDenTheme ? "Choose Your Warrior" : "CHOOSE YOUR WARRIOR");
+      const titleColor = layout.useDenTheme ? DenTheme.colors.goldBright : UITheme.colors.textPrimary;
+
+      if (layout.useDenTheme) {
+        ctx.fillStyle = titleColor;
+        ctx.fillText(title, layout.contentX ?? this.width / 2, titleY);
+      } else {
+        drawTextShadow(ctx, title, this.width / 2, titleY, {
+          fillStyle: titleColor,
+          align: "center",
+        });
+      }
+    }
 
     for (const button of this.characterButtons) {
-      const character = getCharacterDefinition(button.characterId);
+      const entry = button.entry;
       const isSelected = button.characterId === selectedId;
-      const isHovered = input.isMouseOver(button);
-      this.drawCharacterCard(button, character, isSelected, isHovered);
+      const isHovered = button.canSelect && input.isMouseOver(button);
+      this.drawCharacterCard(button, entry, isSelected, isHovered, layout.useDenTheme === true);
     }
   }
 
-  buildCharacterButtons() {
-    const cardWidth = 540;
-    const cardHeight = 132;
-    const gap = 36;
-    const totalWidth = cardWidth * 2 + gap;
-    const startX = (this.width - totalWidth) / 2;
-    const y = 252;
+  buildCharacterButtons(entries, layout = {}) {
+    const columns = layout.columns ?? 3;
+    const cardHeight = layout.cardHeight ?? 108;
+    const gap = layout.cardGap ?? 10;
+    const contentWidth = layout.contentWidth ?? this.width - 80;
+    const cardWidth = Math.floor((contentWidth - gap * (columns - 1)) / columns);
+    const startX = layout.contentX ?? (this.width - contentWidth) / 2;
+    const y = layout.cardY ?? 252;
+    const rows = Math.ceil(Math.max(entries.length, 1) / columns);
 
-    return PLAYABLE_CHARACTERS.map((character, index) => ({
-      characterId: character.id,
-      x: startX + index * (cardWidth + gap),
-      y,
-      width: cardWidth,
-      height: cardHeight,
-    }));
-  }
+    this.lastGridHeight = rows * (cardHeight + gap) - gap;
 
-  drawCharacterCard(button, character, isSelected, isHovered) {
-    const ctx = this.context;
-    const accent = character.accent ?? UITheme.colors.border;
-    const preview = this.previews[character.id];
+    return entries.map((entry, index) => {
+      const col = index % columns;
+      const row = Math.floor(index / columns);
 
-    drawPanel(ctx, button.x, button.y, button.width, button.height, {
-      fillStyle: isSelected ? "rgba(24, 20, 32, 0.96)" : UITheme.colors.panelBgHud,
-      borderColor: isSelected ? accent : isHovered ? UITheme.colors.border : UITheme.colors.borderSoft,
-      borderWidth: isSelected ? 3 : 2,
-      cornerAccent: false,
+      return {
+        characterId: entry.id,
+        entry,
+        canSelect: entry.canSelect,
+        x: startX + col * (cardWidth + gap),
+        y: y + row * (cardHeight + gap),
+        width: cardWidth,
+        height: cardHeight,
+      };
     });
+  }
 
-    if (preview?.complete && preview.naturalWidth > 0) {
-      ctx.imageSmoothingEnabled = false;
-      const previewHeight = 96;
-      const previewWidth = (preview.naturalWidth / preview.naturalHeight) * previewHeight;
-      ctx.drawImage(
-        preview,
-        button.x + 18,
-        button.y + (button.height - previewHeight) / 2,
-        previewWidth,
-        previewHeight,
-      );
+  drawCharacterCard(button, entry, isSelected, isHovered, useDenTheme = false) {
+    const ctx = this.context;
+    const accent = entry.clanColor ?? (useDenTheme ? DenTheme.colors.gold : UITheme.colors.border);
+    const locked = !entry.unlocked;
+
+    if (useDenTheme) {
+      if (isSelected) {
+        ctx.save();
+        ctx.shadowColor = DenTheme.colors.orangeGlow;
+        ctx.shadowBlur = 18;
+      }
+
+      drawDenPanel(ctx, button, {
+        fillStyle: locked
+          ? "rgba(0, 0, 0, 0.5)"
+          : isSelected
+            ? "rgba(255, 154, 60, 0.14)"
+            : isHovered
+              ? DenTheme.colors.parchment
+              : DenTheme.colors.panelInner,
+        borderColor: locked
+          ? "rgba(255,255,255,0.08)"
+          : isSelected
+            ? DenTheme.colors.orange
+            : isHovered
+              ? DenTheme.colors.gold
+              : DenTheme.colors.divider,
+        borderWidth: isSelected ? 2 : 1,
+        radius: 10,
+        shadowBlur: isSelected ? 16 : 8,
+        goldCorners: isSelected && !locked,
+        lift: isHovered ? -1 : 0,
+      });
+
+      if (isSelected) {
+        ctx.restore();
+      }
+    } else {
+      drawThemePanel(ctx, button.x, button.y, button.width, button.height, {
+        fillStyle: locked
+          ? "rgba(8, 8, 12, 0.92)"
+          : isSelected
+            ? "rgba(24, 20, 32, 0.96)"
+            : UITheme.colors.panelBgHud,
+        borderColor: locked
+          ? UITheme.colors.borderSoft
+          : isSelected
+            ? accent
+            : isHovered
+              ? UITheme.colors.border
+              : UITheme.colors.borderSoft,
+        borderWidth: isSelected ? 3 : 2,
+        cornerAccent: false,
+      });
     }
+
+    const portraitX = button.x + 12;
+    const portraitY = button.y + 12;
+    const portraitSize = button.height - 24;
+
+    drawDenPanel(
+      ctx,
+      { x: portraitX, y: portraitY, width: portraitSize, height: portraitSize },
+      {
+        fillStyle: locked ? "rgba(0,0,0,0.35)" : "rgba(0,0,0,0.22)",
+        borderColor: locked ? "rgba(255,255,255,0.08)" : accent,
+        borderWidth: 1,
+        radius: 8,
+      },
+    );
+
+    if (locked) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = hubFont(Math.floor(portraitSize * 0.45), 400, "body");
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fillText("🐱", portraitX + portraitSize / 2, portraitY + portraitSize / 2);
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+    } else {
+      this.ensurePreview(entry.spriteSetId);
+      const preview = this.previews[entry.spriteSetId];
+
+      if (preview?.complete && preview.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = false;
+        const previewHeight = portraitSize - 8;
+        const previewWidth = (preview.naturalWidth / preview.naturalHeight) * previewHeight;
+        ctx.drawImage(
+          preview,
+          portraitX + (portraitSize - previewWidth) / 2,
+          portraitY + 4,
+          previewWidth,
+          previewHeight,
+        );
+      }
+    }
+
+    const textX = portraitX + portraitSize + 10;
+    const textWidth = button.width - portraitSize - 22;
 
     ctx.textAlign = "left";
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillText(character.name, button.x + 118, button.y + 22);
+    ctx.fillStyle = locked
+      ? (useDenTheme ? DenTheme.colors.textMuted : UITheme.colors.textMuted)
+      : (useDenTheme ? DenTheme.colors.textPrimary : UITheme.colors.textPrimary);
+    ctx.font = useDenTheme ? DenTheme.fonts.cardTitle : UITheme.fonts.subheading;
+    ctx.fillText(locked ? "???" : entry.name, textX, button.y + 14);
 
-    ctx.fillStyle = accent;
-    ctx.font = UITheme.fonts.label;
-    ctx.fillText(character.title.toUpperCase(), button.x + 118, button.y + 52);
+    ctx.fillStyle = locked ? DenTheme.colors.textMuted : accent;
+    ctx.font = useDenTheme ? DenTheme.fonts.badge : UITheme.fonts.label;
+    const clanLine = locked ? "Unknown Clan" : `${entry.clanIcon} ${entry.clanName}`;
+    ctx.fillText(clanLine, textX, button.y + 34);
 
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.font = UITheme.fonts.bodySmall;
-    wrapThemeText(ctx, character.description, button.x + 118, button.y + 78, button.width - 136, 22, 2);
+    ctx.fillStyle = useDenTheme ? DenTheme.colors.textSecondary : UITheme.colors.textSecondary;
+    ctx.font = useDenTheme ? DenTheme.fonts.hint : UITheme.fonts.bodySmall;
 
-    if (isSelected) {
-      ctx.textAlign = "right";
-      ctx.fillStyle = accent;
-      ctx.font = UITheme.fonts.label;
-      ctx.fillText("SELECTED", button.x + button.width - 16, button.y + 18);
+    if (locked) {
+      wrapText(ctx, entry.unlockLabel ?? "Locked", textX, button.y + 54, textWidth, 14, 2);
+    } else {
+      ctx.fillStyle = useDenTheme ? DenTheme.colors.goldBright : UITheme.colors.accent;
+      ctx.fillText(entry.passiveLabel, textX, button.y + 54);
+      ctx.fillStyle = useDenTheme ? DenTheme.colors.textMuted : UITheme.colors.textMuted;
+      ctx.font = useDenTheme ? DenTheme.fonts.hint : UITheme.fonts.label;
+      wrapText(ctx, entry.tagline, textX, button.y + 72, textWidth, 13, 1);
+    }
+
+    if (isSelected && !locked) {
+      drawBadge(ctx, button.x + button.width - 62, button.y + 8, "Selected", "owned");
+    } else if (!locked) {
+      drawBadge(ctx, button.x + button.width - 58, button.y + 8, entry.rarity, "neutral");
     }
   }
 }

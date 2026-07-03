@@ -155,24 +155,35 @@ export class LegendaryRelicSystem {
   }
 
   tryRevive(game) {
-    if (!this.owns("starclanBlessing") || this.starclanUsed) {
-      return false;
+    if (this.owns("starclanBlessing") && !this.starclanUsed) {
+      const rank = this.getRank("starclanBlessing");
+      const bonus = getLegendaryRelicRankBonus("starclanBlessing", rank);
+      this.starclanUsed = true;
+      game.player.isDead = false;
+      game.player.health = Math.max(
+        1,
+        Math.round(game.player.maxHealth * (bonus.reviveHealPercent ?? 0.35)),
+      );
+      game.player.invincibilityTime = Math.max(
+        game.player.invincibilityTime,
+        bonus.invulnSeconds ?? 1.2,
+      );
+      game.feedback?.spawnBurst(game.player.position.x, game.player.position.y, "#ffe09a", 24);
+      return true;
     }
 
-    const rank = this.getRank("starclanBlessing");
-    const bonus = getLegendaryRelicRankBonus("starclanBlessing", rank);
-    this.starclanUsed = true;
-    game.player.isDead = false;
-    game.player.health = Math.max(
-      1,
-      Math.round(game.player.maxHealth * (bonus.reviveHealPercent ?? 0.35)),
-    );
-    game.player.invincibilityTime = Math.max(
-      game.player.invincibilityTime,
-      bonus.invulnSeconds ?? 1.2,
-    );
-    game.feedback?.spawnBurst(game.player.position.x, game.player.position.y, "#ffe09a", 24);
-    return true;
+    const clanReviveChance = game.runModifiers?.reviveChanceBonus ?? 0;
+
+    if (!game.clanReviveUsed && clanReviveChance > 0 && Math.random() < clanReviveChance) {
+      game.clanReviveUsed = true;
+      game.player.isDead = false;
+      game.player.health = Math.max(1, Math.round(game.player.maxHealth * 0.28));
+      game.player.invincibilityTime = Math.max(game.player.invincibilityTime, 1.4);
+      game.feedback?.spawnBurst(game.player.position.x, game.player.position.y, "#ffe09a", 20);
+      return true;
+    }
+
+    return false;
   }
 
   canOfferLegendaryRelic() {

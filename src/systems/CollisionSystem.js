@@ -12,6 +12,7 @@ import {
   onPlayerDamaged,
   tryBuildFamilyDodge,
 } from "./BuildFamilyEffects.js";
+import { rollClanDodge } from "./ClanRewardSystem.js";
 
 export class CollisionSystem {
   constructor() {
@@ -125,7 +126,7 @@ export class CollisionSystem {
       }
 
       if (circlesOverlap(game.player, enemy)) {
-        if (tryBuildFamilyDodge(game) || rollShadowDodge(game)) {
+        if (tryBuildFamilyDodge(game) || rollShadowDodge(game) || rollClanDodge(game)) {
           this.playerBumpCooldown = this.playerBumpCooldownDuration;
           return;
         }
@@ -138,6 +139,7 @@ export class CollisionSystem {
               * getBuildFamilyDamageTakenMultiplier(game)
               * getPoisonedEnemyDamageMultiplier(game, enemy)
               * (game.runBlessingModifiers?.damageTakenMultiplier ?? 1)
+              * (game.runModifiers?.damageTakenMultiplier ?? 1)
               * (game.runEventEnemyDamageMultiplier ?? 1),
           ),
         );
@@ -148,7 +150,7 @@ export class CollisionSystem {
           return;
         }
 
-        const tookDamage = game.player.takeDamage(adjusted, enemy.position);
+        const tookDamage = game.player.takeDamage(adjusted, enemy.position, game);
         this.playerBumpCooldown = this.playerBumpCooldownDuration;
 
         if (tookDamage) {

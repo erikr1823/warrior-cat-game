@@ -373,7 +373,7 @@ function pulseBlizzardNova(game, scaling) {
       applySlow(enemy, scaling.slowStrength ?? 0.3, scaling.slowDuration ?? 1.6, game);
 
       if (Math.random() < (scaling.freezeChance ?? 0.1)) {
-        applyFreeze(enemy, scaling.freezeDuration ?? 0.8);
+        applyFreeze(enemy, scaling.freezeDuration ?? 0.8, game);
       }
     }
   }
@@ -469,8 +469,13 @@ function applySlow(enemy, strength, duration, game = null) {
 }
 
 export function applyBurn(enemy, damage, duration, game = null) {
+  const wasBurning = (enemy.burnTime ?? 0) > 0;
   enemy.burnDps = Math.max(enemy.burnDps ?? 0, damage);
   enemy.burnTime = Math.max(enemy.burnTime ?? 0, duration);
+
+  if (game?.questSystem && !wasBurning) {
+    game.questSystem.onEnemyBurned();
+  }
 }
 
 export function applyPoison(enemy, damage, duration, game = null) {

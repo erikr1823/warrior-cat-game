@@ -2,6 +2,7 @@ import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
 import { formatTime } from "../core/MathUtils.js";
 import { UITheme, drawButton as drawThemeButton, drawPanel, drawTextShadow } from "../config/UITheme.js";
+import { ClanScreenSystem } from "./ClanScreenSystem.js";
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, value));
@@ -22,20 +23,40 @@ export class MenuSystem {
       y: 768,
       width: 420,
       height: 104,
-      label: "START RUN",
+      label: "ENTER CAMP",
     };
+    this.denButton = {
+      x: width / 2 - 210,
+      y: 860,
+      width: 420,
+      height: 64,
+      label: "WARRIOR'S DEN",
+    };
+    const bottomBtnW = 220;
+    const bottomBtnH = 52;
+    const bottomGap = 18;
+    const bottomRowW = bottomBtnW * 3 + bottomGap * 2;
+    const bottomStartX = width / 2 - bottomRowW / 2;
+    const bottomY = 948;
     this.leaderboardButton = {
-      x: width / 2 - 380,
-      y: 888,
-      width: 360,
-      height: 56,
+      x: bottomStartX,
+      y: bottomY,
+      width: bottomBtnW,
+      height: bottomBtnH,
       label: "LEADERBOARDS",
     };
+    this.clansButton = {
+      x: bottomStartX + bottomBtnW + bottomGap,
+      y: bottomY,
+      width: bottomBtnW,
+      height: bottomBtnH,
+      label: "CLANS",
+    };
     this.creditsButton = {
-      x: width / 2 + 20,
-      y: 888,
-      width: 360,
-      height: 56,
+      x: bottomStartX + (bottomBtnW + bottomGap) * 2,
+      y: bottomY,
+      width: bottomBtnW,
+      height: bottomBtnH,
       label: "CREDITS",
     };
     this.backButton = {
@@ -47,6 +68,8 @@ export class MenuSystem {
     };
     this.page = "main";
     this.leaderboard = null;
+    this.clanReputationSystem = null;
+    this.clanScreen = new ClanScreenSystem(context, width, height);
     this.leaderboardEntries = [];
     this.leaderboardStatus = "";
     this.leaderboardLoading = false;
@@ -123,14 +146,21 @@ export class MenuSystem {
   }
 
   update(input) {
-    if (this.page === "credits" || this.page === "leaderboard") {
-      const backHovered = input.isMouseOver(this.backButton);
-      const clicked = input.consumeClick();
+    if (this.page === "clans") {
+      const action = this.clanScreen.update(input, this.clanReputationSystem);
 
+      if (action === "back") {
+        this.page = "main";
+      }
+
+      return false;
+    }
+
+    if (this.page === "credits" || this.page === "leaderboard") {
       if (
-        input.wasPauseJustPressed() ||
-        input.wasActionJustPressed() ||
-        (backHovered && clicked)
+        input.consumeUiClick(this.backButton)
+        || input.wasPauseJustPressed()
+        || input.wasActionJustPressed()
       ) {
         this.page = "main";
       }
@@ -138,23 +168,27 @@ export class MenuSystem {
       return false;
     }
 
-    const startHovered = input.isMouseOver(this.startButton);
-    const creditsHovered = input.isMouseOver(this.creditsButton);
-    const leaderboardHovered = input.isMouseOver(this.leaderboardButton);
-    const clicked = input.consumeClick();
+    if (input.consumeUiClick(this.clansButton)) {
+      this.page = "clans";
+      return false;
+    }
 
-    if (clicked && leaderboardHovered) {
+    if (input.consumeUiClick(this.leaderboardButton)) {
       this.page = "leaderboard";
       this.loadLeaderboard();
       return false;
     }
 
-    if (clicked && creditsHovered) {
+    if (input.consumeUiClick(this.creditsButton)) {
       this.page = "credits";
       return false;
     }
 
-    return input.wasActionJustPressed() || (startHovered && clicked);
+    if (input.consumeUiClick(this.denButton) || input.consumeUiClick(this.startButton)) {
+      return true;
+    }
+
+    return input.wasActionJustPressed();
   }
 
   async loadLeaderboard() {
@@ -199,13 +233,21 @@ export class MenuSystem {
   draw(input) {
     const ctx = this.context;
     const startHovered = input.isMouseOver(this.startButton);
+    const denHovered = input.isMouseOver(this.denButton);
     const creditsHovered = input.isMouseOver(this.creditsButton);
     const leaderboardHovered = input.isMouseOver(this.leaderboardButton);
+    const clansHovered = input.isMouseOver(this.clansButton);
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     this.drawMenuBackground();
     this.drawVignette();
+
+    if (this.page === "clans") {
+      this.clanScreen.draw(input, this.clanReputationSystem);
+      ctx.restore();
+      return;
+    }
 
     if (this.page === "credits") {
       this.drawCreditsOverlay(input);
@@ -220,7 +262,9 @@ export class MenuSystem {
     }
 
     this.drawButton(this.startButton, startHovered);
+    this.drawSecondaryButton(this.denButton, denHovered);
     this.drawSecondaryButton(this.leaderboardButton, leaderboardHovered);
+    this.drawSecondaryButton(this.clansButton, clansHovered);
     this.drawSecondaryButton(this.creditsButton, creditsHovered);
     this.drawHint();
     ctx.restore();
@@ -511,7 +555,7 @@ export class MenuSystem {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = UITheme.fonts.body;
-    drawTextShadow(ctx, "WASD / ARROWS TO MOVE   ·   ENTER OR CLICK TO START", this.width / 2, 972, {
+    drawTextShadow(ctx, "WASD / ARROWS TO MOVE   ·   ENTER OR CLICK TO START", this.width / 2, 1018, {
       fillStyle: UITheme.colors.accentBright,
       align: "center",
       baseline: "middle",

@@ -2,24 +2,24 @@ import { normalizeVector } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { loadPlayerSpriteSet } from "../assets/PlayerSprites.js";
 import { getShadowFormSpeedMultiplier } from "../systems/BuildEvolutionEffects.js";
+import { getPlayableCatDefinition, getPlayableCatSpriteSetId } from "../config/PlayableCatDefinitions.js";
 
 export class Player {
   constructor(x, y, characterId) {
     const config = GameConfig.player;
-    const resolvedCharacterId =
-      characterId ??
-      config.defaultSpriteSet ??
-      config.activeSpriteSet ??
-      "puzas";
+    const cat = getPlayableCatDefinition(
+      characterId ?? config.defaultSpriteSet ?? config.activeSpriteSet ?? "bramblepaw",
+    );
+    const spriteSetId = getPlayableCatSpriteSetId(cat);
     const spriteConfig =
-      GameConfig.player.spriteSets[resolvedCharacterId] ??
+      GameConfig.player.spriteSets[spriteSetId] ??
       GameConfig.player.spriteSets.puzas;
 
-    this.characterId = resolvedCharacterId;
+    this.characterId = cat.id;
     this.position = { x, y };
     this.velocity = { x: 0, y: 0 };
     this.speed = config.speed;
-    this.spriteSet = loadPlayerSpriteSet(resolvedCharacterId);
+    this.spriteSet = loadPlayerSpriteSet(spriteSetId);
     this.facing = "down";
     this.isMoving = false;
     this.animTime = 0;
@@ -49,6 +49,7 @@ export class Player {
     this.breathPhase = Math.random() * Math.PI * 2;
     this.feelScaleX = 1;
     this.feelScaleY = 1;
+    this.dashCooldownScale = 1;
     this.turnTilt = 0;
   }
 
@@ -127,7 +128,7 @@ export class Player {
     this.bumpTime = GameConfig.player.bumpTime;
   }
 
-  takeDamage(amount, enemyPosition) {
+  takeDamage(amount, enemyPosition, game = null) {
     if (this.godMode || this.invincibilityTime > 0 || this.isDead) {
       return false;
     }
@@ -136,8 +137,16 @@ export class Player {
     this.invincibilityTime = this.invincibilityDuration;
     this.registerBump(enemyPosition);
 
+    if (game?.runTracker) {
+      game.runTracker.damageTaken = (game.runTracker.damageTaken ?? 0) + amount;
+    }
+
     if (this.health <= 0) {
       this.isDead = true;
+    }
+
+    if (game?.questSystem) {
+      game.questSystem.onPlayerDamagedDuringBoss();
     }
 
     return true;
@@ -167,7 +176,7 @@ export class Player {
 
     this.dashDirection = direction;
     this.dashDuration = dashConfig.duration;
-    this.dashCooldown = dashConfig.cooldown;
+    this.dashCooldown = dashConfig.cooldown * (this.dashCooldownScale ?? 1);
     this.invincibilityTime = dashConfig.duration + (dashConfig.invincibilityExtra ?? 0);
     this.updateFacing(direction);
     return true;
@@ -175,18 +184,21 @@ export class Player {
 
   getDashCooldownProgress() {
     const dashConfig = GameConfig.player.dash;
+    const cooldownTotal = dashConfig.cooldown * (this.dashCooldownScale ?? 1);
 
     if (this.dashCooldown <= 0) {
       return 1;
     }
 
-    return 1 - this.dashCooldown / dashConfig.cooldown;
+    return 1 - this.dashCooldown / cooldownTotal;
   }
 
   addXP(amount, game = null) {
     const multiplier =
       (game?.runModifiers?.xpMultiplier ?? 1) * (game?.runEventXpMultiplier ?? 1);
-    this.xp += Math.max(1, Math.floor(amount * multiplier));
+    const gained = Math.max(1, Math.floor(amount * multiplier));
+    this.xp += gained;
+    game?.questSystem?.onXpCollected(gained);
   }
 
   getXPProgress() {

@@ -148,6 +148,10 @@ export const CHEST_DROP_SOURCES = {
     tierRoll: { common: 0.55, rare: 0.45 },
     resourceBurst: true,
   },
+  poiBattlefieldComplete: {
+    guaranteed: true,
+    tier: "rare",
+  },
 };
 
 /** Build relic ids used for legendary / evolution hint rewards. */

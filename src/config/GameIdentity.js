@@ -18,6 +18,8 @@ export const GameIdentity = {
   startRunLabel: "BEGIN PATROL",
   memoryCoinLabel: "Memory Coins",
   xpLabel: "Memory Shards",
+  warriorsDenTitle: "Warrior's Den",
+  warriorsDenSubtitle: "The clan grows stronger. Every patrol feeds the camp.",
 };
 
 export const BOSS_NAMES = [

@@ -156,7 +156,7 @@ export const BOSS_ATTACK_PATTERNS = {
       boss.attackAnticipation = 0.65;
       summonMinions(boss, game, count);
     },
-    update(boss, deltaTime) {
+    update(boss, deltaTime, player, game, state, phaseMods) {
       if (state.mode !== "summon") {
         return false;
       }

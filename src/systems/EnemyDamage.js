@@ -19,6 +19,11 @@ import {
   onBuildFamilyEnemyDeath,
   onBuildFamilyHit,
 } from "./BuildFamilyEffects.js";
+import {
+  getClanCritDamageMultiplier,
+  getClanEliteDamageMultiplier,
+  getClanLowHpDamageMultiplier,
+} from "./ClanRewardSystem.js";
 import { updateBossPhase } from "./BossPhaseSystem.js";
 
 export function damageEnemy(game, enemy, damage, direction = null) {
@@ -49,12 +54,29 @@ export function damageEnemy(game, enemy, damage, direction = null) {
         * resistance,
     ),
   );
-  const finalDamage = isGodMode(game) ? getGodModeDamage(game, baseDamage, enemy) : baseDamage;
+  const scaledDamage = Math.max(
+    1,
+    Math.round(
+      baseDamage
+        * getClanEliteDamageMultiplier(game, enemy)
+        * getClanLowHpDamageMultiplier(game),
+    ),
+  );
+  let finalDamage = isGodMode(game) ? getGodModeDamage(game, scaledDamage, enemy) : scaledDamage;
   const isCrit = computeCrit(game, enemy, finalDamage);
+
+  if (isCrit) {
+    finalDamage = Math.max(1, Math.round(finalDamage * getClanCritDamageMultiplier(game, true)));
+  }
+
+  if (isCrit) {
+    game.questSystem?.onCrit();
+  }
 
   game.traitSystem?.registerWeaponHit();
 
   enemy.takeDamage(finalDamage, hitDirection);
+  game.runTracker.damageDealt = (game.runTracker?.damageDealt ?? 0) + finalDamage;
   game.damageNumbers.push(
     new DamageNumber(
       enemy.position.x,
@@ -95,6 +117,12 @@ export function damageEnemy(game, enemy, damage, direction = null) {
   }
 
   game.killCount += 1;
+
+  if (enemy.isEliteModified) {
+    game.questSystem?.onEliteKill();
+    game.runTracker.eliteKills = (game.runTracker?.eliteKills ?? 0) + 1;
+  }
+
   game.feedback.onEnemyDeath(enemy);
 
   if (enemy.isBoss) {
@@ -121,7 +149,8 @@ export function damageEnemy(game, enemy, damage, direction = null) {
 }
 
 function maybeDropCoin(game, x, y) {
-  const resourceMultiplier = game.runEventResourceMultiplier ?? 1;
+  const resourceMultiplier =
+    (game.runEventResourceMultiplier ?? 1) * (game.runModifiers?.resourceGainMultiplier ?? 1);
   let coinChance = game.traitSystem?.has("gemHunger")
     ? GameConfig.coins.enemyDropChance * 0.55
     : GameConfig.coins.enemyDropChance;

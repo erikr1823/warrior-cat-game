@@ -74,6 +74,7 @@ export class MetaUpgradeSystem {
     const metaConfig = GameConfig.metaUpgrades;
 
     game.runModifiers = {
+      ...(game.runModifiers ?? {}),
       damageMultiplier: 1 + (levels.damage ?? 0) * metaConfig.damageBonusPerLevel,
       xpMultiplier: 1 + (levels.xpGain ?? 0) * metaConfig.xpBonusPerLevel,
       moveSpeedMultiplier: 1 + (levels.moveSpeed ?? 0) * metaConfig.moveSpeedBonusPerLevel,

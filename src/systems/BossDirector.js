@@ -78,6 +78,7 @@ export class BossDirector {
     initBossPhase(boss);
 
     game.feedback.onBossSpawn(boss);
+    game.questSystem?.onBossSpawned();
 
     this.announcement = {
       text: `${bossConfig.name.toUpperCase()} APPROACHES`,

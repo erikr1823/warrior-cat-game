@@ -7,6 +7,7 @@ import {
 import { RunEventHandlers } from "./runEvents/index.js";
 import { createEventContext } from "./runEvents/shared.js";
 import {
+  canStartClanEncounter,
   hasBossActive,
   hasPeacefulEventActive,
 } from "./runEvents/peacefulEvents.js";
@@ -22,6 +23,7 @@ export class RunDirector {
     this.eventCooldowns = new Map();
     this.globalCooldown = GameConfig.runEvents?.firstEventDelay ?? 60;
     this.rollTimer = 0;
+    this.clanEncounterTimer = GameConfig.clanEncounters?.firstSpawnTime ?? 240;
     this.notification = null;
     this.visualOverlays = [];
     this.nextInstanceId = 1;
@@ -49,6 +51,35 @@ export class RunDirector {
 
     this.rollTimer = this.getRollInterval();
     this.tryStartRandomEvent(game);
+    this.updateClanEncounters(deltaTime, game);
+  }
+
+  updateClanEncounters(deltaTime, game) {
+    if (game.state !== "playing") {
+      return;
+    }
+
+    this.clanEncounterTimer -= deltaTime;
+
+    if (this.clanEncounterTimer > 0) {
+      return;
+    }
+
+    if (!canStartClanEncounter(this, game)) {
+      this.clanEncounterTimer = GameConfig.clanEncounters?.retryDelay ?? 30;
+      return;
+    }
+
+    const started = this.startEvent("clanEncounter", game);
+    const config = GameConfig.clanEncounters ?? {};
+
+    if (started) {
+      const min = config.rollIntervalMin ?? 360;
+      const max = config.rollIntervalMax ?? 600;
+      this.clanEncounterTimer = min + Math.random() * (max - min);
+    } else {
+      this.clanEncounterTimer = config.retryDelay ?? 30;
+    }
   }
 
   tickNotification(deltaTime) {
@@ -152,6 +183,10 @@ export class RunDirector {
       const handler = RunEventHandlers[id];
 
       if (!definition || !handler) {
+        return [];
+      }
+
+      if (definition.scheduled) {
         return [];
       }
 

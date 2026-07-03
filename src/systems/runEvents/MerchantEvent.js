@@ -26,6 +26,7 @@ export const MerchantEvent = {
       eventCtx.game.merchantOffers = rollMerchantOffers(eventCtx.game, 3);
       eventCtx.game.merchantEventInstanceId = eventCtx.instanceId;
       eventCtx.game.state = "merchantShop";
+      eventCtx.game.questSystem?.onMerchantDiscovered();
       eventCtx.game.feedback.onChestOpen?.();
     });
   },

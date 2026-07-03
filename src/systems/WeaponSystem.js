@@ -309,7 +309,7 @@ export class WeaponSystem {
       return;
     }
 
-    weapon.timer = weapon.cooldown;
+    weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
     game.feedback.onShoot();
 
     for (const target of targets) {
@@ -382,7 +382,7 @@ export class WeaponSystem {
       return;
     }
 
-    weapon.timer = weapon.cooldown;
+    weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
     this.visualEffects.push({
       type: "pulse",
       position: { ...game.player.position },
@@ -443,7 +443,7 @@ export class WeaponSystem {
       return;
     }
 
-    weapon.timer = weapon.cooldown;
+    weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
     const targets = pickRandomItems(onScreenEnemies, weapon.strikes);
     const hitEnemies = new Set();
 

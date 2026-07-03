@@ -64,7 +64,7 @@ export class ChestRewardSystem {
     if (allowEvolution && tierDef.evolutionChance > 0) {
       const evolutions = game.weaponSystem.getAvailableEvolutions(game);
 
-      if (evolutions.length > 0 && Math.random() < tierDef.evolutionChance) {
+      if (evolutions.length > 0 && Math.random() < tierDef.evolutionChance + (game.runModifiers?.evolutionChanceBonus ?? 0)) {
         const evolution = evolutions[Math.floor(Math.random() * evolutions.length)];
         return this.buildEvolutionReward(evolution, tierDef);
       }

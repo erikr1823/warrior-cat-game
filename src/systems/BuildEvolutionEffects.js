@@ -237,7 +237,7 @@ function pulseFrostBurst(game, source, scaling) {
     applySlow(enemy, scaling.slowStrength ?? 0.2, scaling.slowDuration ?? 1.2, game);
 
     if (Math.random() < (scaling.freezeChance ?? 0.12)) {
-      applyFreeze(enemy, scaling.freezeDuration ?? 0.9);
+      applyFreeze(enemy, scaling.freezeDuration ?? 0.9, game);
     }
   }
 

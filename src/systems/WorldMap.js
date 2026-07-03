@@ -170,29 +170,31 @@ export class WorldMap {
 
   drawTiles(ctx, camera) {
     const tileSize = this.tileSize;
+    const zoom = camera.zoom;
+    const scaledTileSize = tileSize * zoom;
     const startTileX = Math.floor(camera.position.x / tileSize) - 1;
-    const endTileX = Math.ceil((camera.position.x + camera.width) / tileSize) + 1;
+    const endTileX = Math.ceil((camera.position.x + camera.viewWidth) / tileSize) + 1;
     const startTileY = Math.floor(camera.position.y / tileSize) - 1;
-    const endTileY = Math.ceil((camera.position.y + camera.height) / tileSize) + 1;
+    const endTileY = Math.ceil((camera.position.y + camera.viewHeight) / tileSize) + 1;
 
     for (let tileY = startTileY; tileY <= endTileY; tileY += 1) {
       for (let tileX = startTileX; tileX <= endTileX; tileX += 1) {
         const worldX = tileX * tileSize;
         const worldY = tileY * tileSize;
-        const screenX = worldX - camera.position.x;
-        const screenY = worldY - camera.position.y;
+        const screenX = (worldX - camera.position.x) * zoom;
+        const screenY = (worldY - camera.position.y) * zoom;
 
         if (this.usesEverRogueTiles()) {
           const tileRef = this.tileset.pickFloorTile(tileX, tileY);
-          const drew = this.tileset.drawTile(ctx, tileRef, screenX, screenY, tileSize);
+          const drew = this.tileset.drawTile(ctx, tileRef, screenX, screenY, scaledTileSize);
 
           if (!drew) {
-            this.drawProceduralTile(ctx, tileX, tileY, screenX, screenY, tileSize);
+            this.drawProceduralTile(ctx, tileX, tileY, screenX, screenY, scaledTileSize);
           } else {
-            this.drawFloorOverlayForTile(ctx, tileX, tileY, screenX, screenY, tileSize);
+            this.drawFloorOverlayForTile(ctx, tileX, tileY, screenX, screenY, scaledTileSize);
           }
         } else {
-          this.drawProceduralTile(ctx, tileX, tileY, screenX, screenY, tileSize);
+          this.drawProceduralTile(ctx, tileX, tileY, screenX, screenY, scaledTileSize);
         }
       }
     }
@@ -326,16 +328,17 @@ export class WorldMap {
 
   drawDecorations(ctx, camera) {
     const padding = this.config.decorationDrawPadding ?? 96;
+    const zoom = camera.zoom;
     const startChunkX = Math.floor((camera.position.x - padding) / this.chunkSize);
-    const endChunkX = Math.floor((camera.position.x + camera.width + padding) / this.chunkSize);
+    const endChunkX = Math.floor((camera.position.x + camera.viewWidth + padding) / this.chunkSize);
     const startChunkY = Math.floor((camera.position.y - padding) / this.chunkSize);
-    const endChunkY = Math.floor((camera.position.y + camera.height + padding) / this.chunkSize);
+    const endChunkY = Math.floor((camera.position.y + camera.viewHeight + padding) / this.chunkSize);
 
     for (let chunkY = startChunkY; chunkY <= endChunkY; chunkY += 1) {
       for (let chunkX = startChunkX; chunkX <= endChunkX; chunkX += 1) {
         for (const decoration of this.getChunkDecorations(chunkX, chunkY)) {
-          const screenX = decoration.x - camera.position.x;
-          const screenY = decoration.y - camera.position.y;
+          const screenX = (decoration.x - camera.position.x) * zoom;
+          const screenY = (decoration.y - camera.position.y) * zoom;
 
           if (
             screenX < -padding ||
@@ -346,15 +349,15 @@ export class WorldMap {
             continue;
           }
 
-          this.drawDecoration(ctx, decoration, screenX, screenY);
+          this.drawDecoration(ctx, decoration, screenX, screenY, zoom);
         }
       }
     }
   }
 
-  drawDecoration(ctx, decoration, x, y) {
+  drawDecoration(ctx, decoration, x, y, zoom = 1) {
     if (decoration.kind === "cluster") {
-      const scale = decoration.scale ?? 1;
+      const scale = (decoration.scale ?? 1) * zoom;
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(scale, scale);
@@ -365,12 +368,12 @@ export class WorldMap {
 
     if (
       this.usesEverRogueTiles() &&
-      this.tileset.drawDecoration(ctx, decoration.type, decoration.variant, x, y, decoration.scale)
+      this.tileset.drawDecoration(ctx, decoration.type, decoration.variant, x, y, (decoration.scale ?? 1) * zoom)
     ) {
       return;
     }
 
-    const scale = decoration.scale;
+    const scale = (decoration.scale ?? 1) * zoom;
 
     ctx.save();
     ctx.translate(x, y);
@@ -386,8 +389,8 @@ export class WorldMap {
 
     const bounds = this.bounds;
     const fadeSize = this.config.edgeFadeSize ?? 420;
-    const playerWorldX = camera.position.x + camera.width / 2;
-    const playerWorldY = camera.position.y + camera.height / 2;
+    const playerWorldX = camera.position.x + camera.viewWidth / 2;
+    const playerWorldY = camera.position.y + camera.viewHeight / 2;
 
     const leftDist = playerWorldX - bounds.minX;
     const rightDist = bounds.maxX - playerWorldX;

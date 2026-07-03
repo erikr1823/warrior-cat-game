@@ -144,8 +144,8 @@ export class Spawner {
   }
 
   getOffscreenSpawnPosition(playerPosition, camera) {
-    const halfWidth = camera.width / 2;
-    const halfHeight = camera.height / 2;
+    const halfWidth = camera.viewWidth / 2;
+    const halfHeight = camera.viewHeight / 2;
     const side = Math.floor(Math.random() * 4);
     let x = playerPosition.x;
     let y = playerPosition.y;

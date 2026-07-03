@@ -4,6 +4,7 @@ import { isOffScreen } from "./MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
 import { Player } from "../entities/Player.js";
+import { FloatingLabel } from "../entities/FloatingLabel.js";
 import { CollisionSystem } from "../systems/CollisionSystem.js";
 import { MenuSystem } from "../systems/MenuSystem.js";
 import { Renderer } from "../systems/Renderer.js";
@@ -23,12 +24,13 @@ import { BuildEvolutionSystem } from "../systems/BuildEvolutionSystem.js";
 import { MagnetSystem } from "../systems/MagnetSystem.js";
 import { BossRewardSystem } from "../systems/BossRewardSystem.js";
 import { LegendaryRelicSystem } from "../systems/LegendaryRelicSystem.js";
+import { ClanReputationSystem } from "../systems/ClanReputationSystem.js";
 import { SaveSystem } from "../systems/SaveSystem.js";
 import { MetaUpgradeSystem } from "../systems/MetaUpgradeSystem.js";
 import { ShopSystem } from "../systems/ShopSystem.js";
 import { PauseMenuSystem } from "../systems/PauseMenuSystem.js";
 import { applyCharacterToRun } from "../systems/CharacterBonusSystem.js";
-import { getCharacterDefinition } from "../config/CharacterDefinitions.js";
+import { DEFAULT_CHARACTER_ID, getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
 import { WorldMap } from "../systems/WorldMap.js";
 import { FeedbackSystem } from "../systems/FeedbackSystem.js";
 import { ProjectilePool } from "../systems/ProjectilePool.js";
@@ -47,6 +49,27 @@ import {
   applyShrineBlessing,
   updateShrineBlessingTimers,
 } from "../config/ShrineBlessingDefinitions.js";
+import {
+  applyClanEncounterChoice,
+  updateClanEncounterModifiers,
+} from "../systems/ClanEncounterEffects.js";
+import { QuestSystem } from "../systems/QuestSystem.js";
+import { MetaCurrencySystem } from "../systems/MetaCurrencySystem.js";
+import { PermanentUpgradeSystem } from "../systems/PermanentUpgradeSystem.js";
+import { TrophyHallSystem } from "../systems/TrophyHallSystem.js";
+import { RelicCollectionSystem } from "../systems/RelicCollectionSystem.js";
+import { RunResultsSystem } from "../systems/RunResultsSystem.js";
+import { MetaQuestBoardSystem } from "../systems/MetaQuestBoardSystem.js";
+import { WarriorsDenSystem } from "../systems/WarriorsDenSystem.js";
+import { ClanRewardSystem } from "../systems/ClanRewardSystem.js";
+import { RescuedCatSystem } from "../systems/RescuedCatSystem.js";
+import { DiscoveryJournalSystem } from "../systems/DiscoveryJournalSystem.js";
+import { POISystem } from "../systems/POISystem.js";
+import { SubBiomeSystem } from "../systems/SubBiomeSystem.js";
+import { AmbientLifeSystem } from "../systems/AmbientLifeSystem.js";
+import { PlayableCatSystem } from "../systems/PlayableCatSystem.js";
+import { createDefaultRunTracker } from "../systems/CampSaveData.js";
+import { createDefaultRunModifiers, syncPlayerStatsFromRunModifiers } from "../systems/RunModifierSync.js";
 
 export class Game {
   constructor(canvas) {
@@ -65,11 +88,33 @@ export class Game {
     this.saveSystem = new SaveSystem();
     this.saveData = this.saveSystem.load();
     this.metaUpgradeSystem = new MetaUpgradeSystem();
+    this.clanReputationSystem = new ClanReputationSystem();
+    this.clanReputationSystem.bindSaveData(this.saveData);
+    this.questSystem = new QuestSystem(this);
+    this.questSystem.bindSaveData(this.saveData);
+    this.metaCurrencySystem = new MetaCurrencySystem();
+    this.metaCurrencySystem.bindSaveData(this.saveData);
+    this.permanentUpgradeSystem = new PermanentUpgradeSystem(this.metaCurrencySystem);
+    this.trophyHallSystem = new TrophyHallSystem();
+    this.relicCollectionSystem = new RelicCollectionSystem();
+    this.metaQuestBoard = new MetaQuestBoardSystem(this.metaCurrencySystem);
+    this.runResultsSystem = new RunResultsSystem(this.metaCurrencySystem, this.relicCollectionSystem);
+    this.clanRewardSystem = new ClanRewardSystem(this.metaCurrencySystem);
+    this.rescuedCatSystem = new RescuedCatSystem();
+    this.discoveryJournalSystem = new DiscoveryJournalSystem();
+    this.discoveryJournalSystem.bindSaveData(this.saveData);
+    this.poiSystem = new POISystem(this.discoveryJournalSystem);
+    this.subBiomeSystem = new SubBiomeSystem();
+    this.ambientLife = new AmbientLifeSystem();
+    this.playableCatSystem = new PlayableCatSystem();
+    this.warriorsDen = new WarriorsDenSystem(this.context, this.width, this.height);
+    this.warriorsDenReturnTo = "menu";
 
     this.input = new Input(canvas);
     this.camera = new Camera(this.width, this.height);
     this.renderer = new Renderer(this.context, this.width, this.height);
     this.menu = new MenuSystem(this.context, this.width, this.height);
+    this.menu.clanReputationSystem = this.clanReputationSystem;
     this.shop = new ShopSystem(this.context, this.width, this.height);
     this.pauseMenu = new PauseMenuSystem(this.context, this.width, this.height);
     this.ui = new UISystem(this.context, this.width, this.height);
@@ -122,6 +167,8 @@ export class Game {
         this.updateMenu();
       } else if (this.state === "shop") {
         this.updateShop();
+      } else if (this.state === "warriorsDen") {
+        this.updateWarriorsDen(deltaTime);
       } else if (this.state === "gameOver") {
         this.updateGameOver(deltaTime);
       } else if (this.state === "levelUp") {
@@ -132,8 +179,14 @@ export class Game {
         this.updateMerchantShop(deltaTime);
       } else if (this.state === "shrineChoice") {
         this.updateShrineChoice(deltaTime);
+      } else if (this.state === "clanEncounter") {
+        this.updateClanEncounter(deltaTime);
+      } else if (this.state === "rescueChoice") {
+        this.updateRescueChoice(deltaTime);
       } else if (this.state === "paused") {
         this.updatePaused();
+      } else if (this.state === "subBiome") {
+        this.updateSubBiome(deltaTime);
       } else {
         this.update(deltaTime);
       }
@@ -166,7 +219,37 @@ export class Game {
 
     if (this.menu.update(this.input)) {
       this.feedback.ensureAudio();
-      this.state = "shop";
+      this.warriorsDen.reset();
+      this.warriorsDenReturnTo = "menu";
+      this.state = "warriorsDen";
+    }
+  }
+
+  updateWarriorsDen(deltaTime) {
+    this.feedback.ensureAudio();
+    this.feedback.update(deltaTime);
+
+    const action = this.warriorsDen.update(deltaTime, this.input, this);
+
+    if (action === "startRun") {
+      this.startRun();
+      return;
+    }
+
+    if (action === "back") {
+      if (this.warriorsDenReturnTo === "gameOver") {
+        this.state = "gameOver";
+      } else if (this.warriorsDenReturnTo === "shop") {
+        this.state = "shop";
+      } else {
+        this.state = "menu";
+      }
+
+      return;
+    }
+
+    if (action === "mainMenu") {
+      this.returnToMainMenu();
     }
   }
 
@@ -201,9 +284,17 @@ export class Game {
       return;
     }
 
-    if (ui.gameOverShopButton && this.input.isMouseOver(ui.gameOverShopButton)) {
+    if (ui.gameOverMainMenuButton && this.input.isMouseOver(ui.gameOverMainMenuButton)) {
+      this.returnToMainMenu();
+      return;
+    }
+
+    if (ui.gameOverDenButton && this.input.isMouseOver(ui.gameOverDenButton)) {
       this.stopNameCapture();
-      this.state = "shop";
+      this.warriorsDen.reset();
+      this.warriorsDenReturnTo = "gameOver";
+      this.state = "warriorsDen";
+      return;
     }
   }
 
@@ -263,7 +354,27 @@ export class Game {
 
     if (action === "abandon") {
       this.abandonRun();
+      return;
     }
+
+    if (action === "mainMenu") {
+      this.returnToMainMenu();
+    }
+  }
+
+  returnToMainMenu() {
+    this.stopNameCapture();
+
+    if (this.state === "playing" || this.state === "paused") {
+      this.finalLevel = this.player.level;
+      this.saveData.totalCoins += this.coins;
+      this.saveSystem.save(this.saveData);
+    }
+
+    this.pauseMenu.reset();
+    this.menu.page = "main";
+    this.resetRun();
+    this.state = "menu";
   }
 
   openPause() {
@@ -287,7 +398,9 @@ export class Game {
     this.saveSystem.save(this.saveData);
     this.pauseMenu.reset();
     this.resetRun();
-    this.state = "shop";
+    this.warriorsDen.reset();
+    this.warriorsDenReturnTo = "menu";
+    this.state = "warriorsDen";
   }
 
   tryOpenPauseFromInput() {
@@ -338,6 +451,7 @@ export class Game {
       const offer = this.merchantOffers?.[choice];
 
       if (offer && applyMerchantOffer(this, offer)) {
+        this.questSystem?.onMerchantPurchase(offer.cost ?? 0);
         offer.canAfford = false;
         offer.purchased = true;
       }
@@ -378,6 +492,7 @@ export class Game {
 
       if (blessing) {
         applyShrineBlessing(this, blessing.id);
+        this.clanReputationSystem.grantFromSource("shrineBlessing", {}, this.saveSystem);
       }
 
       this.closeShrineChoice();
@@ -391,6 +506,7 @@ export class Game {
 
       if (blessing) {
         applyShrineBlessing(this, blessing.id);
+        this.clanReputationSystem.grantFromSource("shrineBlessing", {}, this.saveSystem);
       }
 
       this.closeShrineChoice();
@@ -422,8 +538,232 @@ export class Game {
     this.shrineEventInstanceId = null;
     this.state = "playing";
 
+    if (this.poiShrineInstanceId != null) {
+      this.poiSystem.onShrineClosed(this);
+    } else if (instanceId != null) {
+      this.spawner.getRunDirector().endEventInstance(instanceId, this);
+    }
+  }
+
+  updateRescueChoice(deltaTime) {
+    this.feedback.update(deltaTime);
+
+    const rescueData = this.rescueEvent;
+    const eventView = rescueData?.event;
+
+    if (!eventView) {
+      this.closeRescueChoice();
+      return;
+    }
+
+    rescueData.dialogueTime = (rescueData.dialogueTime ?? 0) + deltaTime;
+    const charsPerSecond = GameConfig.clanEncounters?.dialogueCharsPerSecond ?? 42;
+    const dialogueDone = rescueData.dialogueTime * charsPerSecond >= eventView.dialogue.length;
+
+    if (!dialogueDone) {
+      return;
+    }
+
+    const choice = this.ui.getClickedRescueChoice(this.input);
+
+    if (choice === 0) {
+      this.resolveRescueChoice(true);
+      return;
+    }
+
+    if (choice === 1) {
+      this.resolveRescueChoice(false);
+      return;
+    }
+
+    const keyboardChoice = this.input.getChoicePressed();
+
+    if (keyboardChoice === 0) {
+      this.resolveRescueChoice(true);
+      return;
+    }
+
+    if (keyboardChoice === 1) {
+      this.resolveRescueChoice(false);
+    }
+  }
+
+  resolveRescueChoice(rescued) {
+    const eventView = this.rescueEvent?.event;
+    const catId = eventView?.catId;
+
+    if (rescued && catId) {
+      const unlocked = this.rescuedCatSystem.unlock(catId, this.saveData, this.saveSystem);
+
+      if (unlocked) {
+        this.feedback.spawnBurst?.(this.width / 2, this.height / 2, eventView.clanColor ?? "#ffe09a", 20);
+        this.floatingLabels.push(
+          new FloatingLabel(
+            this.player.position.x,
+            this.player.position.y - 40,
+            `${eventView.cat?.name ?? "Cat"} joined the den!`,
+            { color: eventView.clanColor ?? "#ffe09a", life: 2.4, velocityY: -64 },
+          ),
+        );
+      }
+    }
+
+    this.closeRescueChoice();
+  }
+
+  closeRescueChoice() {
+    const instanceId = this.rescueEventInstanceId;
+    this.rescueEvent = null;
+    this.rescueEventInstanceId = null;
+    this.state = "playing";
+
     if (instanceId != null) {
       this.spawner.getRunDirector().endEventInstance(instanceId, this);
+    }
+  }
+
+  updateClanEncounter(deltaTime) {
+    this.feedback.update(deltaTime);
+
+    const encounterData = this.clanEncounter;
+
+    if (!encounterData?.encounter) {
+      this.closeClanEncounter();
+      return;
+    }
+
+    encounterData.dialogueTime = (encounterData.dialogueTime ?? 0) + deltaTime;
+    const charsPerSecond = GameConfig.clanEncounters?.dialogueCharsPerSecond ?? 42;
+    const dialogueDone =
+      encounterData.dialogueTime * charsPerSecond >= encounterData.encounter.dialogue.length;
+
+    if (dialogueDone) {
+      const choice = this.ui.getClickedClanEncounterChoice(this.input);
+
+      if (choice >= 0) {
+        this.resolveClanEncounterChoice(choice);
+        return;
+      }
+
+      const keyboardChoice = this.input.getChoicePressed();
+
+      if (keyboardChoice >= 0 && keyboardChoice < encounterData.encounter.choices.length) {
+        this.resolveClanEncounterChoice(keyboardChoice);
+      }
+    }
+  }
+
+  resolveClanEncounterChoice(choiceIndex) {
+    const encounterData = this.clanEncounter;
+    const encounter = encounterData?.encounter;
+    const choice = encounter?.choices?.[choiceIndex];
+
+    if (!choice) {
+      return;
+    }
+
+    this.closeClanEncounter();
+    const isRefuse =
+      /refuse|decline|ignore/i.test(choice.id ?? "")
+      || (choice.effects?.length > 0 && choice.effects.every((effect) => effect.type === "nothing"));
+    this.questSystem?.onClanEncounterResolved(encounter, choice, { refused: isRefuse });
+    if (!isRefuse) {
+      this.runTracker.clanEncountersCompleted += 1;
+    }
+    applyClanEncounterChoice(this, encounter, choice);
+  }
+
+  closeClanEncounter() {
+    const instanceId = this.clanEncounterEventInstanceId;
+    this.clanEncounter = null;
+    this.clanEncounterEventInstanceId = null;
+    this.state = "playing";
+
+    if (instanceId != null) {
+      this.spawner.getRunDirector().endEventInstance(instanceId, this);
+    }
+  }
+
+  updateSubBiome(deltaTime) {
+    this.syncGodMode();
+
+    if (this.tryOpenPauseFromInput()) {
+      return;
+    }
+
+    this.hitStopTime = Math.max(0, this.hitStopTime - deltaTime);
+    const hitStopFactor = this.hitStopTime > 0 ? 0.08 : 1;
+    const step = deltaTime * this.timeScale * hitStopFactor;
+
+    this.updateScreenShake(step);
+    this.feedback.update(step);
+    this.subBiomeSystem.update(step, this);
+
+    const aim = this.input.getWorldAimDirection(this.player.position, this.camera);
+    this.player.aimDirection = aim.direction;
+
+    if (this.input.wasDashJustPressed()) {
+      this.player.tryDash(this.input);
+    }
+
+    if (this.subBiomeSystem.phase === "active" || this.subBiomeSystem.phase === "portal") {
+      this.player.update(step, this.input, this);
+      this.player.updateFeel(step, this.feedback);
+
+      if (this.input.consumeManualShootClick()) {
+        this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
+      }
+
+      if (this.input.consumeTouchAttackPress()) {
+        this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
+      }
+
+      this.camera.follow(this.player.position, step);
+
+      for (const enemy of this.enemies) {
+        enemy.update(step, this.player, this);
+      }
+
+      this.traitSystem.update(step, this);
+      this.synergySystem.update(step);
+      this.buildEvolutionSystem?.update(step, this);
+
+      for (const projectile of this.projectiles) {
+        projectile.update(step);
+
+        if (projectile.alive && isOffScreen(projectile.position, this.camera, this.width, this.height)) {
+          projectile.beginExpire();
+        }
+      }
+
+      for (const damageNumber of this.damageNumbers) {
+        damageNumber.update(step);
+      }
+
+      for (const label of this.floatingLabels) {
+        label.update(step);
+      }
+
+      this.collisionSystem.prepareFrame(this.enemies);
+      this.weaponSystem.update(step, this);
+      this.collisionSystem.update(step, this);
+      this.removeDeadEntities();
+    } else {
+      this.camera.follow(this.player.position, step);
+    }
+
+    const subWorld = this.subBiomeSystem.world ?? this.cachedRenderWorld;
+    this.cachedRenderWorld = subWorld;
+    this.biomeAmbience.update(step, this.camera, subWorld);
+    this.ambientLife.update(step, this);
+
+    this.bossActive = false;
+
+    for (const enemy of this.enemies) {
+      if (enemy.isBoss && !enemy.isDead) {
+        this.bossActive = true;
+        break;
+      }
     }
   }
 
@@ -446,6 +786,10 @@ export class Game {
       return;
     }
 
+    if (this.state === "playing") {
+      this.ui.handleHudInput(this.input);
+    }
+
     this.hitStopTime = Math.max(0, this.hitStopTime - deltaTime);
     const hitStopFactor = this.hitStopTime > 0 ? 0.08 : 1;
     const step = deltaTime * this.timeScale * hitStopFactor;
@@ -455,13 +799,16 @@ export class Game {
     this.feedback.update(step);
 
     updateShrineBlessingTimers(this, step);
+    updateClanEncounterModifiers(this, step);
 
     // Player mechanics: mouse/touch aim, dash (Shift/Space), manual Ink Flick (left click / touch action).
     const aim = this.input.getWorldAimDirection(this.player.position, this.camera);
     this.player.aimDirection = aim.direction;
 
     if (this.input.wasDashJustPressed()) {
-      this.player.tryDash(this.input);
+      if (this.player.tryDash(this.input)) {
+        this.questSystem?.onDash();
+      }
     }
 
     this.player.update(step, this.input, this);
@@ -478,11 +825,13 @@ export class Game {
     this.applyPlayerWorldWrap();
     this.camera.follow(this.player.position, step);
     this.spawner.update(step, this);
+    this.poiSystem.update(step, this);
 
     for (const enemy of this.enemies) {
       enemy.update(step, this.player, this);
     }
 
+    this.questSystem?.update(step);
     this.traitSystem.update(step, this);
     this.synergySystem.update(step);
     this.buildEvolutionSystem?.update(step, this);
@@ -534,6 +883,7 @@ export class Game {
 
     this.cachedRenderWorld = currentWorld;
     this.biomeAmbience.update(step, this.camera, currentWorld);
+    this.ambientLife.update(step, this);
 
     if (this.biomeTransition.time > 0) {
       this.biomeTransition.time = Math.max(0, this.biomeTransition.time - step);
@@ -626,13 +976,23 @@ export class Game {
       return;
     }
 
+    if (this.state === "warriorsDen") {
+      this.warriorsDen.draw(this.input, this);
+      this.ui.drawAudioControls(this.feedback.isMuted(), this.feedback.getVolume());
+      this.input.drawTouchControls(this.context, this.state);
+      return;
+    }
+
     const isGameplayView =
       this.state === "playing" ||
+      this.state === "subBiome" ||
       this.state === "paused" ||
       this.state === "levelUp" ||
       this.state === "chestReward" ||
       this.state === "merchantShop" ||
       this.state === "shrineChoice" ||
+      this.state === "clanEncounter" ||
+      this.state === "rescueChoice" ||
       this.state === "gameOver";
 
     if (!isGameplayView) {
@@ -641,22 +1001,37 @@ export class Game {
     this.renderer.setShake(this.screenShake);
     this.renderer.drawBackground(this.camera, this.worldMap, this.cachedRenderWorld, {
       bossActive: this.bossActive,
-      runEventOverlays: this.spawner.getRunDirector().getVisualOverlays(),
+      runEventOverlays: this.state === "subBiome" ? [] : this.spawner.getRunDirector().getVisualOverlays(),
+      subBiomeOverlay: this.subBiomeSystem.getWorldOverlay(),
     });
     this.drawBiomeTransitionTint();
     this.biomeAmbience.draw(this.context, this.camera);
+    this.ambientLife.draw(this.context, this.camera, this.width, this.height);
     this.renderer.drawWeaponEffects(this.weaponSystem, this.player, this.camera);
     this.renderer.drawProjectiles(this.projectiles, this.camera);
     this.renderer.drawXPGems(this.xpGems, this.camera);
     this.renderer.drawCoinPickups(this.coinPickups, this.camera);
     this.renderer.drawMagnetPickups(this.magnetSystem.pickups, this.camera);
     this.renderer.drawChests(this.chests, this.camera);
-    this.renderer.drawRunEventMarkers(this.spawner.getRunDirector().getEventMarkers(), this.camera);
+    if (this.state !== "subBiome") {
+      this.renderer.drawRunEventMarkers([
+        ...this.spawner.getRunDirector().getEventMarkers(),
+        ...this.poiSystem.getMarkers(),
+      ], this.camera);
+    } else {
+      this.renderer.drawSubBiomeHerbs(this.subBiomeSystem.getHerbPickups(), this.camera);
+      this.renderer.drawSubBiomePortal(this.subBiomeSystem.getPortalMarker(), this.camera);
+    }
     this.renderer.drawHazards(this.hazardSystem.hazards, this.camera);
     this.renderer.drawEnemies(this.enemies, this.camera);
     this.renderer.drawEnemyProjectiles(this.hazardSystem.projectiles, this.camera);
-    this.renderer.drawPlayer(this.player, this.camera);
-    if (this.state === "playing") {
+    this.renderer.drawPlayer(this.player, this.camera, {
+      magnetBurstActive: this.magnetSystem.isBurstActive(),
+      magnetBurstPulse: this.magnetSystem.isBurstActive()
+        ? this.magnetSystem.getBurstTimeRemaining() / Math.max(0.001, this.magnetSystem.getBurstDuration())
+        : 0,
+    });
+    if (this.state === "playing" || this.state === "subBiome") {
       this.renderer.drawAimIndicator(
         this.player,
         this.camera,
@@ -694,6 +1069,8 @@ export class Game {
         this.spawner.getBossDirector().getAnnouncement() ??
         this.spawner.getWaveDirector().getAnnouncement(),
       runEventNotification: this.spawner.getRunDirector().getNotification(),
+      discoveryNotification: this.poiSystem.getDiscoveryNotification(),
+      subBiomeHud: this.subBiomeSystem.getHudPayload(),
       muted: this.feedback.isMuted(),
       volume: this.feedback.getVolume(),
       lowHealthPulse: this.feedback.getLowHealthPulse(),
@@ -706,6 +1083,7 @@ export class Game {
       showPerfStats: this.ui.showPerfStats,
       buildFamilyRows: this.buildFamilySystem.getPanelRows(this),
       evolutionProgress: this.buildEvolutionSystem.getTrackedEvolutionProgress(this),
+      questTracker: this.questSystem?.getTrackerData(),
     });
 
     if (this.state === "levelUp") {
@@ -724,6 +1102,18 @@ export class Game {
       this.ui.drawShrineChoice(this.shrineBlessings, this.input);
     }
 
+    if (this.state === "clanEncounter") {
+      this.ui.drawClanEncounter(
+        this.clanEncounter?.encounter,
+        this.clanEncounter?.dialogueTime ?? 0,
+        this.input,
+      );
+    }
+
+    if (this.state === "rescueChoice") {
+      this.ui.drawRescueChoice(this.rescueEvent?.event, this.rescueEvent?.dialogueTime ?? 0, this.input);
+    }
+
     if (this.state === "gameOver") {
       this.ui.drawGameOver(this.runSummary, this.leaderboardView);
     }
@@ -740,7 +1130,23 @@ export class Game {
     if (this.debugEnabled) {
       this.debugChat.draw(this);
     }
+    this.drawSubBiomeScreenFade();
     this.input.drawTouchControls(this.context, this.state);
+  }
+
+  drawSubBiomeScreenFade() {
+    const alpha = this.subBiomeSystem.getScreenFadeAlpha();
+
+    if (alpha <= 0.01) {
+      return;
+    }
+
+    const fill = this.subBiomeSystem.screenTransition?.fill ?? "#0a0a12";
+    this.context.save();
+    this.context.fillStyle = fill;
+    this.context.globalAlpha = alpha;
+    this.context.fillRect(0, 0, this.width, this.height);
+    this.context.restore();
   }
 
   removeDeadEnemies() {
@@ -779,12 +1185,7 @@ export class Game {
     this.runEvolutions = [];
     this.startingCoinBonus = 0;
     this.finalLevel = 1;
-    this.runModifiers = {
-      damageMultiplier: 1,
-      xpMultiplier: 1,
-      moveSpeedMultiplier: 1,
-      pickupRangeMultiplier: 1,
-    };
+    this.runModifiers = createDefaultRunModifiers();
     this.runEventXpMultiplier = 1;
     this.runEventResourceMultiplier = 1;
     this.runEventSpawnIntervalMultiplier = 1;
@@ -800,10 +1201,24 @@ export class Game {
     this.merchantEventInstanceId = null;
     this.shrineBlessings = null;
     this.shrineEventInstanceId = null;
+    this.clanEncounter = null;
+    this.clanEncounterEventInstanceId = null;
+    this.clanEncounterModifiers = [];
+    this.rescueEvent = null;
+    this.rescueEventInstanceId = null;
+    this.poiShrineInstanceId = null;
+    this.poiSystem.reset();
+    this.subBiomeSystem.reset();
+    this.ambientLife.reset();
     this.hitStopTime = 0;
+    this.runTracker = createDefaultRunTracker();
+    this.runTracker.repBaseline = { ...(this.saveData?.clanReputation ?? {}) };
+    this.runTracker.bonesBaseline = this.saveData?.metaCurrencies?.ancientBones ?? 0;
+    this.runTracker.shardsBaseline = this.saveData?.metaCurrencies?.spiritShards ?? 0;
+    this.clanReviveUsed = false;
     this.screenShake = { amount: 0, time: 0, duration: 0 };
     this.feedback.clearRunEffects();
-    this.player = new Player(0, 0, this.saveData.selectedCharacter ?? "puzas");
+    this.player = new Player(0, 0, this.saveData.selectedCharacter ?? DEFAULT_CHARACTER_ID);
     this.enemies = [];
     this.projectiles = [];
     this.damageNumbers = [];
@@ -833,11 +1248,17 @@ export class Game {
     this.buildEvolutionSystem = new BuildEvolutionSystem();
     this.legendaryRelicSystem = new LegendaryRelicSystem();
     this.bossRewardSystem = new BossRewardSystem();
+    this.questSystem.resetForRun();
     this.magnetSystem = new MagnetSystem();
     this.hazardSystem = new HazardSystem();
     this.hazardSystem.reset();
     this.metaUpgradeSystem.applyToRun(this);
+    this.permanentUpgradeSystem.applyToRun(this);
+    this.clanRewardSystem.applyToRun(this);
+    this.rescuedCatSystem.applyToRun(this);
     applyCharacterToRun(this);
+    syncPlayerStatsFromRunModifiers(this);
+    this.logRunStartBonusesIfDebug();
     this.worldMap.applyWorld(getWorldForWave(getWaveForTime(0)));
     this.cachedRenderWorld = getWorldForWave(getWaveForTime(0));
     this.cachedRenderWorldId = this.cachedRenderWorld.id;
@@ -874,6 +1295,29 @@ export class Game {
 
   syncGodMode() {
     applyGodModeToPlayer(this);
+  }
+
+  logRunStartBonusesIfDebug() {
+    if (!this.debugEnabled) {
+      return;
+    }
+
+    const playable = getPlayableCatDefinition(this.saveData?.selectedCharacter);
+    const helpers = this.rescuedCatSystem.getActiveHelperBonusSummary(this.saveData);
+
+    console.group("[Run Start] Camp bonuses");
+    console.log("Playable cat:", playable.id, playable.name, playable.passiveLabel);
+    console.log("Assigned helpers:", helpers.assignedIds);
+    console.log("Helper bonuses:", helpers.perCat.map((entry) => `${entry.name}: ${entry.label}`));
+    console.log("Helper totals:", helpers.totalLabels);
+    console.log("Final runModifiers:", { ...this.runModifiers });
+    console.log("Player stats:", {
+      speed: this.player.speed,
+      pickupRadius: this.player.pickupRadius,
+      magnetRadius: this.player.magnetRadius,
+      maxHealth: this.player.maxHealth,
+    });
+    console.groupEnd();
   }
 
   startRun() {
@@ -946,6 +1390,8 @@ export class Game {
     }
 
     this.chestAnimation = { time: 0 };
+    this.questSystem?.onChestOpened();
+    this.runTracker.chestsOpened = (this.runTracker.chestsOpened ?? 0) + 1;
     this.feedback.onChestOpen();
     this.state = "chestReward";
   }
@@ -959,22 +1405,28 @@ export class Game {
       return;
     }
 
+    if (this.subBiomeSystem?.stash) {
+      this.subBiomeSystem.restoreOverworld(this);
+      this.subBiomeSystem.reset();
+    } else if (this.state === "subBiome") {
+      this.subBiomeSystem.reset();
+    }
+
     this.finalLevel = this.player.level;
+    this.questSystem?.onRunEnd();
     this.saveData.totalCoins += this.coins;
+
+    const { summary, rewards } = this.runResultsSystem.finalize(this);
+    this.runResultsSystem.applyRewards(this, rewards);
+    this.relicCollectionSystem.recordRun(this, summary);
+    this.trophyHallSystem.recordRun(this.saveData, summary);
+    this.metaQuestBoard.getBoardData(this.saveData);
     this.saveSystem.save(this.saveData);
 
-    const weapons = this.weaponSystem.getOwnedWeaponSummary().map((weapon) => weapon.name);
-
     this.runSummary = {
-      survivalTime: this.survivalTime,
-      finalLevel: this.finalLevel,
-      killCount: this.killCount,
-      bossDefeatedCount: this.bossDefeatedCount,
-      coinsEarned: this.coins,
-      startingCoinBonus: this.startingCoinBonus,
+      ...summary,
       totalCoins: this.saveData.totalCoins,
-      weapons,
-      evolutions: [...this.runEvolutions],
+      metaRewards: rewards,
     };
 
     this.feedback.onGameOver();

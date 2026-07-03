@@ -11,6 +11,20 @@ function glowPhaseAngle(glowPhase, index) {
   return (glowPhase ?? 0) * 0.7 + (index / 6) * Math.PI * 2;
 }
 
+function hexToRgba(hex, alpha) {
+  const normalized = String(hex ?? "#ffffff").replace("#", "");
+
+  if (normalized.length !== 6) {
+    return `rgba(255, 255, 255, ${alpha})`;
+  }
+
+  const red = Number.parseInt(normalized.slice(0, 2), 16);
+  const green = Number.parseInt(normalized.slice(2, 4), 16);
+  const blue = Number.parseInt(normalized.slice(4, 6), 16);
+
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
 export class Renderer {
   constructor(context, width, height) {
     this.context = context;
@@ -64,6 +78,13 @@ export class Renderer {
       ctx.save();
       ctx.fillStyle = overlay.color;
       ctx.globalAlpha = overlay.alpha ?? 0.2;
+      ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
+    }
+
+    if (options.subBiomeOverlay?.tint) {
+      ctx.save();
+      ctx.fillStyle = options.subBiomeOverlay.tint;
       ctx.fillRect(0, 0, this.width, this.height);
       ctx.restore();
     }
@@ -128,7 +149,7 @@ export class Renderer {
     ctx.fillRect(0, 0, this.width, this.height);
   }
 
-  drawPlayer(player, camera) {
+  drawPlayer(player, camera, options = {}) {
     const screenPosition = camera.worldToScreen(player.position);
     const sprite = player.getCurrentSprite();
     const width = player.renderWidth;
@@ -138,6 +159,10 @@ export class Renderer {
     const breath = 1 + Math.sin(player.breathPhase) * (player.isMoving ? 0.008 : 0.022);
     const scaleX = (player.feelScaleX ?? 1) * breath;
     const scaleY = (player.feelScaleY ?? 1) * (2 - breath);
+    const burstActive = options.magnetBurstActive ?? false;
+    const burstPulse = options.magnetBurstPulse ?? 0;
+
+    this.drawGroundShadow(screenPosition.x, screenPosition.y + footOffset * 0.35, halfWidth * 0.62, halfWidth * 0.2);
 
     if (player.bumpTime > 0) {
       this.context.save();
@@ -145,6 +170,38 @@ export class Renderer {
       this.context.beginPath();
       this.context.arc(screenPosition.x, screenPosition.y, player.collisionRadius + 18, 0, Math.PI * 2);
       this.context.fill();
+      this.context.restore();
+    }
+
+    this.context.save();
+    this.context.globalAlpha = 0.42;
+    this.context.strokeStyle = burstActive ? "rgba(67, 169, 255, 0.75)" : "rgba(255, 224, 154, 0.55)";
+    this.context.lineWidth = burstActive ? 3 : 2.5;
+    this.context.beginPath();
+    this.context.arc(
+      screenPosition.x,
+      screenPosition.y - height * 0.22,
+      Math.max(width, height) * 0.48,
+      0,
+      Math.PI * 2,
+    );
+    this.context.stroke();
+    this.context.restore();
+
+    if (burstActive) {
+      this.context.save();
+      this.context.globalAlpha = 0.18 + burstPulse * 0.22;
+      this.context.strokeStyle = "#43a9ff";
+      this.context.lineWidth = 2;
+      this.context.beginPath();
+      this.context.arc(
+        screenPosition.x,
+        screenPosition.y - height * 0.1,
+        player.magnetRadius * 0.35 * (0.92 + burstPulse * 0.12),
+        0,
+        Math.PI * 2,
+      );
+      this.context.stroke();
       this.context.restore();
     }
 
@@ -178,16 +235,16 @@ export class Renderer {
       }
       this.context.restore();
     }
+  }
 
-    this.drawHealthBar({
-      x: screenPosition.x - 52,
-      y: screenPosition.y - height + footOffset - 22,
-      width: 104,
-      height: 10,
-      current: player.health,
-      max: player.maxHealth,
-      fill: "#59d36f",
-    });
+  drawGroundShadow(x, y, radiusX, radiusY) {
+    const ctx = this.context;
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   drawAimIndicator(player, camera, aimDirection, showAim) {
@@ -228,8 +285,9 @@ export class Renderer {
     let cachedBossMood = null;
 
     for (const enemy of enemies) {
-      screen.x = enemy.position.x - camera.position.x;
-      screen.y = enemy.position.y - camera.position.y;
+      const screenPosition = camera.worldToScreen(enemy.position);
+      screen.x = screenPosition.x;
+      screen.y = screenPosition.y;
 
       if (
         screen.x < -margin ||
@@ -247,6 +305,8 @@ export class Renderer {
       const deathAlpha = enemy.getDeathAlpha();
       const anticipate = enemy.attackAnticipation > 0 ? 1 + Math.sin((1 - enemy.attackAnticipation) * Math.PI) * 0.08 : 1;
       const drawScale = spawnScale * anticipate;
+
+      this.drawGroundShadow(screen.x, screen.y + halfSize * 0.35, halfSize * 0.55, halfSize * 0.16);
 
       ctx.save();
       ctx.globalAlpha = deathAlpha;
@@ -387,8 +447,9 @@ export class Renderer {
         continue;
       }
 
-      screen.x = enemy.position.x - camera.position.x;
-      screen.y = enemy.position.y - camera.position.y;
+      const screenPosition = camera.worldToScreen(enemy.position);
+      screen.x = screenPosition.x;
+      screen.y = screenPosition.y;
 
       if (
         screen.x < -margin ||
@@ -553,6 +614,11 @@ export class Renderer {
 
       ctx.save();
       ctx.globalAlpha = alpha * 0.95;
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(screenPosition.x, screenPosition.y, visualSize * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.translate(screenPosition.x, screenPosition.y);
       ctx.rotate(angle);
       this.drawCenteredSprite(ctx, sprite, 0, 0, visualSize);
@@ -661,12 +727,15 @@ export class Renderer {
     for (const projectile of projectiles) {
       const screenPosition = camera.worldToScreen(projectile);
       ctx.fillStyle = projectile.color ?? "#b06cff";
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.5)";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(screenPosition.x, screenPosition.y, projectile.radius, 0, Math.PI * 2);
+      ctx.arc(screenPosition.x, screenPosition.y, projectile.radius + 1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 0.4;
+      ctx.stroke();
+      ctx.globalAlpha = 0.35;
       ctx.beginPath();
-      ctx.arc(screenPosition.x, screenPosition.y, projectile.radius + 3, 0, Math.PI * 2);
+      ctx.arc(screenPosition.x, screenPosition.y, projectile.radius + 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
@@ -684,43 +753,68 @@ export class Renderer {
       const visualSize = gem.radius * 4.6;
       const glow = gem.getGlowPulse?.() ?? 1;
 
+      this.drawGroundShadow(screenPosition.x, screenPosition.y + visualSize * 0.18, visualSize * 0.28, visualSize * 0.1);
+
       ctx.save();
-      ctx.globalAlpha = 0.18 + glow * 0.22;
+      ctx.globalAlpha = 0.12 + glow * 0.16;
       ctx.fillStyle = gem.color ?? "#48a7ff";
       ctx.beginPath();
-      ctx.arc(screenPosition.x, screenPosition.y, visualSize * (0.55 + glow * 0.15), 0, Math.PI * 2);
+      ctx.arc(screenPosition.x, screenPosition.y, visualSize * (0.5 + glow * 0.12), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      this.drawCenteredSprite(ctx, sprite, screenPosition.x, screenPosition.y, visualSize * (0.96 + glow * 0.08));
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(screenPosition.x, screenPosition.y, visualSize * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      this.drawCenteredSprite(ctx, sprite, screenPosition.x, screenPosition.y, visualSize * (0.96 + glow * 0.06));
     }
   }
 
   drawDamageNumbers(damageNumbers, camera) {
     const ctx = this.context;
+    const maxVisible = 28;
+    const sorted = damageNumbers
+      .filter((entry) => !entry.isDead)
+      .sort((a, b) => {
+        if (a.isCrit !== b.isCrit) {
+          return a.isCrit ? -1 : 1;
+        }
+
+        return b.life - a.life;
+      })
+      .slice(0, maxVisible);
 
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = UITheme.fonts.subheading;
 
-    for (const damageNumber of damageNumbers) {
+    for (const damageNumber of sorted) {
       const screenPosition = camera.worldToScreen(damageNumber.position);
-      const alpha = damageNumber.getAlpha();
       const isCrit = damageNumber.isCrit;
+      const alpha = damageNumber.getAlpha() * (isCrit ? 1 : 0.82);
+
+      if (alpha <= 0.04) {
+        continue;
+      }
 
       ctx.globalAlpha = alpha;
-      ctx.font = isCrit ? UITheme.fonts.subheading : UITheme.fonts.body;
-      ctx.fillStyle = "rgba(8, 9, 12, 0.85)";
-      ctx.fillText(String(damageNumber.amount), screenPosition.x + 3, screenPosition.y + 3);
-      ctx.fillStyle = isCrit ? "#ffe09a" : "#ffeb9e";
-      ctx.fillText(String(damageNumber.amount), screenPosition.x, screenPosition.y);
+      ctx.font = isCrit ? UITheme.fonts.subheading : UITheme.fonts.hudSmall;
+      ctx.fillStyle = "rgba(8, 9, 12, 0.8)";
+      ctx.fillText(String(damageNumber.amount), screenPosition.x + 2, screenPosition.y + 2);
+      ctx.fillStyle = isCrit ? "#ffe09a" : "#f0d890";
 
       if (isCrit) {
-        ctx.strokeStyle = "rgba(255, 140, 72, 0.55)";
+        ctx.strokeStyle = "rgba(255, 120, 64, 0.7)";
         ctx.lineWidth = 2;
         ctx.strokeText(String(damageNumber.amount), screenPosition.x, screenPosition.y);
       }
+
+      ctx.fillText(String(damageNumber.amount), screenPosition.x, screenPosition.y);
     }
 
     ctx.restore();
@@ -747,12 +841,15 @@ export class Renderer {
       const frameIndex = Math.floor(coin.bobPhase / Math.PI) % 2;
       const sprite = getPickupSprite("coin", null, frameIndex);
       const visualSize = coin.radius * 4.4;
+      const drawY = screenPosition.y + bob;
+
+      this.drawGroundShadow(screenPosition.x, drawY + visualSize * 0.16, visualSize * 0.26, visualSize * 0.09);
 
       this.drawCenteredSprite(
         this.context,
         sprite,
         screenPosition.x,
-        screenPosition.y + bob,
+        drawY,
         visualSize,
       );
     }
@@ -769,6 +866,8 @@ export class Renderer {
       const screenPosition = camera.worldToScreen(magnet.position);
       const glow = magnet.getGlowPulse?.() ?? 1;
       const size = magnet.radius * 4.8;
+
+      this.drawGroundShadow(screenPosition.x, screenPosition.y + size * 0.4, size * 0.34, size * 0.12);
 
       ctx.save();
       ctx.fillStyle = "rgba(8, 10, 14, 0.35)";
@@ -901,6 +1000,21 @@ export class Renderer {
         continue;
       }
 
+      if (marker.type === "clanEncounter") {
+        this.drawClanEncounterMarker(ctx, screen, marker, pulse, bob);
+        continue;
+      }
+
+      if (marker.type === "rescue") {
+        this.drawRescueMarker(ctx, screen, marker, pulse, bob);
+        continue;
+      }
+
+      if (marker.type === "poi") {
+        this.drawPOIMarker(ctx, screen, marker, pulse, bob);
+        continue;
+      }
+
       const styles = {
         healingSpring: { fill: "#61e3c0", ring: "rgba(97, 227, 192, 0.28)" },
       };
@@ -969,14 +1083,14 @@ export class Renderer {
     ctx.fill();
 
     const iconY = y - 34 - Math.sin((marker.bobPhase ?? 0) * 1.6) * 5;
-    ctx.font = "bold 18px sans-serif";
+    ctx.font = UITheme.fonts.hud;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = `rgba(255, 240, 196, ${0.75 + pulse * 0.25})`;
     ctx.fillText("🛒", screen.x + 24, iconY);
 
     if (marker.label) {
-      ctx.font = "bold 11px sans-serif";
+      ctx.font = UITheme.fonts.label;
       ctx.fillStyle = "#ffe09a";
       ctx.fillText(marker.label, screen.x, y + 38);
     }
@@ -1032,11 +1146,233 @@ export class Renderer {
     ctx.shadowBlur = 0;
 
     if (marker.label) {
-      ctx.font = "bold 11px sans-serif";
+      ctx.font = UITheme.fonts.label;
       ctx.textAlign = "center";
       ctx.fillStyle = "#d8b4ff";
       ctx.fillText(marker.label, screen.x, y + 42);
     }
+  }
+
+  drawClanEncounterMarker(ctx, screen, marker, pulse, bob) {
+    const radius = marker.radius ?? 58;
+    const y = screen.y + bob;
+    const color = marker.clanColor ?? "#ffe09a";
+
+    ctx.save();
+    ctx.globalAlpha = 0.12 + pulse * 0.16;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(screen.x, y - 6, 14 + pulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = UITheme.fonts.hud;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff4dc";
+    ctx.fillText("🐾", screen.x, y - 6);
+
+    if (marker.label) {
+      ctx.font = UITheme.fonts.label;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = color;
+      ctx.fillText(marker.label, screen.x, y + 38);
+    }
+
+    ctx.restore();
+  }
+
+  drawRescueMarker(ctx, screen, marker, pulse, bob) {
+    const radius = marker.radius ?? 58;
+    const y = screen.y + bob;
+    const color = marker.clanColor ?? "#ffe09a";
+
+    ctx.save();
+    ctx.globalAlpha = 0.14 + pulse * 0.18;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = `rgba(255, 224, 154, ${0.35 + pulse * 0.4})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(screen.x, y - 6, 16 + pulse * 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = UITheme.fonts.hud;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff4dc";
+    ctx.fillText("!", screen.x, y - 8);
+
+    if (marker.label) {
+      ctx.font = UITheme.fonts.label;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = color;
+      ctx.fillText(marker.label, screen.x, y + 38);
+    }
+
+    ctx.restore();
+  }
+
+  drawPOIMarker(ctx, screen, marker, pulse, bob) {
+    const radius = marker.radius ?? 58;
+    const y = screen.y + bob;
+    const color = marker.color ?? "#ffe09a";
+    const discovered = marker.discovered !== false;
+    const alpha = discovered ? 1 : 0.42;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.fillStyle = discovered
+      ? hexToRgba(color, 0.12 + pulse * 0.14)
+      : "rgba(140, 160, 200, 0.08)";
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (discovered) {
+      for (let index = 0; index < 5; index += 1) {
+        const angle = glowPhaseAngle(marker.glowPhase, index) + index * 0.4;
+        const orbit = radius * 0.5 + Math.sin(marker.glowPhase + index) * 5;
+        const px = screen.x + Math.cos(angle) * orbit;
+        const py = y + Math.sin(angle) * orbit * 0.6 - 6;
+        ctx.fillStyle = hexToRgba(color, 0.18 + pulse * 0.22);
+        ctx.beginPath();
+        ctx.arc(px, py, 2 + pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = discovered
+      ? hexToRgba(color, 0.35 + pulse * 0.35)
+      : "rgba(160, 180, 220, 0.25)";
+    ctx.lineWidth = discovered ? 2 : 1.5;
+    ctx.setLineDash(discovered ? [] : [5, 7]);
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = discovered ? color : "rgba(120, 140, 180, 0.55)";
+    ctx.beginPath();
+    ctx.arc(screen.x, y - 4, discovered ? 18 + pulse * 4 : 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = UITheme.fonts.hud;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = discovered ? "#fff8e8" : "rgba(200, 210, 230, 0.7)";
+    ctx.fillText(discovered ? (marker.icon ?? "✦") : "?", screen.x, y - 6);
+
+    if (marker.label && discovered) {
+      ctx.font = UITheme.fonts.label;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = color;
+      ctx.fillText(marker.label, screen.x, y + 38);
+    }
+
+    if (marker.combatActive) {
+      ctx.font = UITheme.fonts.label;
+      ctx.fillStyle = "#ff8a7a";
+      ctx.fillText("FIGHT", screen.x, y - 32);
+    }
+
+    ctx.restore();
+  }
+
+  drawSubBiomeHerbs(herbs, camera) {
+    if (!herbs || herbs.length === 0) {
+      return;
+    }
+
+    const ctx = this.context;
+    ctx.save();
+
+    for (const herb of herbs) {
+      const screen = camera.worldToScreen(herb);
+      const bob = Math.sin(herb.bobPhase ?? 0) * 4;
+      const y = screen.y + bob;
+
+      ctx.fillStyle = "rgba(90, 200, 120, 0.2)";
+      ctx.beginPath();
+      ctx.arc(screen.x, y, herb.radius + 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#7ecf8a";
+      ctx.beginPath();
+      ctx.arc(screen.x, y, herb.radius * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = UITheme.fonts.hudSmall;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e8ffe8";
+      ctx.fillText("🌿", screen.x, y - 1);
+    }
+
+    ctx.restore();
+  }
+
+  drawSubBiomePortal(portal, camera) {
+    if (!portal) {
+      return;
+    }
+
+    const ctx = this.context;
+    const screen = camera.worldToScreen(portal);
+    const bob = Math.sin(portal.bobPhase ?? 0) * 6;
+    const y = screen.y + bob;
+    const pulse = 0.5 + Math.sin((portal.bobPhase ?? 0) * 1.4) * 0.5;
+    const radius = portal.radius ?? 52;
+
+    ctx.save();
+
+    ctx.fillStyle = `rgba(176, 108, 255, ${0.12 + pulse * 0.16})`;
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius + 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(200, 160, 255, ${0.45 + pulse * 0.35})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#b06cff";
+    ctx.beginPath();
+    ctx.arc(screen.x, y, 20 + pulse * 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = UITheme.fonts.label;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#f0e0ff";
+    ctx.fillText("Return", screen.x, y + radius + 8);
+
+    ctx.restore();
   }
 
   drawBossHealthBar(enemies, screenWidth) {

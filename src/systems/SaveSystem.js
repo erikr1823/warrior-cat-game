@@ -1,5 +1,22 @@
 import { META_UPGRADE_DEFINITIONS } from "../config/MetaUpgradeDefinitions.js";
-import { DEFAULT_CHARACTER_ID, isValidCharacterId } from "../config/CharacterDefinitions.js";
+import { DEFAULT_CHARACTER_ID, isValidCharacterId, LEGACY_CHARACTER_IDS } from "../config/CharacterDefinitions.js";
+import { normalizeClanReputation, createDefaultClanReputation } from "../systems/ClanReputationSystem.js";
+import { normalizeQuestMeta, normalizeQuestHistory } from "../systems/QuestSystem.js";
+import {
+  createDefaultMetaCurrencies,
+  createDefaultPermanentUpgrades,
+  createDefaultTrophyStats,
+  createDefaultCollection,
+  createDefaultCampStats,
+  createDefaultMetaQuests,
+  createDefaultRescuedCats,
+  createDefaultDiscoveryJournal,
+  normalizeCampSaveData,
+} from "../systems/CampSaveData.js";
+import { createDefaultClanRewards } from "../systems/ClanRewardSystem.js";
+import { PlayableCatSystem } from "../systems/PlayableCatSystem.js";
+
+const playableCatNormalizer = new PlayableCatSystem();
 
 const STORAGE_KEY = "lanternfallSaveV1";
 const LEGACY_STORAGE_KEY = "warriorCatSaveV1";
@@ -22,7 +39,26 @@ export function createDefaultSaveData() {
     settings: {
       muted: false,
       volume: 1,
+      ambientLife: true,
     },
+    clanReputation: createDefaultClanReputation(),
+    questMeta: {
+      ancientBones: 0,
+      evolutionPoints: 0,
+      unlockProgress: 0,
+    },
+    questHistory: {
+      recentIds: [],
+    },
+    metaCurrencies: createDefaultMetaCurrencies(),
+    permanentUpgrades: createDefaultPermanentUpgrades(),
+    trophyStats: createDefaultTrophyStats(),
+    collection: createDefaultCollection(),
+    campStats: createDefaultCampStats(),
+    metaQuests: createDefaultMetaQuests(),
+    clanRewards: createDefaultClanRewards(),
+    rescuedCats: createDefaultRescuedCats(),
+    discoveryJournal: createDefaultDiscoveryJournal(),
   };
 }
 
@@ -55,12 +91,11 @@ export class SaveSystem {
 
 function normalizeSaveData(saveData) {
   const defaults = createDefaultSaveData();
+  const camp = normalizeCampSaveData(saveData);
 
   return {
     totalCoins: Number.isFinite(saveData?.totalCoins) ? Math.max(0, saveData.totalCoins) : 0,
-    selectedCharacter: isValidCharacterId(saveData?.selectedCharacter)
-      ? saveData.selectedCharacter
-      : DEFAULT_CHARACTER_ID,
+    selectedCharacter: normalizeSelectedCharacter(saveData?.selectedCharacter, camp.rescuedCats),
     metaUpgrades: {
       ...defaults.metaUpgrades,
       ...(saveData?.metaUpgrades ?? {}),
@@ -70,8 +105,35 @@ function normalizeSaveData(saveData) {
       ...(saveData?.settings ?? {}),
       muted: Boolean(saveData?.settings?.muted),
       volume: normalizeVolume(saveData?.settings?.volume),
+      ambientLife: saveData?.settings?.ambientLife !== false,
     },
+    clanReputation: normalizeClanReputation(saveData?.clanReputation),
+    questMeta: normalizeQuestMeta(camp.questMeta),
+    questHistory: normalizeQuestHistory(saveData?.questHistory),
+    metaCurrencies: camp.metaCurrencies,
+    permanentUpgrades: camp.permanentUpgrades,
+    trophyStats: camp.trophyStats,
+    collection: camp.collection,
+    campStats: camp.campStats,
+    metaQuests: camp.metaQuests,
+    clanRewards: camp.clanRewards,
+    rescuedCats: camp.rescuedCats,
+    discoveryJournal: camp.discoveryJournal,
   };
+}
+
+function normalizeSelectedCharacter(selected, rescuedCats) {
+  const saveStub = { selectedCharacter: selected, rescuedCats };
+
+  if (LEGACY_CHARACTER_IDS.has(selected)) {
+    return playableCatNormalizer.getFirstUnlockedId(saveStub);
+  }
+
+  if (!isValidCharacterId(selected)) {
+    return DEFAULT_CHARACTER_ID;
+  }
+
+  return playableCatNormalizer.normalizeSelectedCharacter(saveStub);
 }
 
 function normalizeVolume(value) {

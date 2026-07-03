@@ -1,20 +1,24 @@
 /** Shared dark-fantasy UI palette, fonts, and canvas draw helpers. */
 
+import { FontFamily, gameFont } from "./Typography.js";
+
+export { FontFamily, gameFont };
+
 export const UITheme = {
   fonts: {
-    title: "900 64px Cinzel, Georgia, 'Times New Roman', serif",
-    titleMedium: "900 54px Cinzel, Georgia, 'Times New Roman', serif",
-    titleSmall: "900 42px Cinzel, Georgia, 'Times New Roman', serif",
-    heading: "700 28px Cinzel, Georgia, 'Times New Roman', serif",
-    subheading: "700 22px Cinzel, Georgia, 'Times New Roman', serif",
-    button: "800 28px Cinzel, Georgia, 'Times New Roman', serif",
-    buttonLarge: "900 42px Cinzel, Georgia, 'Times New Roman', serif",
-    body: "600 20px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
-    bodySmall: "500 16px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
-    label: "700 14px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
-    hud: "600 17px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
-    hudSmall: "600 14px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
-    debug: "500 14px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif",
+    title: gameFont(64, 900, "display"),
+    titleMedium: gameFont(54, 900, "display"),
+    titleSmall: gameFont(42, 900, "display"),
+    heading: gameFont(28, 700, "display"),
+    subheading: gameFont(22, 700, "display"),
+    button: gameFont(28, 800, "display"),
+    buttonLarge: gameFont(42, 900, "display"),
+    body: gameFont(20, 600, "body"),
+    bodySmall: gameFont(16, 500, "body"),
+    label: gameFont(14, 700, "body"),
+    hud: gameFont(17, 600, "body"),
+    hudSmall: gameFont(14, 600, "body"),
+    debug: gameFont(13, 500, "body"),
   },
   colors: {
     textPrimary: "#fff4dc",
@@ -49,18 +53,14 @@ export const UITheme = {
     debug: "#a0ffa0",
   },
   spacing: {
-    panelPad: 16,
-    lineHeight: 28,
-    lineHeightSmall: 22,
+    panelPad: 14,
+    lineHeight: 22,
+    lineHeightSmall: 18,
   },
 };
 
 export function font(size, weight = 600, family = "sans") {
-  if (family === "serif") {
-    return `${weight} ${size}px Cinzel, Georgia, 'Times New Roman', serif`;
-  }
-
-  return `${weight} ${size}px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif`;
+  return gameFont(size, weight, family === "serif" ? "display" : "body");
 }
 
 export function drawTextShadow(ctx, text, x, y, options = {}) {
@@ -103,7 +103,7 @@ export function drawTextOutline(ctx, text, x, y, options = {}) {
   ctx.restore();
 }
 
-export function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 99) {
+export function drawWrappedText(ctx, text, x, y, maxWidth, lineHeightPx, maxLines = 99) {
   const words = String(text ?? "").split(" ");
   let line = "";
   let drawY = y;
@@ -116,12 +116,11 @@ export function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines 
     if (width > maxWidth && line.length > 0) {
       ctx.fillText(line, x, drawY);
       line = word;
-      drawY += lineHeight;
+      drawY += lineHeightPx;
       linesDrawn += 1;
 
-      if (linesDrawn >= maxLines - 1) {
-        line = `${line.slice(0, Math.max(0, maxWidth / 8))}…`;
-        break;
+      if (linesDrawn >= maxLines) {
+        return drawY;
       }
     } else {
       line = testLine;
@@ -130,7 +129,10 @@ export function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines 
 
   if (line.length > 0 && linesDrawn < maxLines) {
     ctx.fillText(line, x, drawY);
+    drawY += lineHeightPx;
   }
+
+  return drawY;
 }
 
 export function drawPanel(ctx, x, y, width, height, options = {}) {
@@ -138,155 +140,172 @@ export function drawPanel(ctx, x, y, width, height, options = {}) {
     fillStyle = UITheme.colors.panelBg,
     borderColor = UITheme.colors.borderSoft,
     borderWidth = 2,
+    radius = 10,
     cornerAccent = true,
-    accentColor = UITheme.colors.border,
-    radius = 0,
+    innerGlow = false,
+    shadowBlur = 0,
   } = options;
 
-  ctx.fillStyle = fillStyle;
+  ctx.save();
 
-  if (radius > 0 && typeof ctx.roundRect === "function") {
-    ctx.beginPath();
-    ctx.roundRect(x, y, width, height, radius);
-    ctx.fill();
-  } else {
-    ctx.fillRect(x, y, width, height);
+  if (shadowBlur > 0) {
+    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+    ctx.shadowBlur = shadowBlur;
   }
 
-  if (borderWidth > 0) {
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = borderWidth;
+  if (typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
 
-    if (radius > 0 && typeof ctx.roundRect === "function") {
-      ctx.beginPath();
-      ctx.roundRect(x + 0.5, y + 0.5, width - 1, height - 1, radius);
+    if (borderWidth > 0) {
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = borderWidth;
       ctx.stroke();
-    } else {
-      ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
+    }
+  } else {
+    ctx.fillStyle = fillStyle;
+    ctx.fillRect(x, y, width, height);
+
+    if (borderWidth > 0) {
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = borderWidth;
+      ctx.strokeRect(x + borderWidth / 2, y + borderWidth / 2, width - borderWidth, height - borderWidth);
+    }
+  }
+
+  if (innerGlow) {
+    const gradient = ctx.createLinearGradient(x, y, x, y + height);
+    gradient.addColorStop(0, "rgba(255, 255, 255, 0.06)");
+    gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = gradient;
+
+    if (typeof ctx.roundRect === "function") {
+      ctx.beginPath();
+      ctx.roundRect(x + 1, y + 1, width - 2, height * 0.45, radius);
+      ctx.fill();
     }
   }
 
   if (cornerAccent) {
-    const corner = Math.min(14, width * 0.04, height * 0.08);
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 1.5;
-    ctx.globalAlpha = 0.55;
-
+    ctx.strokeStyle = "rgba(255, 222, 161, 0.22)";
+    ctx.lineWidth = 1;
+    const corner = 10;
     ctx.beginPath();
-    ctx.moveTo(x + 6, y + 6 + corner);
-    ctx.lineTo(x + 6, y + 6);
-    ctx.lineTo(x + 6 + corner, y + 6);
+    ctx.moveTo(x + 4, y + corner);
+    ctx.lineTo(x + 4, y + 4);
+    ctx.lineTo(x + corner, y + 4);
     ctx.stroke();
-
     ctx.beginPath();
-    ctx.moveTo(x + width - 6 - corner, y + 6);
-    ctx.lineTo(x + width - 6, y + 6);
-    ctx.lineTo(x + width - 6, y + 6 + corner);
+    ctx.moveTo(x + width - corner, y + 4);
+    ctx.lineTo(x + width - 4, y + 4);
+    ctx.lineTo(x + width - 4, y + corner);
     ctx.stroke();
-
-    ctx.globalAlpha = 1;
-  }
-}
-
-export function drawButton(ctx, button, options = {}) {
-  const {
-    hovered = false,
-    pressed = false,
-    danger = false,
-    label = button.label ?? "",
-    fontStyle = UITheme.fonts.button,
-  } = options;
-
-  const accent = danger
-    ? hovered
-      ? "#ff8a7a"
-      : UITheme.colors.buttonPrimary
-    : hovered
-      ? UITheme.colors.buttonPrimaryHover
-      : UITheme.colors.buttonSecondary;
-  const inset = hovered || pressed ? 0 : 6;
-  const yOffset = pressed ? 2 : 0;
-
-  ctx.fillStyle = UITheme.colors.buttonShadow;
-  ctx.fillRect(button.x + 5, button.y + 7 + yOffset, button.width, button.height);
-
-  ctx.fillStyle = accent;
-  ctx.fillRect(button.x, button.y + yOffset, button.width, button.height);
-
-  ctx.fillStyle = hovered ? "#55323a" : UITheme.colors.buttonInner;
-  ctx.fillRect(
-    button.x + 8,
-    button.y + 8 + yOffset,
-    button.width - 16,
-    button.height - 16,
-  );
-
-  if (!danger) {
-    ctx.fillStyle = hovered ? UITheme.colors.accentBright : UITheme.colors.accent;
-    ctx.fillRect(button.x + inset, button.y + inset + yOffset, button.width - inset * 2, 4);
   }
 
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = fontStyle;
-  drawTextShadow(ctx, label, button.x + button.width / 2, button.y + button.height / 2 + yOffset, {
-    fillStyle: hovered ? UITheme.colors.accentBright : UITheme.colors.accent,
-    shadowX: 2,
-    shadowY: 2,
-    align: "center",
-    baseline: "middle",
-  });
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
+  ctx.restore();
 }
 
 export function drawProgressBar(ctx, x, y, width, height, percent, options = {}) {
   const {
     trackColor = UITheme.colors.hpTrack,
-    fillColor = UITheme.colors.success,
-    borderColor = "rgba(8, 9, 12, 0.9)",
-    shine = true,
+    fillColor = UITheme.colors.hpMid,
+    borderColor = "rgba(255, 255, 255, 0.12)",
     label = "",
     labelColor = UITheme.colors.textPrimary,
     fontStyle = UITheme.fonts.label,
   } = options;
-
   const clamped = Math.max(0, Math.min(1, percent));
 
-  ctx.fillStyle = borderColor;
-  ctx.fillRect(x - 3, y - 3, width + 6, height + 6);
-  ctx.fillStyle = trackColor;
-  ctx.fillRect(x, y, width, height);
-  ctx.fillStyle = fillColor;
-  ctx.fillRect(x, y, width * clamped, height);
+  ctx.save();
 
-  if (shine && clamped > 0) {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.fillRect(x, y, width * clamped, Math.max(4, height * 0.35));
+  if (typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, height / 2);
+    ctx.fillStyle = trackColor;
+    ctx.fill();
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (clamped > 0) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, Math.max(height, width * clamped), height, height / 2);
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = trackColor;
+    ctx.fillRect(x, y, width, height);
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(x, y, Math.max(1, width * clamped), height);
   }
 
   if (label) {
     ctx.font = fontStyle;
-    drawTextShadow(ctx, label, x + 8, y + Math.max(0, (height - 14) / 2 - 1), {
-      fillStyle: labelColor,
-      shadowX: 1,
-      shadowY: 1,
-    });
+    ctx.fillStyle = labelColor;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x + width / 2, y + height / 2 + 1);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
   }
+
+  ctx.restore();
 }
 
-export function getRarityColor(kind) {
-  if (kind === "legendary" || kind === "evolution") {
-    return UITheme.colors.rarityEvolved;
-  }
+export function drawButton(ctx, button, options = {}) {
+  const {
+    hovered = false,
+    disabled = false,
+    accent = false,
+    outline = false,
+    danger = false,
+    fontStyle = UITheme.fonts.button,
+    label = button.label ?? "",
+  } = options;
 
-  if (kind === "epic" || kind === "synergy" || kind === "trait") {
-    return UITheme.colors.rarityEpic;
-  }
+  const fillStyle = disabled
+    ? UITheme.colors.buttonInner
+    : danger
+      ? UITheme.colors.buttonPrimary
+      : accent
+        ? UITheme.colors.buttonPrimaryHover
+        : outline
+          ? "rgba(12, 18, 26, 0.92)"
+          : hovered
+            ? UITheme.colors.buttonSecondary
+            : UITheme.colors.buttonInner;
 
-  if (kind === "weaponUpgrade" || kind === "passiveUpgrade") {
-    return UITheme.colors.rarityRare;
-  }
+  drawPanel(ctx, button.x, button.y, button.width, button.height, {
+    fillStyle,
+    borderColor: accent ? UITheme.colors.accent : hovered ? UITheme.colors.border : UITheme.colors.borderSoft,
+    borderWidth: accent ? 2 : 1.5,
+    radius: 8,
+    cornerAccent: false,
+  });
 
-  return UITheme.colors.rarityCommon;
+  ctx.font = fontStyle;
+  ctx.fillStyle = disabled ? UITheme.colors.textMuted : UITheme.colors.textPrimary;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, button.x + button.width / 2, button.y + button.height / 2 + 1);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+}
+
+export function getRarityColor(rarity) {
+  switch (rarity) {
+    case "legendary":
+      return UITheme.colors.rarityLegendary;
+    case "epic":
+      return UITheme.colors.rarityEpic;
+    case "rare":
+      return UITheme.colors.rarityRare;
+    case "evolved":
+      return UITheme.colors.rarityEvolved;
+    default:
+      return UITheme.colors.rarityCommon;
+  }
 }

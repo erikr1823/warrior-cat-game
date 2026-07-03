@@ -138,8 +138,9 @@ export class ParticleSystem {
 
     for (const particle of this.particles) {
       const alpha = Math.max(0, particle.life / particle.maxLife);
-      screen.x = particle.x - camera.position.x;
-      screen.y = particle.y - camera.position.y;
+      const screenPosition = camera.worldToScreen(particle);
+      screen.x = screenPosition.x;
+      screen.y = screenPosition.y;
 
       ctx.globalAlpha = alpha;
       ctx.fillStyle = particle.color;

@@ -69,6 +69,33 @@ export const RUN_EVENT_DEFINITIONS = {
     major: false,
     category: "peaceful",
   },
+  clanEncounter: {
+    id: "clanEncounter",
+    name: "Clan Encounter",
+    title: "Warrior Cats Approaching!",
+    subtitle: "A clan patrol wishes to speak",
+    duration: 55,
+    cooldown: 0,
+    weight: 0,
+    minSurvivalTime: 240,
+    minFloor: 1,
+    major: false,
+    category: "peaceful",
+    scheduled: true,
+  },
+  rescue: {
+    id: "rescue",
+    name: "Cat Rescue",
+    title: "A Cat Needs Help!",
+    subtitle: "A warrior in distress calls for aid",
+    duration: 48,
+    cooldown: 180,
+    weight: 0.45,
+    minSurvivalTime: 150,
+    minFloor: 1,
+    major: false,
+    category: "peaceful",
+  },
 };
 
 export const RUN_EVENT_IDS = Object.keys(RUN_EVENT_DEFINITIONS);

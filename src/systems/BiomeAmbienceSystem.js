@@ -9,6 +9,7 @@ const STYLES = {
   graveAtmosphere: { color: "rgba(180,190,210,", max: 22, size: [2, 14], drift: 5, vyBias: -3, dualTone: true },
   archiveDust: { color: "rgba(255,200,140,", max: 20, size: [1, 2.5], drift: 8, vyBias: -6 },
   frostSnow: { color: "rgba(220,240,255,", max: 24, size: [1.5, 4], drift: 8, vyBias: 10 },
+  starClan: { color: "rgba(180,220,255,", max: 32, size: [1.5, 4.5], drift: 12, vyBias: -7, dualTone: true },
 };
 
 export class BiomeAmbienceSystem {
@@ -72,8 +73,8 @@ export class BiomeAmbienceSystem {
     const isMist = style.dualTone && Math.random() < 0.55;
 
     return {
-      x: camera.position.x + Math.random() * this.width,
-      y: camera.position.y + Math.random() * this.height,
+      x: camera.position.x + Math.random() * camera.viewWidth,
+      y: camera.position.y + Math.random() * camera.viewHeight,
       vx: (Math.random() - 0.5) * style.drift,
       vy: (Math.random() - 0.5) * style.drift + vyBias,
       size: isMist ? size * 1.6 : size,
@@ -91,8 +92,9 @@ export class BiomeAmbienceSystem {
     ctx.save();
 
     for (const particle of this.particles) {
-      const screenX = particle.x - camera.position.x;
-      const screenY = particle.y - camera.position.y;
+      const screenPosition = camera.worldToScreen(particle);
+      const screenX = screenPosition.x;
+      const screenY = screenPosition.y;
 
       if (screenX < -40 || screenY < -40 || screenX > this.width + 40 || screenY > this.height + 40) {
         continue;

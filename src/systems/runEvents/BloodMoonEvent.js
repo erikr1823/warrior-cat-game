@@ -31,6 +31,7 @@ export const BloodMoonEvent = {
 
   end(ctx) {
     ctx.director.clearVisualOverlay("bloodMoon");
+    ctx.game.questSystem?.onBloodMoonSurvived();
     ctx.game.chestDropSystem.dropEventComplete(ctx.game, "bloodMoon");
   },
 };

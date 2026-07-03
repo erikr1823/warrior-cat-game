@@ -1,4 +1,5 @@
 import { getGodModeStatusLabel, normalizeGodModeCommand } from "../debug/GodMode.js";
+import { UITheme } from "../config/UITheme.js";
 
 export class DebugChatSystem {
   constructor(context, width, height, enabled = false) {
@@ -227,7 +228,7 @@ export class DebugChatSystem {
     ctx.strokeRect(button.x, button.y, button.width, button.height);
 
     ctx.fillStyle = "#fff4dc";
-    ctx.font = "700 16px system-ui, sans-serif";
+    ctx.font = UITheme.fonts.label;
     ctx.fillText("CMD", button.x + 10, button.y + 14);
   }
 
@@ -244,12 +245,12 @@ export class DebugChatSystem {
     ctx.strokeRect(panelX, panelY, panelWidth, panelHeight);
 
     ctx.fillStyle = "#b8f0b8";
-    ctx.font = "600 16px system-ui, sans-serif";
+    ctx.font = UITheme.fonts.bodySmall;
     ctx.fillText("Debug — godmode, godmode off, death", panelX + 12, panelY + 10);
     ctx.fillText("latetime · biome next · biome 0-4 · time 720 · F9", panelX + 12, panelY + 28);
 
     ctx.fillStyle = "#fff4dc";
-    ctx.font = "500 22px system-ui, sans-serif";
+    ctx.font = UITheme.fonts.body;
     ctx.fillText(`> ${this.text}_`, panelX + 12, panelY + 52);
   }
 
@@ -257,7 +258,7 @@ export class DebugChatSystem {
     ctx.fillStyle = "rgba(8, 10, 14, 0.72)";
     ctx.fillRect(this.button.x + this.button.width + 10, this.button.y + 8, 168, 28);
     ctx.fillStyle = "#9ef59e";
-    ctx.font = "600 16px system-ui, sans-serif";
+    ctx.font = UITheme.fonts.bodySmall;
     ctx.fillText(label, this.button.x + this.button.width + 18, this.button.y + 12);
   }
 }

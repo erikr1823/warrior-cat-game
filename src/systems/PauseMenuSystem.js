@@ -1,7 +1,16 @@
 import { formatTime } from "../core/MathUtils.js";
 import { GameIdentity } from "../config/GameIdentity.js";
-import { getCharacterDefinition } from "../config/CharacterDefinitions.js";
-import { UITheme, drawButton as drawThemeButton, drawPanel, drawTextShadow, drawWrappedText as wrapThemeText } from "../config/UITheme.js";
+import { getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
+import {
+  UITheme,
+  drawButton as drawThemeButton,
+  drawPanel,
+  drawTextShadow,
+  drawWrappedText as wrapThemeText,
+} from "../config/UITheme.js";
+import { HUD_LAYOUT, truncateText } from "../config/Typography.js";
+
+const STAT_LINE = HUD_LAYOUT.lineBody;
 
 export class PauseMenuSystem {
   constructor(context, width, height) {
@@ -92,7 +101,7 @@ export class PauseMenuSystem {
     const panelX = centerX - 420;
     const panelY = 220;
     const panelWidth = 840;
-    const panelHeight = 620;
+    const panelHeight = 700;
 
     drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
       fillStyle: UITheme.colors.panelBg,
@@ -134,6 +143,7 @@ export class PauseMenuSystem {
       { id: "resume", label: "RESUME PATROL" },
       { id: "bureau", label: "ARCHIVE BUREAU" },
       { id: "profile", label: "KEEPER PROFILE" },
+      { id: "mainMenu", label: "MAIN MENU" },
       { id: "abandon", label: "ABANDON PATROL" },
     ];
 
@@ -155,6 +165,24 @@ export class PauseMenuSystem {
     });
   }
 
+  drawStatSection(ctx, title, lines, x, startY, maxWidth) {
+    ctx.fillStyle = UITheme.colors.textPrimary;
+    ctx.font = UITheme.fonts.subheading;
+    ctx.fillText(title, x, startY);
+
+    let rowY = startY + 34;
+    ctx.font = UITheme.fonts.body;
+    ctx.fillStyle = UITheme.colors.textSecondary;
+
+    for (const line of lines) {
+      const text = truncateText(ctx, line, maxWidth);
+      ctx.fillText(text, x, rowY);
+      rowY += STAT_LINE;
+    }
+
+    return rowY;
+  }
+
   drawCharInfo(input, game) {
     const ctx = this.context;
     const centerX = this.width / 2;
@@ -163,6 +191,9 @@ export class PauseMenuSystem {
     const panelWidth = this.width - 240;
     const panelHeight = 936;
     const info = this.buildCharInfo(game);
+    const columnWidth = panelWidth / 2 - 80;
+    const leftX = panelX + 56;
+    const rightX = panelX + panelWidth / 2 + 24;
 
     drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
       fillStyle: UITheme.colors.panelBg,
@@ -184,20 +215,9 @@ export class PauseMenuSystem {
 
     ctx.font = UITheme.fonts.body;
     ctx.fillStyle = UITheme.colors.textMuted;
-    wrapThemeText(ctx, info.role, panelX + 48, panelY + 132, panelWidth - 96, UITheme.spacing.lineHeightSmall);
-
-    const leftX = panelX + 56;
-    const rightX = panelX + panelWidth / 2 + 24;
-    let rowY = panelY + 196;
+    wrapThemeText(ctx, info.role, panelX + 48, panelY + 132, panelWidth - 96, HUD_LAYOUT.lineHud);
 
     ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.fillText("Current Patrol", leftX, rowY);
-    rowY += 40;
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-
     const patrolLines = [
       `Wing: ${info.waveName}`,
       `Time: ${formatTime(info.survivalTime)}`,
@@ -208,47 +228,44 @@ export class PauseMenuSystem {
       `Run ${GameIdentity.memoryCoinLabel}: ${info.coins}`,
     ];
 
-    for (const line of patrolLines) {
-      ctx.fillText(line, leftX, rowY);
-      rowY += 34;
-    }
-
-    rowY = panelY + 196;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillText("Run Bonuses", rightX, rowY);
-    rowY += 40;
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-
     const modifierLines = [
       `Damage: x${info.modifiers.damageMultiplier.toFixed(2)}`,
+      `Attack speed: x${(info.modifiers.attackSpeedMultiplier ?? 1).toFixed(2)}`,
       `${GameIdentity.xpLabel}: x${info.modifiers.xpMultiplier.toFixed(2)}`,
       `Move speed: x${info.modifiers.moveSpeedMultiplier.toFixed(2)}`,
       `Pickup range: x${info.modifiers.pickupRangeMultiplier.toFixed(2)}`,
+      `Healing: x${(info.modifiers.healingMultiplier ?? 1).toFixed(2)}`,
+      `Resources: x${(info.modifiers.resourceGainMultiplier ?? 1).toFixed(2)}`,
       `Total ${GameIdentity.memoryCoinLabel}: ${info.totalCoins}`,
     ];
 
-    for (const line of modifierLines) {
-      ctx.fillText(line, rightX, rowY);
-      rowY += 34;
+    if ((info.modifiers.luckBonus ?? 0) > 0) {
+      modifierLines.push(`Luck: +${info.modifiers.luckBonus}`);
     }
 
-    rowY = panelY + 470;
+    if (info.helperBonuses?.totalLabels?.length) {
+      modifierLines.push(`Camp helpers: ${info.helperBonuses.totalLabels.join(", ")}`);
+    }
+
+    const leftEndY = this.drawStatSection(ctx, "Current Patrol", patrolLines, leftX, panelY + 196, columnWidth);
+    const rightEndY = this.drawStatSection(ctx, "Run Bonuses", modifierLines, rightX, panelY + 196, columnWidth);
+
+    let rowY = Math.max(leftEndY, rightEndY) + 24;
     ctx.fillStyle = UITheme.colors.textPrimary;
     ctx.font = UITheme.fonts.subheading;
     ctx.fillText("Tools & Relics", leftX, rowY);
-    rowY += 40;
+    rowY += 34;
     ctx.font = UITheme.fonts.body;
     ctx.fillStyle = UITheme.colors.textSecondary;
 
     if (info.weapons.length === 0) {
       ctx.fillText("No tools yet", leftX, rowY);
-      rowY += 34;
+      rowY += STAT_LINE;
     } else {
       for (const weapon of info.weapons) {
-        ctx.fillText(`• ${weapon.name}  ${weapon.rankLabel ?? `Rank ${weapon.level}`}`, leftX, rowY);
-        rowY += 32;
+        const line = `• ${weapon.name}  ${weapon.rankLabel ?? `Rank ${weapon.level}`}`;
+        ctx.fillText(truncateText(ctx, line, panelWidth - 112), leftX, rowY);
+        rowY += STAT_LINE;
       }
     }
 
@@ -256,26 +273,27 @@ export class PauseMenuSystem {
 
     if (info.passives.length === 0) {
       ctx.fillText("No relics yet", leftX, rowY);
-      rowY += 34;
+      rowY += STAT_LINE;
     } else {
       for (const passive of info.passives) {
-        ctx.fillText(`• ${passive.name}  ${passive.rankLabel ?? `Rank ${passive.level}`}`, leftX, rowY);
-        rowY += 32;
+        const line = `• ${passive.name}  ${passive.rankLabel ?? `Rank ${passive.level}`}`;
+        ctx.fillText(truncateText(ctx, line, panelWidth - 112), leftX, rowY);
+        rowY += STAT_LINE;
       }
     }
 
-    rowY = Math.max(rowY + 16, panelY + 680);
+    const ledgerY = Math.min(rowY + 20, panelY + panelHeight - 220);
     ctx.fillStyle = UITheme.colors.textPrimary;
     ctx.font = UITheme.fonts.subheading;
-    ctx.fillText("Permanent Ledger", leftX, rowY);
-    rowY += 40;
+    ctx.fillText("Permanent Ledger", leftX, ledgerY);
+    rowY = ledgerY + 34;
     ctx.font = UITheme.fonts.bodySmall;
     ctx.fillStyle = UITheme.colors.textSecondary;
 
     for (const upgrade of info.metaUpgrades) {
       const levelText = upgrade.isMaxed ? "MAX" : `Lv ${upgrade.level}/${upgrade.maxLevel}`;
       ctx.fillText(`${upgrade.name}: ${levelText}`, leftX, rowY);
-      rowY += 30;
+      rowY += HUD_LAYOUT.lineHud;
     }
 
     const backWidth = 360;
@@ -298,11 +316,11 @@ export class PauseMenuSystem {
 
   buildCharInfo(game) {
     const wave = game.spawner.getWaveDirector().getDisplayInfo(game.survivalTime);
-    const character = getCharacterDefinition(game.player.characterId);
+    const character = getPlayableCatDefinition(game.player.characterId);
 
     return {
       name: character.name,
-      role: `${character.title} — ${character.description}`,
+      role: `${character.tagline} — ${character.passiveLabel}`,
       level: game.player.level,
       health: game.player.health,
       maxHealth: game.player.maxHealth,
@@ -316,6 +334,7 @@ export class PauseMenuSystem {
       passives: game.passiveSystem.getOwnedPassiveSummary(),
       metaUpgrades: game.metaUpgradeSystem.getShopEntries(game.saveData),
       waveName: wave?.waveName ?? "Unknown",
+      helperBonuses: game.rescuedCatSystem?.getActiveHelperBonusSummary(game.saveData) ?? null,
     };
   }
 }

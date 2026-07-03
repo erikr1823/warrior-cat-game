@@ -23,6 +23,7 @@ export const ShrineEvent = {
       eventCtx.game.shrineBlessings = rollShrineBlessings(3);
       eventCtx.game.shrineEventInstanceId = eventCtx.instanceId;
       eventCtx.game.state = "shrineChoice";
+      eventCtx.game.questSystem?.onShrineDiscovered();
       eventCtx.game.feedback.spawnBurst?.(
         eventCtx.state.marker?.x ?? eventCtx.game.player.position.x,
         eventCtx.state.marker?.y ?? eventCtx.game.player.position.y,

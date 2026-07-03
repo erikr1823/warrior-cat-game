@@ -75,17 +75,23 @@ export function onSlowApplied(game, enemy) {
   const { freezeChance = 0.18, freezeDuration = 1.1 } = getParams(game, "frost_r15_freeze");
 
   if (Math.random() < freezeChance) {
-    applyFreeze(enemy, freezeDuration);
+    applyFreeze(enemy, freezeDuration, game);
   }
 }
 
-export function applyFreeze(enemy, duration) {
+export function applyFreeze(enemy, duration, game = null) {
+  const wasFrozen = (enemy.frozenTime ?? 0) > 0;
+
   if (!enemy.baseSpeed) {
     enemy.baseSpeed = enemy.speed;
   }
 
   enemy.frozenTime = Math.max(enemy.frozenTime ?? 0, duration);
   enemy.speed = 0;
+
+  if (game?.questSystem && !wasFrozen) {
+    game.questSystem.onEnemyFrozen();
+  }
 }
 
 function getBurnDamageMultiplier(game) {
@@ -126,7 +132,11 @@ export function onBurnTick(game, enemy) {
 }
 
 export function onPoisonTick(game, enemy) {
-  return (enemy.poisonDps ?? 1) * getPoisonDamageMultiplier(game);
+  return (
+    (enemy.poisonDps ?? 1)
+    * getPoisonDamageMultiplier(game)
+    * (game.runModifiers?.poisonDamageMultiplier ?? 1)
+  );
 }
 
 function spreadBurnToNearby(game, source, radius, damage, duration) {
@@ -390,7 +400,7 @@ export function applyPlayerHeal(game, amount) {
     healAmount *= getParams(game, "nature_r5_heal").healMult ?? 1.2;
   }
 
-  healAmount = Math.max(1, Math.round(healAmount));
+  healAmount = Math.max(1, Math.round(healAmount * (game.runModifiers?.healingMultiplier ?? 1)));
   const player = game.player;
   const missing = player.maxHealth - player.health;
   const healedToHp = Math.min(missing, healAmount);

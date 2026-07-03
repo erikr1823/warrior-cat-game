@@ -11,7 +11,7 @@ const MAX_PROJECTILES = 120;
 
 function hurtPlayer(game, amount, sourcePosition) {
   const adjusted = Math.max(1, Math.round(amount * getPlayerDamageReduction(game)));
-  const tookDamage = game.player.takeDamage(adjusted, sourcePosition);
+  const tookDamage = game.player.takeDamage(adjusted, sourcePosition, game);
 
   if (tookDamage) {
     game.feedback.onPlayerDamage();
