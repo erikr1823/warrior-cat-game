@@ -1,3 +1,4 @@
+import { openingArt } from "../assets/patrol/PatrolImages.js";
 import { guardianById } from "./BiomeBosses.js";
 export const GameConfig = {
   resolution: {
@@ -34,8 +35,8 @@ export const GameConfig = {
     spriteSets: {
       ...Object.fromEntries(["odin", "bramblepaw"].map(id => [id, {
         name: id === "odin" ? "Odin" : "Bruce",
-        sheet: "./src/assets/patrol/" + (id === "odin" ? "odin" : "bruce") + ".webp",
-        preview: "./src/assets/patrol/" + (id === "odin" ? "odin" : "bruce") + ".webp",
+        sheet: openingArt("./src/assets/patrol/" + (id === "odin" ? "odin" : "bruce") + ".webp"),
+        preview: openingArt("./src/assets/patrol/" + (id === "odin" ? "odin" : "bruce") + ".webp"),
         heroId: id, frameWidth: 104, frameHeight: 80, framesPerDirection: 4,
         directionRows: { down: 0, left: 1, right: 1, up: 2 },
         painted: true,
@@ -814,7 +815,7 @@ export const GameConfig = {
     },
   },
   menu: {
-    fallbackImage: "./src/assets/warrior-pets.webp",
+    fallbackImage: openingArt("./src/assets/warrior-pets.webp"),
     video: "./src/assets/menu/warrior-cat-menu-loop.mp4?v=20260630",
     loopCrossfade: 0,
     backgroundCrop: {

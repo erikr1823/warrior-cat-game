@@ -187,7 +187,7 @@ export function drawEnvironmentAsset(ctx, id, screenX, screenY, zoom = 1, option
 
   const rect = paintedProps[id];
   const sheet = rect?.[6] ?? atlas;
-  if (!asset.image && rect && sheet.naturalWidth) {
+  if (!asset.image && rect && sheet.complete && sheet.naturalWidth) {
     const [x, y, w, h, width, height] = rect;
     ctx.imageSmoothingEnabled = true;
     // The forest canopy has transparent gaps between leaves at every scale.

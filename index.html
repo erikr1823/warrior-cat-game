@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Warrior Pets</title>
-    <link rel="preload" href="./src/assets/warrior-pets.webp" as="image" fetchpriority="high" />
-    <link rel="preload" href="./src/assets/patrol/hearth.webp" as="image" fetchpriority="high" />
+    <link rel="preload" media="(pointer: coarse)" href="./src/assets/warrior-pets.phone.webp" as="image" fetchpriority="high" />
+    <link rel="preload" media="not all and (pointer: coarse)" href="./src/assets/warrior-pets.webp" as="image" fetchpriority="high" />
+    <link rel="preload" media="(pointer: coarse)" href="./src/assets/patrol/hearth.phone.webp" as="image" fetchpriority="high" />
+    <link rel="preload" media="not all and (pointer: coarse)" href="./src/assets/patrol/hearth.webp" as="image" fetchpriority="high" />
     <link rel="modulepreload" href="./src/core/Game.js" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,11 +21,12 @@
   <body>
     <main id="game-shell" aria-label="Warrior Pets">
       <canvas id="game-canvas" width="1920" height="1080"></canvas>
+      <div id="boot-status" role="status" style="position:absolute;pointer-events:none;color:#f4c57d;font:600 clamp(18px,4vmin,38px) Georgia,serif">Loading Warrior Pets…</div>
       <noscript>
         <p>JavaScript is required to play Warrior Pets.</p>
       </noscript>
     </main>
 
-    <script type="module" src="./src/main.js?v=town12"></script>
+    <script type="module" src="./src/main.js?v=mobile13"></script>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import { openingArt } from "../assets/patrol/PatrolImages.js";
 import { petPose, wornPet } from "../assets/patrol/PetSkins.js";
 import { masteryPaths, masteryRank, milestones } from "./HeroMastery.js";
 import { guardians } from "../config/BiomeBosses.js";
@@ -12,7 +13,7 @@ import { computeDenLayout } from "./WarriorsDenUI.js";
 import { drawWrappedText } from "../config/UITheme.js";
 
 const sheet = new Image();
-sheet.src = new URL("../assets/patrol/heroes.webp", import.meta.url).href;
+sheet.src = new URL(openingArt("../assets/patrol/heroes.webp"), import.meta.url).href;
 const gold = "#f2c477", white = "#fff1d3", soft = "#d3bdad";
 const art = { odin:0, bramblepaw:1 };
 const campSections = [
@@ -95,7 +96,7 @@ function portrait(ctx,entry,previews,box,small=false) {
     return;
   }
   const half=art[entry.id];
-  if (sheet.naturalWidth && half != null) {
+  if (sheet.complete && sheet.naturalWidth && half != null) {
     const W=sheet.naturalWidth/2,H=sheet.naturalHeight;
     if (small) ctx.drawImage(sheet,W*(half+0.17),H*0.02,W*0.66,H*0.50,x,y,w,h);
     else ctx.drawImage(sheet,half*W+2,0,W-4,H,x,y,w,h);
@@ -171,7 +172,7 @@ function drawLoadout(ctx,input,layout,selected,details,night) {
 }
 
 const hearth = new Image();
-hearth.src = new URL("../assets/patrol/hearth.webp",import.meta.url).href;
+hearth.src = new URL(openingArt("../assets/patrol/hearth.webp"),import.meta.url).href;
 
 function homeLayout(layout) {
   layout.backButton = rect(94,54,166,65);

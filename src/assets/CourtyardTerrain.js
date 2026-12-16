@@ -105,7 +105,7 @@ function stoneFill(cellX, cellY, worn) {
   return palette[Math.floor(rand() * palette.length)];
 }
 
-const slate = new Image();
+export const slate = new Image();
 slate.src = new URL("./environment/slate.webp", import.meta.url).href;
 export function renderCourtyardChunk(chunkX, chunkY) {
   const canvas = document.createElement("canvas");

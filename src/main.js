@@ -34,6 +34,7 @@ function boot() {
     getSpriteCache();
     const game = new Game(canvas);
     game.start();
+    requestAnimationFrame(() => document.getElementById("boot-status")?.remove());
     game.initialize().catch((error) => {
       console.warn("Background asset load failed.", error);
     });

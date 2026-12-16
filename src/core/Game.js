@@ -48,7 +48,8 @@ import { LeaderboardSystem, MIN_SURVIVAL_TIME } from "../systems/LeaderboardSyst
 import { applyGodModeToPlayer } from "../debug/GodMode.js";
 import { isDebugEnabled } from "../debug/debugEnabled.js";
 import { getTimeForLateGameBiomeIndex, getTimeForNextLateGameBiome } from "../config/LateGameBiomeDefinitions.js";
-import { warmPatrolImages } from "../assets/patrol/PatrolImages.js";
+import { PatrolLoading } from "../systems/PatrolLoading.js";
+import { prepareCourtyard, warmPatrolImages } from "../assets/patrol/PatrolImages.js";
 import { getWaveForTime } from "../config/WaveDefinitions.js";
 import { getWorldForWave } from "../config/WorldDefinitions.js";
 import { applyMerchantOffer } from "../config/MerchantOfferDefinitions.js";
@@ -176,6 +177,7 @@ export class Game {
 
   start() {
     this.running = true;
+    prepareCourtyard();
     this.lastTime = performance.now();
     requestAnimationFrame((time) => this.loop(time));
   }
@@ -191,9 +193,11 @@ export class Game {
       this.surface.sample(elapsed, this.state === "playing" || this.state === "subBiome");
       this.updateFPS(elapsed / 1000);
       const deltaTime = Math.min(elapsed / 1000, 0.1);
-      this.handleAudioControls();
+      if (!this.pendingPatrol) this.handleAudioControls();
 
-      if (this.state === "menu") {
+      if (this.pendingPatrol) {
+        this.pendingPatrol.update(this);
+      } else if (this.state === "menu") {
         this.updateMenu(deltaTime);
       } else if (this.state === "shop") {
         this.updateShop();
@@ -221,7 +225,7 @@ export class Game {
         this.update(deltaTime);
       }
 
-      this.input.syncTouchState(this.state, this.state==="warriorsDen" ? this.warriorsDen.activeTab :
+      this.input.syncTouchState(this.pendingPatrol ? "loading" : this.state, this.state==="warriorsDen" ? this.warriorsDen.activeTab :
         this.state==="paused" ? this.pauseMenu.page : this.menu.page);
       this.render();
       this.feedback.syncMusic(this.state);
@@ -253,7 +257,7 @@ export class Game {
     const action = this.menu.update(this.input, this, deltaTime);
     if (!action) return;
     if (action === "start") {
-      this.startRun(this.warriorsDen.nightmare);
+      this.requestPatrol(this.warriorsDen.nightmare);
       return;
     }
     this.enterDen();
@@ -277,7 +281,7 @@ export class Game {
     const action = this.warriorsDen.update(deltaTime, this.input, this);
 
     if (action === "startRun") {
-      this.startRun(this.warriorsDen.nightmare);
+      this.requestPatrol(this.warriorsDen.nightmare);
       return;
     }
 
@@ -307,7 +311,7 @@ export class Game {
     const action = this.shop.update(this.input, this.saveData, this.metaUpgradeSystem, this.saveSystem);
 
     if (action === "startRun") {
-      this.startRun();
+      this.requestPatrol();
     }
   }
 
@@ -341,7 +345,7 @@ export class Game {
 
     if (ui.gameOverRestartButton && this.input.consumeUiClick(ui.gameOverRestartButton)) {
       this.stopNameCapture();
-      this.startRun();
+      this.requestPatrol();
       return;
     }
 
@@ -1052,6 +1056,11 @@ export class Game {
   }
 
   render() {
+    if (this.pendingPatrol) {
+      this.surface.show(false);
+      this.pendingPatrol.draw(this);
+      return;
+    }
     if (this.state === "warriorsDen" && this.warriorsDen.workshop?.open) return;
     this.surface.show(!["menu","shop","warriorsDen"].includes(this.state));
     this.renderer.clear();
@@ -1456,6 +1465,10 @@ export class Game {
       maxHealth: this.player.maxHealth,
     });
     console.groupEnd();
+  }
+
+  requestPatrol(nightmare = this.nightmare) {
+    this.pendingPatrol = new PatrolLoading(this, nightmare);
   }
 
   startRun(nightmare = this.nightmare) {
