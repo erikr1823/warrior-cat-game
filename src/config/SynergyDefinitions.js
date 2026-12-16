@@ -25,7 +25,7 @@ export const SYNERGY_DEFINITIONS = [
     id: "divineStatic",
     name: "Divine Static",
     color: "#ffd27e",
-    description: "Lantern Pulse marks enemies. Marked enemies take bonus lightning damage.",
+    description: "Ember Bell marks enemies. Marked enemies take bonus lightning damage.",
     requires: {
       weaponGroups: [
         ["holyPulse", "divineNova"],
@@ -38,7 +38,7 @@ export const SYNERGY_DEFINITIONS = [
     id: "arcaneSerration",
     name: "Arcane Serration",
     color: "#c4a0ff",
-    description: "Ink projectiles have a chance to split into blade shards on hit.",
+    description: "Bolts have a chance to split into blade shards on hit.",
     requires: {
       weaponGroups: [
         ["arcaneBolt", "arcaneStorm"],
@@ -61,7 +61,7 @@ export const SYNERGY_DEFINITIONS = [
     id: "ironFaith",
     name: "Iron Faith",
     color: "#ffb86a",
-    description: "Lantern Pulse grants a short protective shield if it hits enough enemies.",
+    description: "Ember Bell grants a short protective shield if it hits enough enemies.",
     requires: {
       weaponGroups: [["holyPulse", "divineNova"]],
       passives: ["ironHeart"],

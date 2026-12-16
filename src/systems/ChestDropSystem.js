@@ -1,3 +1,4 @@
+import { getPickupDistance } from "./pickups/PickupMagnet.js";
 import { Chest } from "../entities/Chest.js";
 import { CoinPickup } from "../entities/CoinPickup.js";
 import { XPGem } from "../entities/XPGem.js";
@@ -34,6 +35,19 @@ export class ChestDropSystem {
     }
 
     const tier = source.tier ?? rollChestTier(source.tierRoll ?? { common: 1 });
+    // Avoid a screen full of overlapping rewards in long elite waves.
+    // Keep boss, event and treasure goblin drops independent of this limit.
+    if (sourceKey === "elite") {
+      let nearby = 0;
+      const origin = {x, y};
+      for (const chest of game.chests) {
+        if (chest.isDead || getPickupDistance(origin, chest.position) > 800) continue;
+        if (++nearby >= 3) {
+          game.coinPickups.push(new CoinPickup(x, y, tier === "rare" ? 15 : 8));
+          return false;
+        }
+      }
+    }
     return this.spawn(game, x, y, tier);
   }
 

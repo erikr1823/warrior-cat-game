@@ -11,11 +11,18 @@ import {
 } from "../config/ChestDefinitions.js";
 import { getLegendaryRelicDefinition } from "../config/LegendaryRelicDefinitions.js";
 import { getBuildEvolution, getAllBuildEvolutions, formatRequirementProgress } from "../config/BuildEvolutionDefinitions.js";
+import {
+  getChestEvolutionChanceBonus,
+  getChestLegendaryWeightBonus,
+  getBuildEvolutionWeightMultiplier,
+  maybeUpgradeChestTier,
+} from "../config/RunBalanceDefinitions.js";
 import { applyPlayerHeal } from "./BuildFamilyEffects.js";
 
 export class ChestRewardSystem {
   rollRewards(game, options = {}) {
-    const tierId = options.tier ?? "common";
+    let tierId = options.tier ?? "common";
+    tierId = maybeUpgradeChestTier(tierId, game.survivalTime ?? 0);
     const tierDef = getChestTier(tierId);
     const bloodPrice = options.bloodPrice === true;
     const floor = game.spawner?.getRunDirector?.().getFloor(game.survivalTime) ?? 1;
@@ -64,7 +71,7 @@ export class ChestRewardSystem {
     if (allowEvolution && tierDef.evolutionChance > 0) {
       const evolutions = game.weaponSystem.getAvailableEvolutions(game);
 
-      if (evolutions.length > 0 && Math.random() < tierDef.evolutionChance + (game.runModifiers?.evolutionChanceBonus ?? 0)) {
+      if (evolutions.length > 0 && Math.random() < tierDef.evolutionChance + (game.runModifiers?.evolutionChanceBonus ?? 0) + getChestEvolutionChanceBonus(game.survivalTime ?? 0)) {
         const evolution = evolutions[Math.floor(Math.random() * evolutions.length)];
         return this.buildEvolutionReward(evolution, tierDef);
       }
@@ -94,6 +101,7 @@ export class ChestRewardSystem {
 
       if (kind === "legendaryRelic") {
         weight += tierDef.legendaryBonus ?? 0;
+        weight += getChestLegendaryWeightBonus(game.survivalTime ?? 0);
         weight *= floorScale;
       }
 
@@ -566,7 +574,7 @@ export class ChestRewardSystem {
     }
 
     if (reward.type === "newWeapon") {
-      game.weaponSystem.addWeapon(reward.weaponId);
+      game.weaponSystem.addWeapon(reward.weaponId, game);
       return;
     }
 

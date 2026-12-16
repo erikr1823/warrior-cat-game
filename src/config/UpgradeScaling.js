@@ -120,16 +120,16 @@ export function getPassiveLevelDelta(passiveId, rank) {
 
 const PASSIVE_PREVIEW = {
   spellbook: {
-    rank1: "Archive tools fire faster.",
+    rank1: "Reduce cooldowns on all weapons and spells by 6%.",
     scaling: (_nextRank, delta) =>
       `Next: ${Math.max(1, Math.round((1 - (delta.cooldownMultiplier ?? 1)) * 100))}% faster cadence`,
   },
   powerStone: {
-    rank1: "Sharper ink — attacks deal more damage.",
+    rank1: "Add 3 damage to every weapon and spell.",
     scaling: (_nextRank, delta) => `Next: +${Math.round(delta.damageBonus ?? 0)} damage`,
   },
   windBoots: {
-    rank1: "Glide between shelves with ease.",
+    rank1: "Move faster between enemy packs.",
     scaling: (_nextRank, delta) => `Next: +${Math.round(delta.moveSpeedBonus ?? 0)} move speed`,
   },
   magnetCharm: {
@@ -137,13 +137,13 @@ const PASSIVE_PREVIEW = {
     scaling: (_nextRank, delta) => `Next: +${Math.round(delta.magnetBonus ?? 0)} pickup range`,
   },
   ironHeart: {
-    rank1: "Extra vitality stitched into your coat.",
+    rank1: "Raise maximum health and heal 14 HP.",
     scaling: (_nextRank, delta) => `Next: +${Math.round(delta.maxHealthBonus ?? 0)} max HP`,
   },
   cloverCoin: {
-    rank1: "Better odds inside catalog chests.",
+    rank1: "Gain 8% chest luck.",
     scaling: (_nextRank, delta) =>
-      `Next: +${Math.round((delta.luckBonus ?? 0) * 100)}% catalog luck`,
+      `Next: +${Math.round((delta.luckBonus ?? 0) * 100)}% chest luck`,
   },
   firePaw: {
     rank1: "Strikes may ignite enemies.",

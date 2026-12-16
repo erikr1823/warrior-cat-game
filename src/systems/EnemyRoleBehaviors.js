@@ -282,7 +282,7 @@ function healNearbyEnemies(healer, game) {
   const healAmount = 7;
 
   for (const other of game.enemies) {
-    if (other.isDead || other === healer) {
+    if (other.isDead || other.isBoss || other === healer) {
       continue;
     }
 

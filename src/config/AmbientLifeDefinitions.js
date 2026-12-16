@@ -150,7 +150,7 @@ export const WORLD_AMBIENT_BIOME = {
   graveyard: "darkForest",
   ancientCrypt: "darkForest",
   boneCrypt: "darkForest",
-  castleCourtyard: "default",
+  castleCourtyard: "courtyard",
   royalArchive: "default",
   pixelCrawler: "default",
   unwritten: "darkForest",
@@ -200,6 +200,12 @@ export const BIOME_SPAWN_TABLES = {
   moonstoneCave: [
     { type: "starClanMote", weight: 0.55, maxLocal: 10 },
     { type: "glowingSpirit", weight: 0.45, maxLocal: 4 },
+  ],
+  courtyard: [
+    { type: "leaf", weight: 0.42, maxLocal: 6 },
+    { type: "bird", weight: 0.24, maxLocal: 2 },
+    { type: "firefly", weight: 0.2, maxLocal: 4 },
+    { type: "butterfly", weight: 0.14, maxLocal: 2 },
   ],
   default: [
     { type: "bird", weight: 0.5, maxLocal: 2 },

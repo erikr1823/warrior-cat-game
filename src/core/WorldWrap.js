@@ -38,7 +38,7 @@ export function wrapWorldPosition(position, bounds = getWorldBounds()) {
 }
 
 function wrapDelta(delta, span) {
-  if (span <= 0) {
+  if (GameConfig.world.endless || span <= 0) {
     return delta;
   }
 

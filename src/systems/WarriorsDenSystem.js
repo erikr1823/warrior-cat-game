@@ -1,5 +1,5 @@
+import { drawHall, hallLayout, heroButtons } from "./DenHall.js";
 import { CLAN_IDS, getClanDefinition } from "../config/ClanDefinitions.js";
-import { GameIdentity } from "../config/GameIdentity.js";
 import { CAMP_BUILDINGS, getCampBuilding } from "../config/CampBuildingDefinitions.js";
 import { MAX_ACTIVE_HELPERS } from "../config/RescuedCatDefinitions.js";
 import { META_UPGRADE_DEFINITIONS } from "../config/MetaUpgradeDefinitions.js";
@@ -7,27 +7,22 @@ import { CharacterSelectSystem } from "./CharacterSelectSystem.js";
 import { clamp, formatTime } from "../core/MathUtils.js";
 import {
   DenTheme,
-  computeDenLayout,
   computeLeaderLayout,
   computeCardGrid,
   getCardPosition,
-  drawDenBackground,
-  drawContentScrim,
   drawPanel,
   drawCard,
   drawBadge,
   drawProgressBar,
-  drawResourceBar,
   drawResourcePill,
-  drawTabs,
   drawButton,
   drawSectionHeader,
   drawBuildingHeader,
+
+
   drawRankTimeline,
-  drawDenTitle,
   wrapText,
   hubFont,
-  computeTabButtons,
 } from "./WarriorsDenUI.js";
 
 const MERCHANT_STALL_OFFERS = [
@@ -83,7 +78,7 @@ export class WarriorsDenSystem {
     this.previousTab = "overview";
     this.maxScrollOffset = 0;
     this.lastContentHeight = 0;
-    this.layout = computeDenLayout(width, height);
+    this.layout = hallLayout(width, height);
   }
 
   reset() {
@@ -96,7 +91,7 @@ export class WarriorsDenSystem {
 
   update(deltaTime, input, game) {
     this.purchaseFlash.time = Math.max(0, this.purchaseFlash.time - deltaTime);
-    this.layout = computeDenLayout(this.width, this.height);
+    this.layout = hallLayout(this.width, this.height);
 
     if (this.activeTab !== this.previousTab) {
       this.tabFade = Math.max(0, this.tabFade - deltaTime * 4);
@@ -110,6 +105,7 @@ export class WarriorsDenSystem {
 
     const wheelDelta = input.consumeWheelDelta?.() ?? 0;
 
+
     if (wheelDelta !== 0) {
       this.scrollOffset = clamp(
         this.scrollOffset + wheelDelta * 0.45,
@@ -122,7 +118,7 @@ export class WarriorsDenSystem {
 
     this.backButton = { ...this.layout.backButton, label: "← BACK" };
     this.mainMenuButton = { ...this.layout.mainMenuButton, label: "MAIN MENU" };
-    this.tabButtons = computeTabButtons(CAMP_BUILDINGS, this.layout);
+    this.tabButtons = this.layout.tabs;
 
     if (input.consumeUiClick(this.backButton)) {
       return "back";
@@ -137,6 +133,13 @@ export class WarriorsDenSystem {
         if (this.activeTab !== tab.id) {
           this.tabFade = 0.3;
         }
+        // Drop button bounds from the previous panel before accepting purchases.
+        this.upgradeButtons = [];
+        this.metaUpgradeButtons = [];
+        this.questButtons = [];
+        this.merchantButtons = [];
+        this.clanPickerButtons = [];
+        this.clanRewardButtons = [];
         this.activeTab = tab.id;
         this.scrollOffset = 0;
         return "tab";
@@ -144,20 +147,20 @@ export class WarriorsDenSystem {
     }
 
     if (this.activeTab === "overview") {
-      const area = this.getScrolledContentArea("overview");
-      const { charLayout, startRunButton } = this.computeOverviewLayout(
-        this.context,
-        game,
-        area.x,
-        area.y,
-        area.width,
-        area.height,
-      );
+      const { start: startRunButton, cards } = this.layout;
       this.startRunButton = startRunButton;
-      const action = this.characterSelect.update(input, saveData, charLayout, game.playableCatSystem);
-
-      if (action === "select") {
-        game.saveSystem.save(saveData);
+      for (const card of cards) {
+        if (input.consumeUiClick(card)) {
+          saveData.startingWeapon = card.id;
+          game.saveSystem.save(saveData);
+          return null;
+        }
+      }
+      for (const button of heroButtons(game)) {
+        if (button.entry.canSelect && input.consumeUiClick(button)) {
+          game.playableCatSystem.select(saveData, button.entry.id, game.saveSystem);
+          return null;
+        }
       }
 
       if (input.consumeUiClick(startRunButton)) {
@@ -249,18 +252,17 @@ export class WarriorsDenSystem {
 
   draw(input, game) {
     const ctx = this.context;
-    const saveData = game.saveData;
     const currencies = game.metaCurrencySystem.getAll();
     const building = CAMP_BUILDINGS.find((entry) => entry.id === this.activeTab) ?? CAMP_BUILDINGS[0];
     const layout = this.layout;
 
     ctx.save();
-    drawDenBackground(ctx, this.width, this.height);
-    this.drawHeader(ctx, currencies, layout);
-    this.tabButtons = drawTabs(ctx, CAMP_BUILDINGS, this.activeTab, input, layout);
-    this.drawNavButtons(ctx, input, layout);
-
-    drawContentScrim(ctx, this.width, this.height, layout.contentRect);
+    drawHall(ctx,input,game,this,currencies);
+    if (this.activeTab === "overview") {
+      this.maxScrollOffset = 0;
+      ctx.restore();
+      return;
+    }
 
     drawPanel(ctx, layout.contentRect, {
       fillStyle: DenTheme.colors.panelFill,
@@ -300,9 +302,6 @@ export class WarriorsDenSystem {
     this.lastContentHeight = contentHeight;
 
     switch (this.activeTab) {
-      case "overview":
-        this.lastContentHeight = this.drawOverview(ctx, input, game, inner.x, drawY, inner.width, contentHeight);
-        break;
       case "leadersDen":
         this.lastContentHeight = this.drawLeadersDen(ctx, input, game, inner.x, drawY, inner.width, contentHeight, currencies);
         break;
@@ -330,9 +329,7 @@ export class WarriorsDenSystem {
       case "clanMembers":
         this.lastContentHeight = this.drawClanMembers(ctx, input, game, inner.x, drawY, inner.width, contentHeight);
         break;
-      default:
-        this.lastContentHeight = this.drawOverview(ctx, input, game, inner.x, drawY, inner.width, contentHeight);
-        break;
+      default: break;
     }
 
     ctx.restore();
@@ -356,49 +353,6 @@ export class WarriorsDenSystem {
     ctx.restore();
   }
 
-  drawHeader(ctx, currencies, layout) {
-    drawDenTitle(
-      ctx,
-      layout.headerCenterX,
-      layout.titleY,
-      layout.subtitleY,
-      GameIdentity.warriorsDenTitle,
-      GameIdentity.warriorsDenSubtitle,
-    );
-    drawResourceBar(ctx, layout.headerCenterX, layout.resourceY, currencies);
-  }
-
-  drawNavButtons(ctx, input, layout) {
-    this.backButton = { ...layout.backButton, label: "← BACK" };
-    this.mainMenuButton = { ...layout.mainMenuButton, label: "MAIN MENU" };
-
-    drawButton(ctx, this.backButton, { hovered: input.isMouseOver(this.backButton), outline: true });
-
-    if (this.activeTab !== "overview") {
-      drawButton(ctx, this.mainMenuButton, { hovered: input.isMouseOver(this.mainMenuButton), outline: true });
-    }
-  }
-
-  getCharacterSelectLayout() {
-    const layout = this.layout;
-    const pad = layout.contentPad;
-    const innerX = layout.contentRect.x + pad;
-    const innerY = layout.contentRect.y + pad + 58;
-    const innerWidth = layout.contentRect.width - pad * 2;
-    return {
-      titleY: innerY,
-      cardY: innerY + 26,
-      showTitle: true,
-      sectionTitle: "Choose Your Warrior",
-      useDenTheme: true,
-      columns: innerWidth >= 720 ? 3 : 2,
-      cardHeight: 96,
-      cardGap: 8,
-      contentWidth: innerWidth,
-      contentX: innerX,
-    };
-  }
-
   getScrolledContentArea(tabId = this.activeTab) {
     const area = this.getTabContentArea(tabId);
 
@@ -406,93 +360,6 @@ export class WarriorsDenSystem {
       ...area,
       y: area.y - this.scrollOffset,
     };
-  }
-
-  computeOverviewLayout(ctx, game, x, y, width, height) {
-    const footerHeight = 68;
-    let rowY = y;
-
-    ctx.font = DenTheme.fonts.cardBody;
-    rowY = wrapText(
-      ctx,
-      "The clan grows stronger with every patrol. Train, trade, and prepare before the next hunt.",
-      x,
-      rowY,
-      width,
-      16,
-      2,
-    ) + 8;
-
-    const baseLayout = this.getCharacterSelectLayout();
-    const charLayout = {
-      ...baseLayout,
-      contentX: x,
-      contentWidth: width,
-      cardY: rowY,
-      titleY: rowY - 22,
-    };
-
-    const entries = game.playableCatSystem.getDisplayEntries(game.saveData);
-    this.characterSelect.buildCharacterButtons(entries, charLayout);
-
-    const statsY = charLayout.cardY + this.characterSelect.lastGridHeight + 10;
-    const buttonY = y + height - footerHeight;
-    const startRunButton = {
-      x: x + width / 2 - 170,
-      y: buttonY,
-      width: 340,
-      height: 42,
-      label: "Begin Patrol",
-    };
-
-    return {
-      charLayout,
-      startRunButton,
-      contentHeight: Math.max(statsY + 24, buttonY + 64) - y,
-    };
-  }
-
-  drawOverview(ctx, input, game, x, y, width, height) {
-    const { charLayout, startRunButton, contentHeight } = this.computeOverviewLayout(ctx, game, x, y, width, height);
-
-    let rowY = y;
-    ctx.font = DenTheme.fonts.cardBody;
-    ctx.fillStyle = DenTheme.colors.textSecondary;
-    rowY = wrapText(
-      ctx,
-      "The clan grows stronger with every patrol. Train, trade, and prepare before the next hunt.",
-      x,
-      rowY,
-      width,
-      16,
-      2,
-    ) + 8;
-
-    this.characterSelect.draw(input, game.saveData, { ...charLayout, cardY: rowY, titleY: rowY - 22 }, game.playableCatSystem);
-
-    const statsY = rowY + this.characterSelect.lastGridHeight + 10;
-    ctx.font = DenTheme.fonts.cardBody;
-    ctx.fillStyle = DenTheme.colors.textMuted;
-    ctx.fillText(
-      `Patrols: ${game.saveData.campStats?.totalRuns ?? 0}   ·   Bosses: ${game.saveData.campStats?.totalBossesDefeated ?? 0}   ·   Kills: ${game.saveData.campStats?.totalKills ?? 0}`,
-      x,
-      statsY,
-    );
-
-    this.startRunButton = startRunButton;
-
-    drawButton(ctx, startRunButton, {
-      hovered: input.isMouseOver(startRunButton),
-      accent: true,
-    });
-
-    ctx.textAlign = "center";
-    ctx.font = DenTheme.fonts.hint;
-    ctx.fillStyle = DenTheme.colors.textMuted;
-    ctx.fillText("Press Enter or click to begin patrol", x + width / 2, startRunButton.y + 54);
-    ctx.textAlign = "left";
-
-    return contentHeight;
   }
 
   drawLeadersDen(ctx, input, game, x, y, width, height, currencies) {
@@ -959,10 +826,12 @@ export class WarriorsDenSystem {
 
     const cardWidth = Math.floor((width - 10) / 2);
     let col = 0;
+    let currentRowHeight = 0;
 
     for (const entry of entries) {
       const cardX = x + col * (cardWidth + 10);
       const cardHeight = entry.discovered ? 108 : 84;
+      currentRowHeight = Math.max(currentRowHeight, cardHeight);
 
       drawPanel(ctx, { x: cardX, y: rowY, width: cardWidth, height: cardHeight }, {
         fillStyle: entry.discovered ? DenTheme.colors.parchment : "rgba(18, 24, 36, 0.72)",
@@ -1004,12 +873,81 @@ export class WarriorsDenSystem {
       col += 1;
       if (col >= 2) {
         col = 0;
-        rowY += cardHeight + 10;
+        rowY += currentRowHeight + 10;
+        currentRowHeight = 0;
       }
     }
 
     if (col > 0) {
-      rowY += cardHeight + 10;
+      rowY += currentRowHeight + 10;
+    }
+
+    rowY += 12;
+    rowY = drawSectionHeader(ctx, x, rowY, "Legendary Threats");
+
+    const bossEntries = game.worldBossJournalSystem.getDisplayEntries(game.saveData);
+    const bossStats = game.worldBossJournalSystem.getStats(game.saveData);
+
+    ctx.font = DenTheme.fonts.cardBody;
+    ctx.fillStyle = DenTheme.colors.textMuted;
+    ctx.fillText(
+      `${bossStats.discovered} / ${bossStats.total} sensed on patrol  ·  Boss fights coming soon`,
+      x,
+      rowY,
+    );
+    rowY += 24;
+
+    col = 0;
+    currentRowHeight = 0;
+
+    for (const entry of bossEntries) {
+      const cardX = x + col * (cardWidth + 10);
+      const cardHeight = entry.discovered ? 96 : 78;
+      currentRowHeight = Math.max(currentRowHeight, cardHeight);
+
+      drawPanel(ctx, { x: cardX, y: rowY, width: cardWidth, height: cardHeight }, {
+        fillStyle: entry.discovered ? "rgba(28, 16, 36, 0.92)" : "rgba(18, 24, 36, 0.72)",
+        borderColor: entry.discovered ? (entry.color ?? DenTheme.colors.divider) : DenTheme.colors.divider,
+        radius: 6,
+      });
+
+      if (entry.discovered) {
+        ctx.font = DenTheme.fonts.cardTitle;
+        ctx.fillStyle = entry.color ?? DenTheme.colors.textPrimary;
+        ctx.fillText(`${entry.icon} ${entry.name}`, cardX + 12, rowY + 10);
+
+        ctx.font = DenTheme.fonts.cardBody;
+        ctx.fillStyle = DenTheme.colors.textMuted;
+        wrapText(ctx, entry.journalFlavor, cardX + 12, rowY + 30, cardWidth - 24, 16, 2);
+
+        const runLabel = entry.firstDiscoveredRun != null ? `Run #${entry.firstDiscoveredRun}` : "—";
+        ctx.fillStyle = DenTheme.colors.gold;
+        ctx.fillText(`First sensed: ${runLabel}  ·  ×${entry.timesSensed}`, cardX + 12, rowY + 72);
+      } else {
+        ctx.font = DenTheme.fonts.cardTitle;
+        ctx.fillStyle = DenTheme.colors.textMuted;
+        ctx.fillText(entry.silhouetteLabel ?? "???", cardX + 12, rowY + 14);
+
+        ctx.font = DenTheme.fonts.cardBody;
+        ctx.fillText("Undiscovered legendary threat", cardX + 12, rowY + 38);
+
+        ctx.globalAlpha = 0.3;
+        ctx.font = DenTheme.fonts.cardTitle;
+        ctx.fillText("☠", cardX + cardWidth - 30, rowY + 30);
+        ctx.globalAlpha = 1;
+      }
+
+      col += 1;
+
+      if (col >= 2) {
+        col = 0;
+        rowY += currentRowHeight + 10;
+        currentRowHeight = 0;
+      }
+    }
+
+    if (col > 0) {
+      rowY += currentRowHeight + 10;
     }
 
     return rowY - y + 12;

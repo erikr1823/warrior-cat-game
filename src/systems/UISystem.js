@@ -1,3 +1,4 @@
+import { drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
 import { clamp, formatTime } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
@@ -17,6 +18,7 @@ import {
   drawDiscoveryBanner,
   drawEventBanner,
   drawSubBiomeHud,
+
   filterActiveSynergies,
   filterHighlightLoadout,
 } from "../config/InRunHUD.js";
@@ -95,7 +97,8 @@ export class UISystem {
       height: 40,
     };
     this.volumeDragging = false;
-    this.questExpanded = true;
+    this.skillButton = { x: width/2+177, y: height-104, width:224, height:80 };
+    this.questExpanded = false;
     this.questToggleButton = null;
     this.hudLayout = computeInRunHudLayout(width, height);
     this.playerStatusCard = {
@@ -105,6 +108,7 @@ export class UISystem {
       height: HUD_LAYOUT.statusHeight,
     };
     this.showPerfStats = false;
+    this.showBalanceDebug = false;
     this.levelUpAnim = 0;
     this.buildFamilyPanelHeight = 0;
     this.questPanelHeight = 0;
@@ -147,6 +151,7 @@ export class UISystem {
     title,
     fps,
     playerPosition,
+    hero, heroId, boss,
     playerHealth,
     playerMaxHealth,
     killCount,
@@ -163,6 +168,8 @@ export class UISystem {
     waveAnnouncement = null,
     runEventNotification = null,
     discoveryNotification = null,
+    worldBossNotification = null,
+    worldSimulationHud = null,
     subBiomeHud = null,
     muted = false,
     volume = 1,
@@ -174,6 +181,7 @@ export class UISystem {
     pickupCount = 0,
     showPauseButton = true,
     showPerfStats = false,
+    balanceDebug = null,
     buildFamilyRows = [],
     evolutionProgress = [],
     questTracker = null,
@@ -185,11 +193,13 @@ export class UISystem {
     ctx.save();
     ctx.textBaseline = "top";
 
-    this.drawTopCenterHeader(wave, survivalTime, playerLevel);
+    drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, worldSimulationHud);
+    this.hudLayout.eventY = boss ? 156 : 78;
     this.drawCompactStatsPanel({ killCount, coins });
     this.drawQuestTracker(questTracker);
-    this.drawCompactLoadoutPanel(weapons, passives, evolutionHints, buildFamilyRows, evolutionProgress);
-    this.drawBottomHudCluster({
+    drawArsenal(ctx, this.width, weapons, passives);
+    drawVitals(ctx, this, {
+      hero, heroId,
       playerHealth,
       playerMaxHealth,
       playerLevel,
@@ -207,6 +217,10 @@ export class UISystem {
     if (discoveryNotification) {
       this.drawDiscoveryNotification(discoveryNotification);
     }
+    if (worldBossNotification) {
+      this.drawWorldBossNotification(worldBossNotification);
+    }
+
     if (subBiomeHud) {
       this.drawSubBiomeHud(subBiomeHud);
     }
@@ -223,38 +237,9 @@ export class UISystem {
         pickupCount,
       });
     }
-    ctx.restore();
-  }
-
-  drawTopCenterHeader(wave, survivalTime, playerLevel) {
-    if (!wave) {
-      return;
+    if (balanceDebug) {
+      this.drawBalanceDebug(balanceDebug);
     }
-
-    const ctx = this.context;
-    const centerX = this.width / 2;
-    const topY = this.hudLayout.topY;
-    const biome = wave.waveName ?? wave.worldName ?? "Patrol";
-    const floorLabel = wave.worldSubtitle
-      ? wave.worldSubtitle
-      : `Minute ${wave.minute ?? 1}`;
-
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText(biome.toUpperCase(), centerX, topY);
-
-    ctx.font = UITheme.fonts.heading;
-    drawTextShadow(ctx, formatTime(survivalTime), centerX, topY + 18, {
-      fillStyle: UITheme.colors.textPrimary,
-      align: "center",
-    });
-
-    ctx.font = UITheme.fonts.hudSmall;
-    ctx.fillStyle = UITheme.colors.accent;
-    ctx.fillText(`Level ${playerLevel}  ·  ${floorLabel}`, centerX, topY + 50);
     ctx.restore();
   }
 
@@ -283,81 +268,6 @@ export class UISystem {
 
   drawBuildFamilyPanel() {
     this.buildFamilyPanelHeight = 0;
-  }
-
-  drawBottomHudCluster({
-    playerHealth,
-    playerMaxHealth,
-    playerLevel,
-    playerXP,
-    playerXPToNextLevel,
-    dashCooldownProgress,
-    manualShotCooldownProgress,
-    lowHealthPulse = 0,
-  }) {
-    const ctx = this.context;
-    const bottom = this.hudLayout.bottom;
-    const barX = bottom.centerX - bottom.barWidth / 2;
-    const hpPercent = playerMaxHealth > 0 ? playerHealth / playerMaxHealth : 0;
-    const xpPercent = playerXPToNextLevel > 0 ? playerXP / playerXPToNextLevel : 0;
-
-    drawPanel(ctx, barX - 8, bottom.cooldownY - 8, bottom.barWidth + 16, bottom.hpY - bottom.cooldownY + bottom.barHeight + 16, {
-      fillStyle: "rgba(6, 8, 12, 0.55)",
-      borderWidth: 1,
-      radius: 12,
-      cornerAccent: false,
-    });
-
-    this.drawCooldownSlot(
-      ctx,
-      bottom.centerX - bottom.barWidth / 2,
-      bottom.cooldownY,
-      bottom.barWidth / 2 - 8,
-      8,
-      dashCooldownProgress,
-      "DASH",
-    );
-    this.drawCooldownSlot(
-      ctx,
-      bottom.centerX + 8,
-      bottom.cooldownY,
-      bottom.barWidth / 2 - 8,
-      8,
-      manualShotCooldownProgress,
-      "AIM",
-    );
-
-    ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = UITheme.colors.accent;
-    ctx.fillText(`LEVEL ${playerLevel}`, bottom.centerX, bottom.levelY);
-
-    const hpFill = hpPercent > 0.35 ? UITheme.colors.hpMid : UITheme.colors.hpLow;
-    if (lowHealthPulse > 0) {
-      ctx.globalAlpha = 0.25 + lowHealthPulse * 0.35;
-      drawPanel(ctx, barX - 2, bottom.hpY - 2, bottom.barWidth + 4, bottom.barHeight + 4, {
-        fillStyle: UITheme.colors.hpLow,
-        borderWidth: 0,
-        cornerAccent: false,
-      });
-      ctx.globalAlpha = 1;
-    }
-
-    drawProgressBar(ctx, barX, bottom.hpY, bottom.barWidth, bottom.barHeight, hpPercent, {
-      trackColor: "#2a1418",
-      fillColor: hpFill,
-      label: `${Math.ceil(playerHealth)} / ${playerMaxHealth}`,
-      fontStyle: UITheme.fonts.label,
-    });
-
-    drawProgressBar(ctx, barX, bottom.xpY, bottom.barWidth, bottom.barHeight, xpPercent, {
-      trackColor: "#15243a",
-      fillColor: UITheme.colors.xp,
-      label: `${GameIdentity.xpLabel} ${playerXP} / ${playerXPToNextLevel}`,
-      fontStyle: UITheme.fonts.label,
-    });
-
-    ctx.textAlign = "left";
   }
 
   drawCompactLoadoutPanel(weapons, passives, evolutionHints, buildFamilyRows, evolutionProgress) {
@@ -502,7 +412,7 @@ export class UISystem {
     }
 
     const activeCount = tracker.active.length;
-    const collapsedHeight = 34;
+    const collapsedHeight = 50;
     const rowHeight = HUD_LAYOUT.questRowHeight;
     const expandedHeight = 30 + activeCount * rowHeight + (tracker.finished.length > 0 ? 20 + tracker.finished.length * 14 : 0) + 8;
     const panelHeight = this.questExpanded ? expandedHeight : collapsedHeight;
@@ -537,7 +447,7 @@ export class UISystem {
         const quest = tracker.active[0];
         ctx.font = UITheme.fonts.hud;
         ctx.fillStyle = quest.rarityColor ?? UITheme.colors.textSecondary;
-        ctx.fillText(truncateText(ctx, quest.name, panelWidth - 24), panelX + 12, panelY + 22);
+        ctx.fillText(truncateText(ctx, quest.name, panelWidth - 24), panelX + 12, panelY + 27);
       }
       return;
     }
@@ -558,7 +468,11 @@ export class UISystem {
       if (rewardPreview) {
         ctx.fillStyle = UITheme.colors.accent;
         ctx.font = UITheme.fonts.hudSmall;
-        ctx.fillText(`Reward: ${rewardPreview}`, panelX + 12, rowY + 34);
+        ctx.fillText(
+          truncateText(ctx, `Reward: ${rewardPreview}`, panelWidth - 86),
+          panelX + 12,
+          rowY + 34,
+        );
       }
 
       drawProgressBar(ctx, panelX + 12, rowY + 48, panelWidth - 24, 8, quest.progress, {
@@ -628,6 +542,36 @@ export class UISystem {
     ctx.fillText(`Proj ${projectileCount} · Fx ${particleCount}`, panelX + 10, rowY);
     rowY += line;
     ctx.fillText(`Pickups ${pickupCount}`, panelX + 10, rowY);
+  }
+
+  drawBalanceDebug(snapshot) {
+    const ctx = this.context;
+    const panelX = this.width - this.hudLayout.margin - Math.round(210 * this.hudLayout.scale);
+    const panelY = this.hudLayout.margin + Math.round(170 * this.hudLayout.scale);
+    const panelWidth = Math.round(200 * this.hudLayout.scale);
+    const line = HUD_LAYOUT.lineLabel;
+    const panelHeight = 14 + line * 6;
+
+    drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
+      fillStyle: "rgba(8, 10, 14, 0.72)",
+      borderWidth: 1,
+      cornerAccent: false,
+    });
+
+    ctx.font = UITheme.fonts.debug;
+    ctx.fillStyle = UITheme.colors.debug;
+    ctx.fillText("BALANCE", panelX + 10, panelY + 8);
+    ctx.fillStyle = UITheme.colors.textMuted;
+    let rowY = panelY + 8 + line;
+    ctx.fillText(`Time ${snapshot.survivalLabel}`, panelX + 10, rowY);
+    rowY += line;
+    ctx.fillText(`Enemy HP x${snapshot.enemyHpMultiplier.toFixed(2)}`, panelX + 10, rowY);
+    rowY += line;
+    ctx.fillText(`XP x${snapshot.xpMultiplier.toFixed(2)}`, panelX + 10, rowY);
+    rowY += line;
+    ctx.fillText(`Reward x${snapshot.rewardQualityMultiplier.toFixed(2)}`, panelX + 10, rowY);
+    rowY += line;
+    ctx.fillText(`Dmg x${snapshot.estimatedDamageMultiplier.toFixed(2)}`, panelX + 10, rowY);
   }
 
   drawPauseButton() {
@@ -787,6 +731,13 @@ export class UISystem {
     drawDiscoveryBanner(this.context, this.width, this.height, notification);
   }
 
+  drawWorldBossNotification(notification) {
+    drawDiscoveryBanner(this.context, this.width, this.height, {
+      ...notification,
+      yFactor: notification.detail?.includes("coming soon") ? 0.24 : 0.34,
+    });
+  }
+
   drawSubBiomeHud(payload) {
     drawSubBiomeHud(this.context, this.width, this.height, payload);
   }
@@ -874,175 +825,14 @@ export class UISystem {
     ctx.textBaseline = "top";
   }
 
-  drawLevelUp(choices, input = null) {
+  drawLevelUp(choices, input = null, redraw = false) {
     this.layoutUpgradeChoiceCards(choices);
-
-    const ctx = this.context;
-    const basePanelX = this.width / 2 - 650;
-    const basePanelY = this.height / 2 - 300;
-    const ease = 1 - (1 - this.levelUpAnim) ** 3;
-    const panelX = basePanelX;
-    const panelY = basePanelY + (1 - ease) * 72;
-    const panelAlpha = 0.55 + ease * 0.45;
-
-    ctx.save();
-    ctx.globalAlpha = panelAlpha;
-    ctx.fillStyle = UITheme.colors.overlay;
-    ctx.fillRect(0, 0, this.width, this.height);
-    ctx.globalAlpha = 1;
-
-    drawPanel(ctx, panelX, panelY, 1300, 600, {
-      fillStyle: UITheme.colors.panelBg,
-      borderColor: UITheme.colors.border,
-      borderWidth: 3,
-      radius: 14,
-    });
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.title;
-    drawTextShadow(ctx, "INSIGHT GAINED", this.width / 2, panelY + 42, {
-      fillStyle: UITheme.colors.textPrimary,
-      align: "center",
-    });
-
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.fillText("Choose one insight", this.width / 2, panelY + 112);
-
-    choices.forEach((choice, index) => {
-      const card = this.upgradeChoiceCards[index];
-      const cardEase = Math.min(1, Math.max(0, this.levelUpAnim - index * 0.08) * 1.35);
-      const cardLift = (1 - (1 - cardEase) ** 2) * 18;
-      const hovered = input?.isMouseOver(card) ?? false;
-      const hoverLift = hovered ? 10 : 0;
-
-      ctx.save();
-      ctx.translate(0, -cardLift - hoverLift);
-      this.drawUpgradeCard(choice, card, index, cardEase, hovered);
-      ctx.restore();
-    });
-
-    ctx.restore();
+    drawDraft(this.context, this, choices, input, getUpgradeCategoryText, getUpgradeRankText, getUpgradeAccentColor, redraw);
   }
 
   layoutUpgradeChoiceCards(choices) {
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 300;
-    const cardWidth = 390;
-    const cardHeight = 360;
-    const gap = 34;
-
-    this.upgradeChoiceCards = choices.map((_, index) => ({
-      x: panelX + 34 + index * (cardWidth + gap),
-      y: panelY + 170,
-      width: cardWidth,
-      height: cardHeight,
-    }));
-  }
-
-  drawUpgradeCard(choice, card, index, reveal = 1, hovered = false) {
-    const ctx = this.context;
-    const rankText = getUpgradeRankText(choice);
-    const categoryText = getUpgradeCategoryText(choice);
-    const accentColor = getUpgradeAccentColor(choice);
-    const isEvolution =
-      choice.type === "buildEvolution" || choice.type === "buildEvolutionUpgrade";
-    const isSpecial =
-      choice.type === "trait" ||
-      choice.type === "synergy" ||
-      isEvolution;
-    const scale = 0.92 + reveal * 0.08;
-
-    ctx.save();
-    ctx.translate(card.x + card.width / 2, card.y + card.height / 2);
-    ctx.scale(scale, scale);
-    ctx.translate(-(card.x + card.width / 2), -(card.y + card.height / 2));
-
-    if (isEvolution) {
-      ctx.shadowColor = accentColor;
-      ctx.shadowBlur = 22;
-    }
-
-    drawPanel(ctx, card.x, card.y, card.width, card.height, {
-      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
-      borderColor: accentColor,
-      borderWidth: isEvolution ? 4 : isSpecial ? 3 : 2,
-      radius: 12,
-    });
-
-    ctx.shadowBlur = 0;
-
-    if (isEvolution) {
-      ctx.strokeStyle = `${accentColor}55`;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(card.x + 8, card.y + 8, card.width - 16, card.height - 16);
-    }
-
-    ctx.fillStyle = UITheme.colors.buttonInner;
-    ctx.fillRect(card.x + 18, card.y + 18, 58, 58);
-    ctx.strokeStyle = UITheme.colors.border;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(card.x + 18, card.y + 18, 58, 58);
-
-    ctx.textAlign = "center";
-    ctx.font = choice.icon ? "28px serif" : UITheme.fonts.heading;
-    drawTextShadow(ctx, choice.icon ?? String(index + 1), card.x + 47, card.y + choice.icon ? 20 : 24, {
-      fillStyle: UITheme.colors.textPrimary,
-      align: "center",
-    });
-
-    ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = isSpecial ? accentColor : UITheme.colors.textMuted;
-    ctx.fillText(categoryText, card.x + 96, card.y + 22);
-
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.font = UITheme.fonts.subheading;
-    this.drawWrappedText(choice.name, card.x + 96, card.y + 44, card.width - 118, 28, 2);
-
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.font = UITheme.fonts.body;
-    this.drawWrappedText(choice.description, card.x + 30, card.y + 126, card.width - 60, 26, 3);
-
-    const familyTags = formatBuildFamilyTags(
-      choice.buildFamilies ?? getBuildFamiliesForChoice(choice),
-    );
-    ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillText(`Tags: ${familyTags}`, card.x + 30, card.y + 200);
-
-    if (choice.requirementsText) {
-      ctx.fillStyle = UITheme.colors.accentBright;
-      ctx.font = UITheme.fonts.bodySmall;
-      ctx.fillText(`Req: ${choice.requirementsText}`, card.x + 30, card.y + 218);
-    }
-
-    if (choice.nextRankPreview) {
-      ctx.fillStyle = UITheme.colors.accentBright;
-      ctx.font = UITheme.fonts.bodySmall;
-      this.drawWrappedText(
-        choice.nextRankPreview,
-        card.x + 30,
-        card.y + (choice.requirementsText ? 238 : 224),
-        card.width - 60,
-        22,
-        2,
-      );
-    }
-
-    ctx.fillStyle = UITheme.colors.accent;
-    ctx.font = UITheme.fonts.bodySmall;
-    this.drawWrappedText(
-      rankText,
-      card.x + 30,
-      card.y + (choice.requirementsText ? 310 : 296),
-      card.width - 60,
-      22,
-      2,
-    );
-    ctx.textAlign = "center";
-    ctx.restore();
+    this.upgradeChoiceCards = draftLayout(this.width, this.height, choices.length);
+    this.redrawButtons = this.upgradeChoiceCards.map(c => ({ x:c.x+48, y:c.y+c.height+14, width:c.width-96, height:48 }));
   }
 
   drawWrappedText(text, x, y, maxWidth, lineHeight, maxLines = 8) {

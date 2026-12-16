@@ -2,6 +2,7 @@
  * Chest tiers and modular reward weight tables.
  * Add reward kinds to CHEST_REWARD_KINDS and weights per tier below.
  */
+import { getFloorRewardScaleBalanced } from "./RunBalanceDefinitions.js";
 export const CHEST_TIERS = {
   common: {
     id: "common",
@@ -26,8 +27,8 @@ export const CHEST_TIERS = {
     glowIntensity: 1.35,
     rewardCount: 1,
     animationScale: 1.15,
-    evolutionChance: 0.08,
-    legendaryBonus: 0.04,
+    evolutionChance: 0.1,
+    legendaryBonus: 0.06,
   },
   epic: {
     id: "epic",
@@ -39,8 +40,8 @@ export const CHEST_TIERS = {
     glowIntensity: 1.65,
     rewardCount: 2,
     animationScale: 1.3,
-    evolutionChance: 0.14,
-    legendaryBonus: 0.1,
+    evolutionChance: 0.16,
+    legendaryBonus: 0.12,
   },
   boss: {
     id: "boss",
@@ -192,5 +193,5 @@ export function rollChestTier(tierRoll) {
 }
 
 export function getFloorRewardScale(floor, survivalMinutes) {
-  return 1 + Math.max(0, floor - 1) * 0.06 + Math.max(0, survivalMinutes - 2) * 0.04;
+  return getFloorRewardScaleBalanced(floor, survivalMinutes);
 }

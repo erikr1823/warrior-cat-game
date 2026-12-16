@@ -29,9 +29,9 @@ function shadow(ctx, cx, cy, rx = 44, ry = 12) {
 
 function heroAura(ctx, cx, cy, radius = 78) {
   const glow = ctx.createRadialGradient(cx, cy - 8, 8, cx, cy, radius);
-  glow.addColorStop(0, "rgba(255, 200, 106, 0.48)");
-  glow.addColorStop(0.45, "rgba(140, 96, 220, 0.24)");
-  glow.addColorStop(1, "rgba(140, 96, 220, 0)");
+  glow.addColorStop(0, "rgba(255, 200, 106, 0.32)");
+  glow.addColorStop(0.55, "rgba(255, 170, 80, 0.12)");
+  glow.addColorStop(1, "rgba(255, 170, 80, 0)");
   ctx.fillStyle = glow;
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -63,13 +63,13 @@ function drawPlayerFrame(ctx, cx, cy, facing, frame) {
   if (facing === "up") {
     drawPlayerBack(ctx, cx, y, walk);
   } else {
-    drawPlayerFront(ctx, cx, y, walk, facing === "down");
+    drawPlayerFront(ctx, cx, y, walk, facing === "down", facing);
   }
 
   ctx.restore();
 }
 
-function drawPlayerFront(ctx, cx, y, walk, showFace) {
+function drawPlayerFront(ctx, cx, y, walk, showFace, facing = "down") {
   ctx.save();
   ctx.translate(cx + walk.cape * 8, y);
   ctx.rotate(walk.cape);
@@ -166,15 +166,15 @@ function drawPlayerFront(ctx, cx, y, walk, showFace) {
   ctx.save();
   ctx.translate(cx - 24, y + 2);
   ctx.rotate(-0.5 + walk.arm * 0.015);
-    ctx.fillStyle = "#b090ff";
-    ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#fff4dc";
+  ctx.fillStyle = "#d4dde8";
+  ctx.fillRect(-4, -4, 8, 30);
+  ctx.fillStyle = "#fff4dc";
   ctx.beginPath();
-  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.arc(0, 28, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+
+  // Bow is drawn as a runtime overlay in ArcherVisuals.js for Bramblepaw.
 }
 
 function drawPlayerBack(ctx, cx, y, walk) {
@@ -1011,6 +1011,41 @@ function drawChest(ctx, cx, cy, frame) {
   }
 }
 
+function drawArrow(ctx, cx, cy) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  ctx.fillStyle = "#d8dde4";
+  ctx.beginPath();
+  ctx.moveTo(22, 0);
+  ctx.lineTo(10, -4);
+  ctx.lineTo(10, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#a8b0b8";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.strokeStyle = "#8b5a2b";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(-16, 0);
+  ctx.stroke();
+
+  ctx.fillStyle = "#f0f4f8";
+  ctx.beginPath();
+  ctx.moveTo(-16, 0);
+  ctx.lineTo(-22, -5);
+  ctx.lineTo(-19, 0);
+  ctx.lineTo(-22, 5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function drawArcaneBolt(ctx, cx, cy, storm = false) {
   const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 68);
   glow.addColorStop(0, storm ? "#fff4dc" : "#fff4dc");
@@ -1157,6 +1192,7 @@ export function buildAllSprites() {
   };
 
   const projectiles = {
+    arrow: buildSingleSprite(drawArrow),
     arcane: buildSingleSprite((ctx, cx, cy) => drawArcaneBolt(ctx, cx, cy, false)),
     storm: buildSingleSprite((ctx, cx, cy) => drawArcaneBolt(ctx, cx, cy, true)),
   };

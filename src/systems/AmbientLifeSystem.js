@@ -60,7 +60,7 @@ export class AmbientLifeSystem {
     if (this.spawnTimer <= 0) {
       this.spawnTimer = config.spawnInterval ?? 0.45;
 
-      if (this.entities.length < (config.maxCreatures ?? 28) && Math.random() < (config.spawnChance ?? 0.32)) {
+      if (this.entities.length < (config.maxCreatures ?? 28) && Math.random() < (config.spawnChance ?? 0.32) * (game.worldSimulation?.getAmbientLifeSpawnMultiplier?.() ?? 1)) {
         this.trySpawn(game);
       }
     }

@@ -26,8 +26,8 @@ function distanceToPlayer(from, player) {
 // They appear gradually as the run goes on and are visually marked by a colored
 // ring drawn in the Renderer. Effects are capped for performance.
 export const ENEMY_MODIFIERS = {
-  splitter: { name: "Splitter", color: "#7ee787", health: 1.2, minTime: 75 },
-  shielded: { name: "Shielded", color: "#9fb4c8", health: 1.7, speed: 0.9, damageTaken: 0.55, minTime: 90 },
+  splitter: { name: "Splitter", color: "#7ee787", health: 1.14, minTime: 75 },
+  shielded: { name: "Shielded", color: "#9fb4c8", health: 1.52, speed: 0.9, damageTaken: 0.55, minTime: 90 },
   rusher: { name: "Rusher", color: "#ffae5a", health: 1.0, speed: 0.55, minTime: 75 },
   exploder: { name: "Exploder", color: "#ff6a4a", health: 0.9, speed: 1.05, minTime: 150 },
   healer: { name: "Healer", color: "#61e3c0", health: 0.6, speed: 0.85, minTime: 180 },
@@ -158,7 +158,7 @@ function healNearbyEnemies(healer, game) {
   const healAmount = 6;
 
   for (const other of game.enemies) {
-    if (other.isDead || other === healer) {
+    if (other.isDead || other.isBoss || other === healer) {
       continue;
     }
 

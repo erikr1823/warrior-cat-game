@@ -710,6 +710,261 @@ function drawChapel(ctx, variant) {
   ctx.fillRect(-2, -18, 4, 8);
 }
 
+function drawFallenLog(ctx, variant) {
+  shadow(ctx, 12, 18, 5);
+  ctx.fillStyle = variant % 2 === 0 ? "#5a4030" : "#4a3428";
+  ctx.save();
+  ctx.rotate((variant % 3) * 0.25 - 0.2);
+  ctx.fillRect(-18, -4, 36, 8);
+  ctx.fillStyle = "#6a5040";
+  ctx.beginPath();
+  ctx.ellipse(-18, 0, 4, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(18, 0, 4, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLeafPile(ctx, variant) {
+  shadow(ctx, 10, 16, 4);
+  const colors = ["#5a7038", "#486830", "#687848", "#3a5028"];
+  for (let i = 0; i < 8; i += 1) {
+    ctx.fillStyle = colors[(variant + i) % colors.length];
+    ctx.beginPath();
+    ctx.ellipse(-10 + (i % 4) * 6, -2 + Math.floor(i / 4) * 5, 5, 3, (variant + i) * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawDeadBranch(ctx, variant) {
+  shadow(ctx, 10, 14, 3);
+  ctx.strokeStyle = "#4a3828";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-14, 6);
+  ctx.lineTo(4, -8);
+  ctx.lineTo(12 + (variant % 2) * 2, -14);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(2, -6);
+  ctx.lineTo(10, -2);
+  ctx.moveTo(-2, -10);
+  ctx.lineTo(-8, -14);
+  ctx.stroke();
+}
+
+function drawTwistedRoots(ctx, variant) {
+  shadow(ctx, 10, 16, 4);
+  ctx.strokeStyle = "#3a2818";
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(-6 + i * 4, 10);
+    ctx.bezierCurveTo(
+      -14 + i * 8,
+      -2,
+      10 - i * 6,
+      -14 - (variant % 2),
+      4 + i * 3,
+      -18,
+    );
+    ctx.stroke();
+  }
+}
+
+function drawGlowingEyes(ctx, variant) {
+  shadow(ctx, 10, 12, 3);
+  ctx.fillStyle = "rgba(18, 24, 32, 0.55)";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 14, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const pulse = 0.65 + (variant % 3) * 0.1;
+  ctx.fillStyle = `rgba(180, 255, 140, ${pulse})`;
+  ctx.beginPath();
+  ctx.arc(-5, -1, 2.2, 0, Math.PI * 2);
+  ctx.arc(5, -1, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawFogMist(ctx, variant) {
+  for (let layer = 0; layer < 3; layer += 1) {
+    ctx.fillStyle = `rgba(170, 185, 210, ${0.05 + layer * 0.04})`;
+    ctx.beginPath();
+    ctx.ellipse(layer * 4 - 4, layer * 2, 16 + layer * 6, 8 + layer * 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawSnowdrift(ctx, variant) {
+  shadow(ctx, 10, 18, 5);
+  ctx.fillStyle = "rgba(230, 242, 255, 0.88)";
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 18 + (variant % 3) * 2, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(200, 220, 240, 0.45)";
+  ctx.beginPath();
+  ctx.ellipse(-6, 0, 8, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawFrozenRock(ctx, variant) {
+  shadow(ctx, 12, 14, 4);
+  ctx.fillStyle = variant % 2 === 0 ? "#7a8898" : "#687888";
+  ctx.beginPath();
+  ctx.moveTo(-12, 8);
+  ctx.lineTo(-6, -10);
+  ctx.lineTo(8, -8);
+  ctx.lineTo(14, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(180, 220, 255, 0.35)";
+  ctx.fillRect(-4, -6, 8, 10);
+}
+
+function drawPaleGrass(ctx, variant) {
+  shadow(ctx, 10, 12, 3);
+  const colors = ["#b8c8a8", "#a8b898", "#c8d8b8"];
+  for (let i = 0; i < 5; i += 1) {
+    ctx.strokeStyle = colors[(variant + i) % colors.length];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-8 + i * 4, 8);
+    ctx.quadraticCurveTo(-6 + i * 4, -4 - (i % 2) * 2, -4 + i * 4, -10 - (variant % 2));
+    ctx.stroke();
+  }
+}
+
+function drawReeds(ctx, variant) {
+  shadow(ctx, 12, 10, 3);
+  for (let i = 0; i < 5; i += 1) {
+    ctx.strokeStyle = i % 2 === 0 ? "#4a6840" : "#3a5838";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-8 + i * 4, 10);
+    ctx.quadraticCurveTo(-6 + i * 4 + (variant % 2), -8, -4 + i * 4, -18 - (i % 2) * 3);
+    ctx.stroke();
+  }
+}
+
+function drawLilyPad(ctx, variant) {
+  shadow(ctx, 10, 14, 3);
+  ctx.fillStyle = variant % 2 === 0 ? "#3a6848" : "#2a5838";
+  ctx.beginPath();
+  ctx.ellipse(-6, 2, 8, 5, -0.2, 0, Math.PI * 2);
+  ctx.ellipse(6, 0, 7, 4, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  if (variant % 3 === 0) {
+    ctx.fillStyle = "#e8a0c0";
+    ctx.beginPath();
+    ctx.arc(0, -2, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawMossClump(ctx, variant) {
+  shadow(ctx, 10, 12, 3);
+  ctx.fillStyle = "#4a6038";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = variant % 2 === 0 ? "#5a7848" : "#3a5030";
+  ctx.beginPath();
+  ctx.arc(-5, -2, 6, 0, Math.PI * 2);
+  ctx.arc(6, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawEmber(ctx, variant) {
+  shadow(ctx, 10, 8, 2);
+  const glow = 0.5 + (variant % 4) * 0.12;
+  ctx.fillStyle = `rgba(255, 120, 40, ${glow})`;
+  ctx.beginPath();
+  ctx.arc(0, -2, 4 + (variant % 2), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(255, 200, 80, ${glow * 0.6})`;
+  ctx.beginPath();
+  ctx.arc(0, -4, 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawBurntTree(ctx, variant) {
+  shadow(ctx, 14, 10, 4);
+  ctx.fillStyle = "#2a2018";
+  ctx.fillRect(-3, -2, 6, 20);
+  ctx.fillStyle = "#1a1410";
+  ctx.beginPath();
+  ctx.moveTo(0, -16);
+  ctx.lineTo(10, 2);
+  ctx.lineTo(-10, 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#ff6a28";
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-4, 0);
+  ctx.lineTo(2, -8);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawPathStone(ctx, variant) {
+  shadow(ctx, 10, 14, 3);
+  ctx.fillStyle = variant % 2 === 0 ? "#7a8088" : "#686e78";
+  for (let i = 0; i < 3; i += 1) {
+    ctx.beginPath();
+    ctx.ellipse(-8 + i * 8, 2 + (i % 2), 5, 4, (variant + i) * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawBrokenStatue(ctx, variant) {
+  shadow(ctx, 14);
+  ctx.fillStyle = "#6a7078";
+  ctx.fillRect(-6, 4, 10, 12);
+  ctx.beginPath();
+  ctx.arc(-1, -4, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#5a6068";
+  ctx.fillRect(8, 8, 8, 6);
+  ctx.beginPath();
+  ctx.arc(12, 4, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSwampCluster(ctx, variant) {
+  drawClusterAt(ctx, variant, [
+    { type: "reeds", x: -10, y: 4, scale: 0.9 },
+    { type: "lilyPad", x: 8, y: 8, scale: 0.85 },
+    { type: "mossClump", x: 0, y: 10, scale: 0.8 },
+  ]);
+}
+
+function drawForestUndergrowthCluster(ctx, variant) {
+  drawClusterAt(ctx, variant, [
+    { type: "bush", x: -8, y: 2, scale: 0.75 },
+    { type: "flowers", x: 6, y: 6, scale: 0.7 },
+    { type: "mushroom", x: -2, y: 8, scale: 0.65 },
+  ]);
+}
+
+function drawEmberCluster(ctx, variant) {
+  drawClusterAt(ctx, variant, [
+    { type: "burntTree", x: -6, y: 0, scale: 0.55 },
+    { type: "ashPile", x: 10, y: 8, scale: 0.7 },
+    { type: "ember", x: 4, y: 10, scale: 0.9 },
+  ]);
+}
+
+function drawRuinsPathCluster(ctx, variant) {
+  drawClusterAt(ctx, variant, [
+    { type: "pathStone", x: 0, y: 8, scale: 0.85 },
+    { type: "crackedStone", x: -12, y: 4, scale: 0.75 },
+    { type: "wallRubble", x: 12, y: 6, scale: 0.7 },
+  ]);
+}
+
 function drawClusterAt(ctx, variant, items) {
   for (const item of items) {
     ctx.save();
@@ -801,6 +1056,12 @@ const CLUSTER_DRAWERS = {
   frozenRuinCluster: drawFrozenRuinCluster,
   moonlitRootCluster: drawMoonlitRootCluster,
   iceCrystalCluster: drawIceCrystalCluster,
+  swampCluster: drawSwampCluster,
+  forestUndergrowthCluster: drawForestUndergrowthCluster,
+  emberCluster: drawEmberCluster,
+  ruinsPathCluster: drawRuinsPathCluster,
+  courtyardRuinCluster: drawCourtyardRuinCluster,
+  courtyardCampCluster: drawCourtyardCampCluster,
 };
 
 export function drawBiomeCluster(ctx, type, variant) {
@@ -933,6 +1194,59 @@ function drawFloorOverlayPatch(ctx, type, variant, tileSize) {
       ctx.lineTo(tileSize * 0.68, tileSize * 0.5);
       ctx.stroke();
       break;
+    case "puddle":
+      ctx.fillStyle = "rgba(60, 90, 110, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(tileSize * 0.5, tileSize * 0.58, tileSize * 0.22, tileSize * 0.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case "mudPatch":
+      ctx.fillStyle = "rgba(52, 40, 28, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(tileSize * 0.48, tileSize * 0.55, tileSize * 0.24, tileSize * 0.15, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case "oldPath":
+      ctx.fillStyle = "rgba(90, 82, 68, 0.18)";
+      ctx.fillRect(tileSize * 0.2, tileSize * 0.42, tileSize * 0.6, tileSize * 0.14);
+      break;
+    case "crackedTile":
+      ctx.strokeStyle = "rgba(40, 38, 36, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(tileSize * 0.1, tileSize * 0.35);
+      ctx.lineTo(tileSize * 0.55, tileSize * 0.5);
+      ctx.lineTo(tileSize * 0.9, tileSize * 0.38);
+      ctx.moveTo(tileSize * 0.35, tileSize * 0.15);
+      ctx.lineTo(tileSize * 0.5, tileSize * 0.85);
+      ctx.stroke();
+      break;
+    case "paleGrassPatch":
+      ctx.fillStyle = "rgba(190, 210, 170, 0.2)";
+      for (let i = 0; i < 3; i += 1) {
+        ctx.fillRect(
+          tileSize * (0.2 + rand(v + i) * 0.55),
+          tileSize * (0.45 + rand(v + i + 3) * 0.35),
+          2,
+          5,
+        );
+      }
+      break;
+    case "emberGlow":
+      ctx.fillStyle = `rgba(255, 100, 40, ${0.04 + rand(v) * 0.04})`;
+      ctx.beginPath();
+      ctx.arc(tileSize * (0.35 + rand(v + 1) * 0.3), tileSize * (0.4 + rand(v + 2) * 0.35), 4 + rand(v + 3) * 3, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case "lavaFissure":
+      ctx.strokeStyle = "rgba(255, 90, 40, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tileSize * 0.12, tileSize * 0.55);
+      ctx.lineTo(tileSize * 0.45, tileSize * 0.42);
+      ctx.lineTo(tileSize * 0.78, tileSize * 0.62);
+      ctx.stroke();
+      break;
     default:
       break;
   }
@@ -943,6 +1257,82 @@ export function drawFloorOverlay(ctx, type, variant, x, y, tileSize) {
   ctx.translate(x, y);
   drawFloorOverlayPatch(ctx, type, variant, tileSize);
   ctx.restore();
+}
+
+function drawTorchPost(ctx) {
+  ctx.fillStyle = "rgba(10, 8, 6, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 16, 10, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#3a322c";
+  ctx.fillRect(-3, -18, 6, 34);
+  ctx.fillStyle = "#6a5848";
+  ctx.fillRect(-7, -22, 14, 6);
+  ctx.fillStyle = "#ffb15a";
+  ctx.fillRect(-3, -30, 6, 8);
+  ctx.fillStyle = "#fff0c8";
+  ctx.fillRect(-1, -32, 2, 4);
+}
+
+function drawRuinedArch(ctx) {
+  ctx.fillStyle = "rgba(10, 8, 6, 0.3)";
+  ctx.fillRect(-24, 10, 48, 6);
+  ctx.fillStyle = "#6e675c";
+  ctx.fillRect(-22, -18, 8, 32);
+  ctx.fillRect(14, -14, 8, 28);
+  ctx.fillStyle = "#8a8072";
+  ctx.fillRect(-18, -24, 28, 7);
+  ctx.fillStyle = "#4d6840";
+  ctx.fillRect(-16, -22, 4, 3);
+  ctx.fillRect(6, -21, 5, 2);
+}
+
+function drawCourtyardWagon(ctx) {
+  ctx.fillStyle = "rgba(10, 8, 6, 0.3)";
+  ctx.beginPath();
+  ctx.ellipse(0, 14, 22, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#5c4030";
+  ctx.fillRect(-18, -6, 36, 14);
+  ctx.fillStyle = "#7a5840";
+  ctx.fillRect(-16, -10, 32, 5);
+  ctx.fillStyle = "#2a241e";
+  ctx.beginPath();
+  ctx.arc(-10, 10, 5, 0, Math.PI * 2);
+  ctx.arc(12, 10, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCanopyTree(ctx) {
+  ctx.fillStyle = "rgba(10, 8, 6, 0.3)";
+  ctx.beginPath();
+  ctx.ellipse(0, 18, 16, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#3a2a1c";
+  ctx.fillRect(-4, -4, 8, 24);
+  ctx.fillStyle = "#2f4a28";
+  ctx.fillRect(-18, -28, 36, 16);
+  ctx.fillRect(-14, -36, 26, 12);
+  ctx.fillStyle = "#3f6234";
+  ctx.fillRect(-12, -32, 10, 6);
+}
+
+function drawCourtyardRuinCluster(ctx, variant) {
+  drawClusterAt(ctx, variant, [
+    { type: "ruinedArch", x: -8, y: -6, scale: 1.15 },
+    { type: "torchPost", x: 28, y: 4, scale: 1 },
+    { type: "wallRubble", x: -30, y: 12, scale: 0.9 },
+    { type: "weedTuft", x: 8, y: 16, scale: 0.8 },
+  ]);
+}
+
+function drawCourtyardCampCluster(ctx, variant) {
+  drawClusterAt(ctx, variant, [
+    { type: "courtyardWagon", x: -16, y: 2, scale: 1 },
+    { type: "barrelCrate", x: 22, y: 6, scale: 0.9 },
+    { type: "torchPost", x: 36, y: -2, scale: 0.95 },
+    { type: "banner", x: -36, y: -8, scale: 0.8 },
+  ]);
 }
 
 const DECORATION_DRAWERS = {
@@ -1004,6 +1394,26 @@ const DECORATION_DRAWERS = {
   weedTuft: drawWeedTuft,
   moonlitRock: drawMoonlitRock,
   chapel: drawChapel,
+  fallenLog: drawFallenLog,
+  leafPile: drawLeafPile,
+  deadBranch: drawDeadBranch,
+  twistedRoots: drawTwistedRoots,
+  glowingEyes: drawGlowingEyes,
+  fogMist: drawFogMist,
+  snowdrift: drawSnowdrift,
+  frozenRock: drawFrozenRock,
+  paleGrass: drawPaleGrass,
+  reeds: drawReeds,
+  lilyPad: drawLilyPad,
+  mossClump: drawMossClump,
+  ember: drawEmber,
+  burntTree: drawBurntTree,
+  pathStone: drawPathStone,
+  brokenStatue: drawBrokenStatue,
+  torchPost: drawTorchPost,
+  ruinedArch: drawRuinedArch,
+  courtyardWagon: drawCourtyardWagon,
+  canopyTree: drawCanopyTree,
 };
 
 export function drawBiomeDecoration(ctx, type, variant) {

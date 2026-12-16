@@ -12,7 +12,7 @@ export function computeInRunHudLayout(width, height) {
     scale,
     margin,
     topY: Math.round(14 * scale),
-    leftWidth: Math.round(236 * scale),
+    leftWidth: Math.round(292 * scale),
     rightWidth: Math.round(248 * scale),
     rightX: width - margin - Math.round(248 * scale),
     eventY: Math.round(108 * scale),
@@ -230,7 +230,7 @@ export function drawDiscoveryBanner(ctx, width, height, payload) {
   const panelWidth = Math.min(780, Math.round(width * 0.62));
   const panelHeight = detail ? 132 : 108;
   const x = width / 2 - panelWidth / 2;
-  const y = Math.round(height * 0.28);
+  const y = Math.round(height * (payload.yFactor ?? 0.28));
   const centerX = width / 2;
   const pulse = 0.88 + Math.sin(performance.now() * 0.004) * 0.12;
 
@@ -354,6 +354,59 @@ export function drawSubBiomeHud(ctx, width, height, payload) {
   ctx.font = UITheme.fonts.label;
   ctx.fillText(timerLabel, x + panelWidth - 14, objectiveY + 18);
   ctx.textAlign = "center";
+
+  ctx.restore();
+}
+
+export function drawWorldSimulationHud(ctx, width, layout, payload) {
+  if (!payload) {
+    return;
+  }
+
+  const scale = layout?.scale ?? 1;
+  const margin = layout?.margin ?? 18;
+  const panelWidth = Math.round(132 * scale);
+  const lineHeight = Math.round(14 * scale);
+  const panelHeight = lineHeight * 3 + Math.round(14 * scale);
+  const x = width - margin - panelWidth;
+  const y = (layout?.topY ?? Math.round(14 * scale)) + Math.round(52 * scale);
+  const accent = payload.fullMoon ? "#d8c8ff" : UITheme.colors.accent;
+
+  ctx.save();
+
+  drawPanel(ctx, x, y, panelWidth, panelHeight, {
+    fillStyle: "rgba(10, 12, 18, 0.88)",
+    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderWidth: 1,
+    radius: 8,
+    cornerAccent: false,
+    shadowBlur: 6,
+  });
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = UITheme.fonts.label;
+
+  const iconX = x + 10;
+  const textX = x + 30;
+  const firstLineY = y + Math.round(10 * scale) + lineHeight / 2;
+
+  ctx.fillStyle = accent;
+  ctx.font = UITheme.fonts.body;
+  ctx.fillText(payload.weatherIcon ?? "☀", iconX, y + panelHeight / 2);
+
+  ctx.font = UITheme.fonts.label;
+  ctx.fillStyle = UITheme.colors.textPrimary;
+  ctx.fillText(payload.timeLabel ?? "Morning", textX, firstLineY);
+
+  ctx.fillStyle = UITheme.colors.textSecondary;
+  ctx.fillText(payload.weatherLabel ?? "Sunny", textX, firstLineY + lineHeight);
+
+  const seasonLabel = payload.fullMoon
+    ? `${payload.seasonLabel ?? "Summer"} · Moon`
+    : (payload.seasonLabel ?? "Summer");
+  ctx.fillStyle = UITheme.colors.textMuted;
+  ctx.fillText(seasonLabel, textX, firstLineY + lineHeight * 2);
 
   ctx.restore();
 }

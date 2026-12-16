@@ -1,6 +1,6 @@
 import { GameConfig } from "../config/GameConfig.js";
 import {
-  ENEMY_TYPES,
+  ENEMY_ART_PACKS,
   IMPORTED_ENEMY_SHEETS,
   getEnemyArtPack,
   getImportedEnemySheet,
@@ -256,14 +256,14 @@ function resolveImageSet(enemyType, packId) {
 
   const sheetMeta = getEnemySheetMeta(packId, enemyType);
   const sheetSrc = getEnemySheetPath(packId, enemyType);
-  const sheet = loadImage(sheetSrc);
+  const sheet = sheetMeta && loadImage(sheetSrc, refreshEnemyVisualCache);
 
   if (sheetMeta && imageReady(sheet)) {
     return buildSheetSet(packId, sheet, sheetMeta);
   }
 
   const src = getEnemySpritePath(packId, enemyType);
-  const image = loadImage(src);
+  const image = loadImage(src, refreshEnemyVisualCache);
 
   if (imageReady(image)) {
     if (sheetMeta) {
@@ -293,11 +293,15 @@ export function preloadEnemyArt() {
     loadImage(imported.path, refreshEnemyVisualCache);
   }
 
-  for (const packId of ["pixelCrawler", "tinyMonsters", "darkFantasy", "cursedSpirits"]) {
-    for (const enemyType of ENEMY_TYPES) {
-      loadImage(getEnemySheetPath(packId, enemyType));
-      loadImage(getEnemySpritePath(packId, enemyType));
+  // Load one declared sheet per type. Static packs use a single PNG.
+  // Other drop-in sprites are requested only when their enemy appears.
+  for (const pack of Object.values(ENEMY_ART_PACKS)) {
+    for (const enemyType of Object.keys(pack.sheets ?? {})) {
+      loadImage(getEnemySheetPath(pack.id, enemyType), refreshEnemyVisualCache);
     }
+  }
+  for (const type of ["slime", "bat", "brute", "crawler", "elite", "boss"]) {
+    loadImage(getEnemySpritePath(SLIME_ART_PACK, type), refreshEnemyVisualCache);
   }
 }
 

@@ -9,6 +9,7 @@ export const TROPHY_STAT_DEFINITIONS = [
   { id: "rarestRelicFound", label: "Rarest Relic Found", icon: "✦", format: "text" },
   { id: "evolutionsDiscovered", label: "Evolutions Discovered", icon: "🌟", format: "number" },
   { id: "bestClanRank", label: "Best Clan Rank", icon: "👑", format: "text" },
+  { id: "legendaryThreatsSensed", label: "Legendary Threats Sensed", icon: "☠", format: "number" },
 ];
 
 export function getTrophyDefinition(id) {

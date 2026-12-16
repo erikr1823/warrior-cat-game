@@ -20,7 +20,7 @@ export const ShrineEvent = {
 
   update(ctx, deltaTime) {
     updatePeacefulMarkers(ctx, deltaTime, (eventCtx) => {
-      eventCtx.game.shrineBlessings = rollShrineBlessings(3);
+      eventCtx.game.shrineBlessings = rollShrineBlessings(3, eventCtx.game.survivalTime ?? 0);
       eventCtx.game.shrineEventInstanceId = eventCtx.instanceId;
       eventCtx.game.state = "shrineChoice";
       eventCtx.game.questSystem?.onShrineDiscovered();

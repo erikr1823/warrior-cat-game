@@ -36,7 +36,7 @@ export class POIRewardSystem {
 
     switch (definition.rewardType) {
       case "shrineChoice":
-        game.shrineBlessings = rollShrineBlessings(3);
+        game.shrineBlessings = rollShrineBlessings(3, game.survivalTime ?? 0);
         game.shrineEventInstanceId = `poi-${poiInstance.instanceId}`;
         game.poiShrineInstanceId = poiInstance.instanceId;
         game.state = "shrineChoice";

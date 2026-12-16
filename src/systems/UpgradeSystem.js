@@ -1,4 +1,7 @@
+import { getWaveForTime } from "../config/WaveDefinitions.js";
+import { guidedDraft, describeDraft } from "../config/Arsenal.js";
 import { GameConfig } from "../config/GameConfig.js";
+import { getBuildEvolutionWeightMultiplier } from "../config/RunBalanceDefinitions.js";
 import { applyFallback, getFallbackChoices } from "./PassiveSystem.js";
 
 function uniqueChoices(choices) {
@@ -70,10 +73,12 @@ export class UpgradeSystem {
       _weight: GameConfig.synergies?.appearWeight ?? 0.75,
     }));
 
+    const evolutionWeightScale = getBuildEvolutionWeightMultiplier(game?.survivalTime ?? 0);
+
     const buildEvolutionChoices = (game.buildEvolutionSystem?.getAvailableEvolutionChoices(game) ?? []).map(
       (choice) => ({
         ...choice,
-        _weight: choice._weight ?? GameConfig.buildEvolutions?.appearWeight ?? 2.5,
+        _weight: (choice._weight ?? GameConfig.buildEvolutions?.appearWeight ?? 2.5) * evolutionWeightScale,
       }),
     );
 
@@ -99,12 +104,47 @@ export class UpgradeSystem {
       pool = uniqueChoices([...pool, ...getFallbackChoices()]);
     }
 
-    return weightedSample(pool, count);
+    this.pool = pool;
+    this.wave = getWaveForTime(game.survivalTime).startTime;
+    const choices = guidedDraft(game, pool, this.focusId, !this.drafted, weightedSample, count);
+    this.drafted = true;
+    return choices;
+  }
+
+  canRedraw() {
+    return this.lastRedraw !== this.wave;
+  }
+
+  redraw(game, index) {
+    const cards = game.levelUpChoices;
+    if (!this.canRedraw() || !cards[index] || game.state !== "levelUp") return false;
+    const candidates = this.pool.filter(item => !cards.some(card =>
+      item.name === card.name || (item.weaponId && item.weaponId === card.weaponId)));
+    const needed = cards.length - 1;
+    if (candidates.length < needed) return false;
+    const replacements = describeDraft(game, weightedSample(candidates, needed));
+    game.levelUpChoices = cards.map((card,i) => i === index ? card : replacements.pop());
+    this.lastRedraw = this.wave;
+    game.ui.beginLevelUpPresentation();
+    return true;
   }
 
   applyUpgrade(game, upgrade) {
+    if (upgrade.weaponId) this.focusId = upgrade.weaponId;
+    if (upgrade.type === "specialize") {
+      const weapon = game.weaponSystem.getWeapon(upgrade.weaponId);
+      if (weapon && !weapon.branch) {
+        weapon.branch = upgrade.branch;
+        game.weaponSystem.levelUpWeapon(weapon.id);
+      }
+      return;
+    }
+    if (upgrade.type === "weaponEvolution") {
+      if (game.weaponSystem.canEvolve(upgrade.evolution, game)) game.chestRewardSystem.applyReward(game, upgrade);
+      return;
+    }
     if (upgrade.type === "newWeapon") {
-      game.weaponSystem.addWeapon(upgrade.weaponId);
+      game.weaponSystem.addWeapon(upgrade.weaponId, game);
       return;
     }
 

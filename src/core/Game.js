@@ -3,6 +3,7 @@ import { Input } from "./Input.js";
 import { isOffScreen } from "./MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
+import { XPGem } from "../entities/XPGem.js";
 import { Player } from "../entities/Player.js";
 import { FloatingLabel } from "../entities/FloatingLabel.js";
 import { CollisionSystem } from "../systems/CollisionSystem.js";
@@ -32,6 +33,7 @@ import { PauseMenuSystem } from "../systems/PauseMenuSystem.js";
 import { applyCharacterToRun } from "../systems/CharacterBonusSystem.js";
 import { DEFAULT_CHARACTER_ID, getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
 import { WorldMap } from "../systems/WorldMap.js";
+import { resolveCourtyardActors } from "../systems/CourtyardNavigation.js";
 import { FeedbackSystem } from "../systems/FeedbackSystem.js";
 import { ProjectilePool } from "../systems/ProjectilePool.js";
 import { removeDeadInPlace } from "./EntityCleanup.js";
@@ -64,12 +66,17 @@ import { WarriorsDenSystem } from "../systems/WarriorsDenSystem.js";
 import { ClanRewardSystem } from "../systems/ClanRewardSystem.js";
 import { RescuedCatSystem } from "../systems/RescuedCatSystem.js";
 import { DiscoveryJournalSystem } from "../systems/DiscoveryJournalSystem.js";
+import { WorldBossJournalSystem } from "../systems/WorldBossJournalSystem.js";
+import { WorldBossSystem } from "../systems/WorldBossSystem.js";
 import { POISystem } from "../systems/POISystem.js";
 import { SubBiomeSystem } from "../systems/SubBiomeSystem.js";
 import { AmbientLifeSystem } from "../systems/AmbientLifeSystem.js";
 import { PlayableCatSystem } from "../systems/PlayableCatSystem.js";
 import { createDefaultRunTracker } from "../systems/CampSaveData.js";
 import { createDefaultRunModifiers, syncPlayerStatsFromRunModifiers } from "../systems/RunModifierSync.js";
+import { WorldSimulationSystem } from "../systems/WorldSimulationSystem.js";
+import { RunMilestoneSystem } from "../systems/RunMilestoneSystem.js";
+import { getBalanceDebugSnapshot } from "../config/RunBalanceDefinitions.js";
 
 export class Game {
   constructor(canvas) {
@@ -103,9 +110,14 @@ export class Game {
     this.rescuedCatSystem = new RescuedCatSystem();
     this.discoveryJournalSystem = new DiscoveryJournalSystem();
     this.discoveryJournalSystem.bindSaveData(this.saveData);
+    this.worldBossJournalSystem = new WorldBossJournalSystem();
+    this.worldBossJournalSystem.bindSaveData(this.saveData);
+    this.worldBossSystem = new WorldBossSystem(this.worldBossJournalSystem);
     this.poiSystem = new POISystem(this.discoveryJournalSystem);
     this.subBiomeSystem = new SubBiomeSystem();
     this.ambientLife = new AmbientLifeSystem();
+    this.worldSimulation = new WorldSimulationSystem(this.width, this.height);
+    this.runMilestones = new RunMilestoneSystem();
     this.playableCatSystem = new PlayableCatSystem();
     this.warriorsDen = new WarriorsDenSystem(this.context, this.width, this.height);
     this.warriorsDenReturnTo = "menu";
@@ -309,6 +321,12 @@ export class Game {
 
     this.ui.layoutUpgradeChoiceCards(this.levelUpChoices);
 
+    if (this.upgradeSystem.canRedraw()) {
+      const keep = this.ui.redrawButtons.findIndex((button,i) =>
+        this.input.consumeUiClick(button) ||
+        (this.input.justPressedKeys.has("KeyR") && this.input.isMouseOver(this.ui.upgradeChoiceCards[i])));
+      if (keep >= 0 && this.upgradeSystem.redraw(this, keep)) return;
+    }
     const keyboardChoice = this.input.getChoicePressed();
     const clickedChoice = this.ui.getClickedUpgradeChoice(this.input);
     const choiceIndex = clickedChoice >= 0 ? clickedChoice : keyboardChoice;
@@ -349,6 +367,12 @@ export class Game {
 
     if (action === "profile") {
       this.pauseMenu.page = "charInfo";
+      return;
+    }
+
+    if (action === "endRun") {
+      this.pauseMenu.reset();
+      this.endRun();
       return;
     }
 
@@ -709,6 +733,11 @@ export class Game {
     if (this.subBiomeSystem.phase === "active" || this.subBiomeSystem.phase === "portal") {
       this.player.update(step, this.input, this);
       this.player.updateFeel(step, this.feedback);
+      this.resolveCourtyardActors();
+
+      if (this.input.justPressedKeys.has("KeyE") || this.input.consumeUiClick(this.ui.skillButton)) {
+        this.weaponSystem.hero.cast(this, true);
+      }
 
       if (this.input.consumeManualShootClick()) {
         this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
@@ -724,6 +753,7 @@ export class Game {
         enemy.update(step, this.player, this);
       }
 
+      this.resolveCourtyardActors();
       this.traitSystem.update(step, this);
       this.synergySystem.update(step);
       this.buildEvolutionSystem?.update(step, this);
@@ -782,6 +812,10 @@ export class Game {
       this.ui.showPerfStats = !this.ui.showPerfStats;
     }
 
+    if (this.debugEnabled && this.input.justPressedKeys.has("F4")) {
+      this.ui.showBalanceDebug = !this.ui.showBalanceDebug;
+    }
+
     if (this.tryOpenPauseFromInput()) {
       return;
     }
@@ -813,8 +847,13 @@ export class Game {
 
     this.player.update(step, this.input, this);
     this.player.updateFeel(step, this.feedback);
+    this.resolveCourtyardActors();
 
-    if (this.input.consumeManualShootClick()) {
+    if (this.input.justPressedKeys.has("KeyE") || this.input.consumeUiClick(this.ui.skillButton)) {
+        this.weaponSystem.hero.cast(this, true);
+      }
+
+      if (this.input.consumeManualShootClick()) {
       this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
     }
 
@@ -826,11 +865,15 @@ export class Game {
     this.camera.follow(this.player.position, step);
     this.spawner.update(step, this);
     this.poiSystem.update(step, this);
+    this.worldBossSystem.update(step, this);
+    this.worldSimulation.update(step, this);
+    this.runMilestones.update(step, this);
 
     for (const enemy of this.enemies) {
       enemy.update(step, this.player, this);
     }
 
+    this.resolveCourtyardActors();
     this.questSystem?.update(step);
     this.traitSystem.update(step, this);
     this.synergySystem.update(step);
@@ -852,6 +895,11 @@ export class Game {
 
     for (const xpGem of this.xpGems) {
       xpGem.update(step, this.player, this);
+    }
+
+    if (this.xpGems.length > 80 && this.survivalTime >= this.nextGemStackTime) {
+      XPGem.compact(this.xpGems);
+      this.nextGemStackTime = this.survivalTime + 1;
     }
 
     for (const coinPickup of this.coinPickups) {
@@ -897,6 +945,10 @@ export class Game {
         break;
       }
     }
+  }
+
+  resolveCourtyardActors() {
+    resolveCourtyardActors(this);
   }
 
   applyPlayerWorldWrap() {
@@ -1000,13 +1052,17 @@ export class Game {
     }
     this.renderer.setShake(this.screenShake);
     this.renderer.drawBackground(this.camera, this.worldMap, this.cachedRenderWorld, {
+      focus: this.player?.position ?? null,
       bossActive: this.bossActive,
       runEventOverlays: this.state === "subBiome" ? [] : this.spawner.getRunDirector().getVisualOverlays(),
       subBiomeOverlay: this.subBiomeSystem.getWorldOverlay(),
     });
     this.drawBiomeTransitionTint();
+    this.worldSimulation.drawScreenOverlays(this.context, this.width, this.height);
     this.biomeAmbience.draw(this.context, this.camera);
     this.ambientLife.draw(this.context, this.camera, this.width, this.height);
+    this.worldSimulation.drawWeatherParticles(this.context, this.camera);
+    this.weaponSystem.hero.draw(this.context, this.camera);
     this.renderer.drawWeaponEffects(this.weaponSystem, this.player, this.camera);
     this.renderer.drawProjectiles(this.projectiles, this.camera);
     this.renderer.drawXPGems(this.xpGems, this.camera);
@@ -1018,6 +1074,7 @@ export class Game {
         ...this.spawner.getRunDirector().getEventMarkers(),
         ...this.poiSystem.getMarkers(),
       ], this.camera);
+      this.renderer.drawWorldBossSigns(this.worldBossSystem.getMarkers(), this.camera);
     } else {
       this.renderer.drawSubBiomeHerbs(this.subBiomeSystem.getHerbPickups(), this.camera);
       this.renderer.drawSubBiomePortal(this.subBiomeSystem.getPortalMarker(), this.camera);
@@ -1039,12 +1096,18 @@ export class Game {
         this.input.isMouseInCanvas(),
       );
     }
+    this.worldMap.drawForeground(this.context, this.camera, this.player.position);
     this.renderer.drawParticles(this.feedback.particles, this.camera);
     this.renderer.drawFloatingLabels(this.floatingLabels, this.camera);
     this.renderer.drawDamageNumbers(this.damageNumbers, this.camera);
-    this.renderer.drawBossHealthBar(this.enemies, this.width);
+
+    this.worldBossSystem.drawScreenTint(this.context, this.width, this.height);
     this.renderer.resetTransform();
+    const boss = this.enemies.find(enemy => enemy.isBoss && !enemy.isDead);
     this.ui.draw({
+      boss,
+      hero: this.weaponSystem.hero,
+      heroId: this.player.characterId,
       title: GameIdentity.title,
       fps: this.fps,
       playerPosition: this.player.position,
@@ -1068,8 +1131,15 @@ export class Game {
       waveAnnouncement:
         this.spawner.getBossDirector().getAnnouncement() ??
         this.spawner.getWaveDirector().getAnnouncement(),
-      runEventNotification: this.spawner.getRunDirector().getNotification(),
+      runEventNotification:
+        this.runMilestones.getNotification() ??
+        this.spawner.getRunDirector().getNotification(),
+      balanceDebug: this.debugEnabled && this.ui.showBalanceDebug
+        ? this.getBalanceDebugSnapshot()
+        : null,
       discoveryNotification: this.poiSystem.getDiscoveryNotification(),
+      worldBossNotification: this.worldBossSystem.getHudNotification(),
+      worldSimulationHud: this.worldSimulation.getHudPayload(),
       subBiomeHud: this.subBiomeSystem.getHudPayload(),
       muted: this.feedback.isMuted(),
       volume: this.feedback.getVolume(),
@@ -1087,7 +1157,7 @@ export class Game {
     });
 
     if (this.state === "levelUp") {
-      this.ui.drawLevelUp(this.levelUpChoices, this.input);
+      this.ui.drawLevelUp(this.levelUpChoices, this.input, this.upgradeSystem.canRedraw());
     }
 
     if (this.state === "chestReward") {
@@ -1208,8 +1278,11 @@ export class Game {
     this.rescueEventInstanceId = null;
     this.poiShrineInstanceId = null;
     this.poiSystem.reset();
+    this.worldBossSystem.reset();
     this.subBiomeSystem.reset();
     this.ambientLife.reset();
+    this.worldSimulation.resetRun();
+    this.runMilestones.reset();
     this.hitStopTime = 0;
     this.runTracker = createDefaultRunTracker();
     this.runTracker.repBaseline = { ...(this.saveData?.clanReputation ?? {}) };
@@ -1223,6 +1296,7 @@ export class Game {
     this.projectiles = [];
     this.damageNumbers = [];
     this.xpGems = [];
+    this.nextGemStackTime = 0;
     this.coinPickups = [];
     this.chests = [];
     this.floatingLabels = [];
@@ -1235,7 +1309,7 @@ export class Game {
     this.godMode = keepGodMode;
     this.timeScale = keepGodMode ? keepTimeScale : 1;
     this.spawner = new Spawner(this.camera);
-    this.weaponSystem = new WeaponSystem();
+    this.weaponSystem = new WeaponSystem(this.saveData.startingWeapon);
     this.passiveSystem = new PassiveSystem();
     this.collisionSystem = new CollisionSystem();
     this.upgradeSystem = new UpgradeSystem();
@@ -1297,6 +1371,10 @@ export class Game {
     applyGodModeToPlayer(this);
   }
 
+  getBalanceDebugSnapshot() {
+    return getBalanceDebugSnapshot(this);
+  }
+
   logRunStartBonusesIfDebug() {
     if (!this.debugEnabled) {
       return;
@@ -1331,6 +1409,10 @@ export class Game {
     }
 
     this.state = "playing";
+    this.worldSimulation.beginRun(this);
+    this.spawner.getWaveDirector().announceEntry(
+      this.spawner.getWaveDirector().getCurrentWorld(this.survivalTime),
+    );
   }
 
   setSurvivalTimeForDebug(seconds) {
@@ -1413,6 +1495,7 @@ export class Game {
     }
 
     this.finalLevel = this.player.level;
+    this.worldSimulation.onRunEnd(this);
     this.questSystem?.onRunEnd();
     this.saveData.totalCoins += this.coins;
 

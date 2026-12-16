@@ -29,7 +29,15 @@ export class CharacterSelectSystem {
 
     const image = new Image();
     image.src = spriteConfig.preview;
-    this.previews[spriteSetId] = image;
+    if (spriteConfig.painted) {
+      image.onload = () => {
+        const portrait = document.createElement("canvas");
+        portrait.width = 260;
+        portrait.height = 311;
+        portrait.getContext("2d").drawImage(image, 497, 0, 260, 311, 0, 0, 260, 311);
+        this.previews[spriteSetId] = portrait;
+      };
+    } else this.previews[spriteSetId] = image;
     this.loadedSpriteSetIds.add(spriteSetId);
   }
 
@@ -78,8 +86,9 @@ export class CharacterSelectSystem {
       const titleColor = layout.useDenTheme ? DenTheme.colors.goldBright : UITheme.colors.textPrimary;
 
       if (layout.useDenTheme) {
+        ctx.textAlign = "left";
         ctx.fillStyle = titleColor;
-        ctx.fillText(title, layout.contentX ?? this.width / 2, titleY);
+        ctx.fillText(title, layout.contentX ?? 48, titleY);
       } else {
         drawTextShadow(ctx, title, this.width / 2, titleY, {
           fillStyle: titleColor,
@@ -207,10 +216,10 @@ export class CharacterSelectSystem {
       this.ensurePreview(entry.spriteSetId);
       const preview = this.previews[entry.spriteSetId];
 
-      if (preview?.complete && preview.naturalWidth > 0) {
-        ctx.imageSmoothingEnabled = false;
+      if (preview instanceof HTMLCanvasElement || (preview?.complete && preview.naturalWidth > 0)) {
+        ctx.imageSmoothingEnabled = true;
         const previewHeight = portraitSize - 8;
-        const previewWidth = (preview.naturalWidth / preview.naturalHeight) * previewHeight;
+        const previewWidth = (preview.width / preview.height) * previewHeight;
         ctx.drawImage(
           preview,
           portraitX + (portraitSize - previewWidth) / 2,
@@ -221,6 +230,7 @@ export class CharacterSelectSystem {
       }
     }
 
+    const large = useDenTheme && button.height >= 150;
     const textX = portraitX + portraitSize + 10;
     const textWidth = button.width - portraitSize - 22;
 
@@ -228,25 +238,25 @@ export class CharacterSelectSystem {
     ctx.fillStyle = locked
       ? (useDenTheme ? DenTheme.colors.textMuted : UITheme.colors.textMuted)
       : (useDenTheme ? DenTheme.colors.textPrimary : UITheme.colors.textPrimary);
-    ctx.font = useDenTheme ? DenTheme.fonts.cardTitle : UITheme.fonts.subheading;
+    ctx.font = large ? "bold 26px Georgia" : useDenTheme ? DenTheme.fonts.cardTitle : UITheme.fonts.subheading;
     ctx.fillText(locked ? "???" : entry.name, textX, button.y + 14);
 
     ctx.fillStyle = locked ? DenTheme.colors.textMuted : accent;
-    ctx.font = useDenTheme ? DenTheme.fonts.badge : UITheme.fonts.label;
+    ctx.font = large ? "bold 18px Georgia" : useDenTheme ? DenTheme.fonts.badge : UITheme.fonts.label;
     const clanLine = locked ? "Unknown Clan" : `${entry.clanIcon} ${entry.clanName}`;
-    ctx.fillText(clanLine, textX, button.y + 34);
+    ctx.fillText(clanLine, textX, button.y + (large ? 52 : 34));
 
     ctx.fillStyle = useDenTheme ? DenTheme.colors.textSecondary : UITheme.colors.textSecondary;
-    ctx.font = useDenTheme ? DenTheme.fonts.hint : UITheme.fonts.bodySmall;
+    ctx.font = large ? "18px Arial" : useDenTheme ? DenTheme.fonts.hint : UITheme.fonts.bodySmall;
 
     if (locked) {
-      wrapText(ctx, entry.unlockLabel ?? "Locked", textX, button.y + 54, textWidth, 14, 2);
+      wrapText(ctx, entry.unlockLabel ?? "Locked", textX, button.y + (large ? 83 : 54), textWidth, 14, 2);
     } else {
       ctx.fillStyle = useDenTheme ? DenTheme.colors.goldBright : UITheme.colors.accent;
-      ctx.fillText(entry.passiveLabel, textX, button.y + 54);
+      ctx.fillText(entry.passiveLabel, textX, button.y + (large ? 83 : 54), textWidth - 10);
       ctx.fillStyle = useDenTheme ? DenTheme.colors.textMuted : UITheme.colors.textMuted;
-      ctx.font = useDenTheme ? DenTheme.fonts.hint : UITheme.fonts.label;
-      wrapText(ctx, entry.tagline, textX, button.y + 72, textWidth, 13, 1);
+      ctx.font = large ? "18px Arial" : useDenTheme ? DenTheme.fonts.hint : UITheme.fonts.label;
+      wrapText(ctx, entry.tagline, textX, button.y + (large ? 113 : 72), textWidth, 13, 1);
     }
 
     if (isSelected && !locked) {

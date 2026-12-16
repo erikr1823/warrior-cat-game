@@ -70,7 +70,7 @@ export function getLateGameHealthMultiplier(survivalTime) {
     return 1;
   }
 
-  return 1 + cycle * 0.055;
+  return 1 + cycle * 0.038;
 }
 
 export function getLateGameSpeedMultiplier(survivalTime) {
@@ -100,7 +100,7 @@ export function getLateGameSpawnPressure(survivalTime) {
     return 1;
   }
 
-  return 1 + Math.min(0.35, cycle * 0.028);
+  return 1 + Math.min(0.42, cycle * 0.032);
 }
 
 /** Debug: jump to the start of a specific late-game biome index (0–4). */

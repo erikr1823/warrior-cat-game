@@ -1,3 +1,4 @@
+import { STARTER_WEAPON_ID, getAllWeaponIds } from "../config/WeaponDefinitions.js";
 import { META_UPGRADE_DEFINITIONS } from "../config/MetaUpgradeDefinitions.js";
 import { DEFAULT_CHARACTER_ID, isValidCharacterId, LEGACY_CHARACTER_IDS } from "../config/CharacterDefinitions.js";
 import { normalizeClanReputation, createDefaultClanReputation } from "../systems/ClanReputationSystem.js";
@@ -13,6 +14,7 @@ import {
   createDefaultDiscoveryJournal,
   normalizeCampSaveData,
 } from "../systems/CampSaveData.js";
+import { createDefaultWorldSimulationSave } from "./SeasonSystem.js";
 import { createDefaultClanRewards } from "../systems/ClanRewardSystem.js";
 import { PlayableCatSystem } from "../systems/PlayableCatSystem.js";
 
@@ -35,11 +37,13 @@ export function createDefaultSaveData() {
   return {
     totalCoins: 0,
     selectedCharacter: DEFAULT_CHARACTER_ID,
+    startingWeapon: STARTER_WEAPON_ID,
     metaUpgrades: createDefaultMetaUpgrades(),
     settings: {
       muted: false,
       volume: 1,
       ambientLife: true,
+      campLife: true,
     },
     clanReputation: createDefaultClanReputation(),
     questMeta: {
@@ -59,6 +63,7 @@ export function createDefaultSaveData() {
     clanRewards: createDefaultClanRewards(),
     rescuedCats: createDefaultRescuedCats(),
     discoveryJournal: createDefaultDiscoveryJournal(),
+    worldSimulation: createDefaultWorldSimulationSave(),
   };
 }
 
@@ -95,6 +100,7 @@ function normalizeSaveData(saveData) {
 
   return {
     totalCoins: Number.isFinite(saveData?.totalCoins) ? Math.max(0, saveData.totalCoins) : 0,
+    startingWeapon: getAllWeaponIds().includes(saveData?.startingWeapon) ? saveData.startingWeapon : STARTER_WEAPON_ID,
     selectedCharacter: normalizeSelectedCharacter(saveData?.selectedCharacter, camp.rescuedCats),
     metaUpgrades: {
       ...defaults.metaUpgrades,
@@ -106,6 +112,7 @@ function normalizeSaveData(saveData) {
       muted: Boolean(saveData?.settings?.muted),
       volume: normalizeVolume(saveData?.settings?.volume),
       ambientLife: saveData?.settings?.ambientLife !== false,
+      campLife: saveData?.settings?.campLife !== false,
     },
     clanReputation: normalizeClanReputation(saveData?.clanReputation),
     questMeta: normalizeQuestMeta(camp.questMeta),
@@ -119,6 +126,8 @@ function normalizeSaveData(saveData) {
     clanRewards: camp.clanRewards,
     rescuedCats: camp.rescuedCats,
     discoveryJournal: camp.discoveryJournal,
+    worldBossJournal: camp.worldBossJournal,
+    worldSimulation: camp.worldSimulation,
   };
 }
 

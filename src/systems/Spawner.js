@@ -12,11 +12,13 @@ import { pickBiomePreferredModifier } from "../config/BiomeEnemyThemes.js";
 import { pickEnemySpawn } from "./EnemySpawnDirector.js";
 import { applyEnemyRole } from "./EnemyRoleBehaviors.js";
 import { roleConflictsWithModifier } from "../config/EnemyRoleDefinitions.js";
+import { courtyardPositionBlocked, resolveCourtyardCircle } from "./CourtyardNavigation.js";
 
 export class Spawner {
   constructor(camera) {
     this.camera = camera;
     this.spawnTimer = 0;
+    this.nextPack = 76;
     this.spawnPadding = GameConfig.spawn.padding;
     this.minSpawnDistance = GameConfig.spawn.minSpawnDistance;
     this.waveDirector = new WaveDirector();
@@ -26,6 +28,7 @@ export class Spawner {
 
   reset() {
     this.spawnTimer = 0;
+    this.nextPack = 76;
     this.waveDirector.reset();
     this.bossDirector.reset();
     this.runDirector.reset();
@@ -36,6 +39,10 @@ export class Spawner {
     this.waveDirector.update(game.survivalTime, deltaTime);
     this.bossDirector.update(deltaTime, game);
     this.runDirector.update(deltaTime, game);
+    if (game.survivalTime >= this.nextPack) {
+      this.spawnFlank(game);
+      this.nextPack = game.survivalTime + Math.max(12, 21 - game.survivalTime / 60);
+    }
     this.spawnTimer -= deltaTime;
 
     if (this.spawnTimer > 0) {
@@ -52,8 +59,32 @@ export class Spawner {
     this.spawnEnemy(game);
   }
 
-  spawnEnemy(game) {
-    const spawnPosition = this.getSpawnPosition(game.player.position, game.camera);
+  // A broken line presses in from one side. Keep an escape gap, skip dense
+  // battles, and never clamp the formation back onto the visible playfield.
+  spawnFlank(game) {
+    if (game.enemies.length >= GameConfig.spawn.maxEnemies * 0.65) return;
+    const camera = game.camera;
+    const horizontal = Math.random() < 0.5;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const size = Math.min(11, 4 + Math.floor(game.survivalTime / 75));
+    const gap = Math.floor(size / 2);
+    const drift = randomBetween(-100, 100);
+    for (let i=0; i<=size && game.enemies.length<GameConfig.spawn.maxEnemies; i++) {
+      if (i===gap) continue;
+      const cross = (i-size/2)*104 + drift;
+      const front = side * (112 + Math.abs(i-gap)*15 + (horizontal ? camera.viewHeight : camera.viewWidth)/2);
+      const position = {
+        x: camera.position.x + camera.viewWidth/2 + (horizontal ? cross : front),
+        y: camera.position.y + camera.viewHeight/2 + (horizontal ? front : cross),
+      };
+      const bounded = clampSpawnToWorld(position);
+      if (position.x!==bounded.x || position.y!==bounded.y ||
+        courtyardPositionBlocked(position.x, position.y, 42, game.worldMap.activeWorldId)) continue;
+      this.spawnEnemy(game, position);
+    }
+  }
+
+  spawnEnemy(game, spawnPosition = this.getSpawnPosition(game.player.position, game.camera, game)) {
     const spawn = pickEnemySpawn(game.survivalTime);
     const healthMultiplier = this.waveDirector.getHealthMultiplier(
       game.survivalTime,
@@ -102,6 +133,8 @@ export class Spawner {
       chance = Math.min(config.maxChance + 0.08, chance + getLateGameEliteChanceBonus(game.survivalTime));
     }
 
+    chance += game.worldSimulation?.getRareEnemyChanceBonus?.() ?? 0;
+
     if (Math.random() >= chance) {
       return;
     }
@@ -131,16 +164,24 @@ export class Spawner {
     }
   }
 
-  getSpawnPosition(playerPosition, camera) {
+  getSpawnPosition(playerPosition, camera, game = null) {
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const position = this.getOffscreenSpawnPosition(playerPosition, camera);
 
-      if (distanceBetween(position, playerPosition) >= this.minSpawnDistance) {
+      if (distanceBetween(position, playerPosition) < this.minSpawnDistance) {
+        continue;
+      }
+
+      const worldId = game?.worldMap?.activeWorldId;
+
+      if (!courtyardPositionBlocked(position.x, position.y, 36, worldId)) {
         return position;
       }
     }
 
-    return this.getOffscreenSpawnPosition(playerPosition, camera);
+    const fallback = this.getOffscreenSpawnPosition(playerPosition, camera);
+    resolveCourtyardCircle(fallback, 36, game?.worldMap?.activeWorldId);
+    return fallback;
   }
 
   getOffscreenSpawnPosition(playerPosition, camera) {
@@ -181,6 +222,7 @@ export class Spawner {
 }
 
 function clampSpawnToWorld(position) {
+  if (GameConfig.world.endless) return position;
   const bounds = GameConfig.world.bounds;
   const margin = 80;
 

@@ -1,4 +1,5 @@
 import { BUILD_RELIC_IDS } from "./ChestDefinitions.js";
+import { getShrineBlessingWeight } from "./RunBalanceDefinitions.js";
 
 /**
  * Shrine blessing catalog — add entries here with apply() hooks.
@@ -60,8 +61,11 @@ export const SHRINE_BLESSING_POOL = [
   },
 ];
 
-export function rollShrineBlessings(count = 3) {
-  const pool = [...SHRINE_BLESSING_POOL];
+export function rollShrineBlessings(count = 3, survivalTime = 0) {
+  const pool = [...SHRINE_BLESSING_POOL].map((entry) => ({
+    ...entry,
+    weight: getShrineBlessingWeight(entry.id, entry.weight ?? 1, survivalTime),
+  }));
   const blessings = [];
 
   while (blessings.length < count && pool.length > 0) {

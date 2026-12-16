@@ -50,7 +50,7 @@ export const TILE_PALETTES = {
     moss: { bases: ["#7a7058", "#746a52", "#6e644c"], highlights: ["#948870", "#8a8068", "#807860"], moss: "rgba(88, 98, 48, 0.28)" },
     stroke: "rgba(48, 40, 28, 0.2)",
     edge: "rgba(32, 26, 18, 0.1)",
-    tileWeights: { moss: 0.06, cracked: 0.16, stone: 0.5, grass: 0.28 },
+    tileWeights: { moss: 0.08, cracked: 0.14, stone: 0.7, grass: 0.08 },
   },
   moonlitForest: {
     grass: { bases: ["#142820", "#122620", "#102420"], accent: ["#244038", "#284840", "#203830"] },
@@ -185,12 +185,60 @@ export function getTileSize() {
   return TILE_SIZE;
 }
 
+function paintCourtyardFlagstone(ctx, variant, palette, worn = false) {
+  const rand = mulberry32(hashTile(variant, worn ? 71 : 29));
+  ctx.fillStyle = worn ? "#4a4032" : "#3c3428";
+  ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+
+  const rowCount = 3;
+  const rowH = TILE_SIZE / rowCount;
+
+  for (let row = 0; row < rowCount; row += 1) {
+    const offset = row % 2 === 0 ? 0 : 18 + rand() * 10;
+    let x = -offset;
+    const y = row * rowH + 2;
+    const height = rowH - 4;
+
+    while (x < TILE_SIZE) {
+      const width = 28 + rand() * 26;
+      const shade = palette.stone.bases[Math.floor(rand() * palette.stone.bases.length)];
+      const highlight = palette.stone.highlights[Math.floor(rand() * palette.stone.highlights.length)];
+      ctx.fillStyle = rand() < (worn ? 0.45 : 0.25) ? shade : highlight;
+      ctx.fillRect(x, y, width, height);
+      ctx.fillStyle = "rgba(255, 236, 196, 0.07)";
+      ctx.fillRect(x + 2, y + 2, Math.max(4, width * 0.28), 2);
+      if (rand() < 0.28) {
+        ctx.strokeStyle = "rgba(36, 28, 18, 0.45)";
+        ctx.beginPath();
+        ctx.moveTo(x + width * 0.25, y + 4);
+        ctx.lineTo(x + width * 0.7, y + height - 4);
+        ctx.stroke();
+      }
+      if (worn && rand() < 0.4) {
+        ctx.strokeStyle = "rgba(86, 104, 48, 0.8)";
+        ctx.beginPath();
+        ctx.moveTo(x + width * 0.5, y + height - 2);
+        ctx.lineTo(x + width * 0.5 - 2, y + height - 8);
+        ctx.moveTo(x + width * 0.5, y + height - 2);
+        ctx.lineTo(x + width * 0.5 + 3, y + height - 7);
+        ctx.stroke();
+      }
+      x += width + 3;
+    }
+  }
+}
+
 export function createGrassTile(variant, paletteId = "unwritten") {
   const canvas = document.createElement("canvas");
   canvas.width = TILE_SIZE;
   canvas.height = TILE_SIZE;
   const ctx = canvas.getContext("2d");
   const palette = TILE_PALETTES[paletteId] ?? TILE_PALETTES.unwritten;
+
+  if (paletteId === "castleCourtyard") {
+    paintCourtyardFlagstone(ctx, variant, palette, true);
+    return canvas;
+  }
   const bases = palette.grass.bases;
   const accent = palette.grass.accent;
 
@@ -251,6 +299,12 @@ export function createStoneTile(variant, paletteId = "unwritten") {
   canvas.height = TILE_SIZE;
   const ctx = canvas.getContext("2d");
   const palette = TILE_PALETTES[paletteId] ?? TILE_PALETTES.unwritten;
+
+  if (paletteId === "castleCourtyard") {
+    paintCourtyardFlagstone(ctx, variant, palette);
+    return canvas;
+  }
+
   const bases = palette.stone.bases;
   const highlights = palette.stone.highlights;
 

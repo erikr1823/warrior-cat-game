@@ -63,6 +63,11 @@ export class CollisionSystem {
 
         damageEnemy(game, enemy, projectile.damage, projectile.direction);
         projectile.hitEnemies.add(enemy);
+
+        if (projectile.visualStyle === "arrow") {
+          game.feedback.spawnBurst(enemy.position.x, enemy.position.y, "#ffffff", 7);
+        }
+
         this.maybeSplitIntoShards(game, projectile, enemy);
 
         if (projectile.pierce <= 0) {
@@ -82,7 +87,7 @@ export class CollisionSystem {
       return;
     }
 
-    const isArcane = projectile.visualStyle === "arcane" || projectile.visualStyle === "storm";
+    const isArcane = ["arcane", "storm", "sunbolt", "spectral"].includes(projectile.visualStyle);
 
     if (!isArcane || Math.random() >= 0.25) {
       return;

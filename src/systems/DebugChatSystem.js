@@ -247,7 +247,7 @@ export class DebugChatSystem {
     ctx.fillStyle = "#b8f0b8";
     ctx.font = UITheme.fonts.bodySmall;
     ctx.fillText("Debug — godmode, godmode off, death", panelX + 12, panelY + 10);
-    ctx.fillText("latetime · biome next · biome 0-4 · time 720 · F9", panelX + 12, panelY + 28);
+    ctx.fillText("latetime · biome next · biome 0-4 · time 720 · F9 · F4 balance", panelX + 12, panelY + 28);
 
     ctx.fillStyle = "#fff4dc";
     ctx.font = UITheme.fonts.body;

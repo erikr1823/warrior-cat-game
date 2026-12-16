@@ -1,7 +1,8 @@
+import { PatrolLandscape } from "../assets/patrol/PatrolLandscape.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { EverRogueTileset } from "../assets/EverRogueTileset.js";
 import { drawBiomeDecoration, drawBiomeCluster, drawFloorOverlay } from "../assets/BiomeDecorations.js";
-import { getBiomeEnvironment } from "../config/BiomeEnvironmentConfig.js";
+import { getBiomeEnvironment, rollBiomePropType } from "../config/BiomeEnvironmentConfig.js";
 import {
   createWorldTileSet,
   getTileSize,
@@ -10,16 +11,38 @@ import {
   mulberry32,
 } from "../assets/WorldTiles.js";
 import { wrapWorldPosition } from "../core/WorldWrap.js";
+import { renderCourtyardChunk } from "../assets/CourtyardTerrain.js";
+import { drawEnvironmentAsset, paintedProps, getEnvironmentAsset } from "../assets/environment/EnvironmentAssets.js";
+import { COURTYARD_LAYOUT } from "../assets/environment/courtyard/CourtyardLayout.js";
 
 const DEFAULT_DECORATION_TYPES = ["rock", "bone", "grassPatch", "candle", "ruin"];
+const COURTYARD_CHUNK_ASSETS = {
+  weedTuft: "courtyard-grass",
+  grassPatch: "courtyard-grass",
+  bush: "hedge-bush",
+  flowers: "hedge-bush",
+  barrelCrate: "supply-barrel",
+};
+
+const SWAY_TYPES = {
+  weedTuft: 0.05,
+  banner: 0.06,
+  canopyTree: 0.025,
+  bush: 0.035,
+  flowers: 0.04,
+  grassPatch: 0.05,
+};
 
 export class WorldMap {
   constructor(config = GameConfig.world) {
     this.config = config;
+    this.landscape = new PatrolLandscape();
     this.tileSize = config.tileSize ?? getTileSize();
     this.chunkSize = config.chunkSize ?? 512;
     this.bounds = config.bounds;
     this.decorationCache = new Map();
+    this.courtyardChunks = new Map();
+    this.visibleDrawList = [];
     this.usePixelTileset = config.useEverRogueTileset ?? true;
     this.tileset = new EverRogueTileset();
     this.tileSets = {};
@@ -51,6 +74,7 @@ export class WorldMap {
     this.activeDecorationKey = decorationKey;
     this.activeTileWeights = getTileWeights(paletteId);
     this.decorationCache.clear();
+    this.courtyardChunks.clear();
   }
 
   setTilePalette(paletteId) {
@@ -91,6 +115,7 @@ export class WorldMap {
   }
 
   wrapPosition(position) {
+    if (this.config.endless) return false;
     if (!this.config.wrapWorld) {
       this.clampPosition(position);
       return false;
@@ -99,11 +124,29 @@ export class WorldMap {
     return wrapWorldPosition(position, this.bounds);
   }
 
-  draw(ctx, camera) {
+  draw(ctx, camera, focus = null) {
     ctx.imageSmoothingEnabled = false;
+    this.paintedRegion = this.landscape.draw(ctx, camera, this.activeWorldId);
+    if (this.paintedRegion) {
+      this.drawEdgeFade(ctx, camera);
+      return;
+    }
     this.drawTiles(ctx, camera);
-    this.drawDecorations(ctx, camera);
+    this.drawDecorations(ctx, camera, focus, focus ? "behind" : "all");
     this.drawEdgeFade(ctx, camera);
+  }
+
+  drawForeground(ctx, camera, focus) {
+    if (!focus || this.paintedRegion) {
+      return;
+    }
+
+    ctx.imageSmoothingEnabled = false;
+    this.drawDecorations(ctx, camera, focus, "front");
+  }
+
+  usesCourtyardTerrain() {
+    return this.activeTilePalette === "castleCourtyard";
   }
 
   pickProceduralTile(tileX, tileY) {
@@ -169,6 +212,11 @@ export class WorldMap {
   }
 
   drawTiles(ctx, camera) {
+    if (this.usesCourtyardTerrain()) {
+      this.drawCourtyardChunks(ctx, camera);
+      return;
+    }
+
     const tileSize = this.tileSize;
     const zoom = camera.zoom;
     const scaledTileSize = tileSize * zoom;
@@ -219,6 +267,15 @@ export class WorldMap {
   }
 
   generateChunkDecorations(chunkX, chunkY) {
+    if (this.activeWorldId === "castleCourtyard") {
+      const centerX = chunkX * this.chunkSize + this.chunkSize * 0.5;
+      const centerY = chunkY * this.chunkSize + this.chunkSize * 0.5;
+
+      if (Math.hypot(centerX, centerY) < 1280) {
+        return [];
+      }
+    }
+
     const rand = mulberry32(hashTile(chunkX, chunkY) ^ 0x9e3779b9);
     const env = getBiomeEnvironment(this.activeWorldId);
     const countMin = env.decorationsPerChunk[0];
@@ -241,8 +298,7 @@ export class WorldMap {
       if (this.activeWorldId === "graveyard" && rand() < (env.chapelChance ?? 0)) {
         type = "chapel";
       } else {
-        const pool = this.activeDecorationTypes;
-        type = pool[Math.floor(rand() * pool.length)] ?? "tombstone";
+        type = rollBiomePropType(this.activeWorldId, rand, this.activeDecorationTypes);
       }
 
       const position = this.pickDecorationPosition(
@@ -253,13 +309,17 @@ export class WorldMap {
         edgeBias,
       );
 
+      if (this.blocksSpawnRoute(position, env)) {
+        continue;
+      }
+
       decorations.push({
         kind: "prop",
         type,
         x: position.x,
         y: position.y,
         variant: Math.floor(rand() * 1000),
-        scale: 0.85 + rand() * 0.35,
+        scale: (0.85 + rand() * 0.35) * (env.propScale ?? 1),
       });
     }
 
@@ -273,17 +333,29 @@ export class WorldMap {
         Math.max(edgeBias, 0.55),
       );
 
-      decorations.unshift({
-        kind: "cluster",
-        type: clusterType,
-        x: position.x,
-        y: position.y,
-        variant: Math.floor(rand() * 1000),
-        scale: 0.95 + rand() * 0.2,
-      });
+      if (!this.blocksSpawnRoute(position, env)) {
+        decorations.unshift({
+          kind: "cluster",
+          type: clusterType,
+          x: position.x,
+          y: position.y,
+          variant: Math.floor(rand() * 1000),
+          scale: (0.95 + rand() * 0.2) * (env.propScale ?? 1),
+        });
+      }
     }
 
     return decorations;
+  }
+
+  blocksSpawnRoute(position, env) {
+    const clearRadius = env.spawnClearRadius ?? 0;
+
+    if (clearRadius <= 0) {
+      return false;
+    }
+
+    return Math.hypot(position.x, position.y) < clearRadius;
   }
 
   pickDecorationPosition(rand, chunkWorldX, chunkWorldY, margin, edgeBias = 0) {
@@ -326,7 +398,48 @@ export class WorldMap {
     };
   }
 
-  drawDecorations(ctx, camera) {
+  getCourtyardChunk(chunkX, chunkY) {
+    const key = `${chunkX},${chunkY}`;
+    const cached = this.courtyardChunks.get(key);
+
+    if (cached) {
+      this.courtyardChunks.delete(key);
+      this.courtyardChunks.set(key, cached);
+      return cached;
+    }
+
+    const canvas = renderCourtyardChunk(chunkX, chunkY);
+    this.courtyardChunks.set(key, canvas);
+
+    const maxChunks = this.config.maxCourtyardChunks ?? 48;
+
+    if (this.courtyardChunks.size > maxChunks) {
+      const oldestKey = this.courtyardChunks.keys().next().value;
+      this.courtyardChunks.delete(oldestKey);
+    }
+
+    return canvas;
+  }
+
+  drawCourtyardChunks(ctx, camera) {
+    const size = this.chunkSize;
+    const zoom = camera.zoom;
+    const startChunkX = Math.floor(camera.position.x / size) - 1;
+    const endChunkX = Math.ceil((camera.position.x + camera.viewWidth) / size);
+    const startChunkY = Math.floor(camera.position.y / size) - 1;
+    const endChunkY = Math.ceil((camera.position.y + camera.viewHeight) / size);
+
+    for (let chunkY = startChunkY; chunkY <= endChunkY; chunkY += 1) {
+      for (let chunkX = startChunkX; chunkX <= endChunkX; chunkX += 1) {
+        const screenX = Math.floor((chunkX * size - camera.position.x) * zoom);
+        const screenY = Math.floor((chunkY * size - camera.position.y) * zoom);
+        const drawSize = Math.ceil(size * zoom) + 1;
+        ctx.drawImage(this.getCourtyardChunk(chunkX, chunkY), screenX, screenY, drawSize, drawSize);
+      }
+    }
+  }
+
+  forEachVisibleDecoration(camera, callback) {
     const padding = this.config.decorationDrawPadding ?? 96;
     const zoom = camera.zoom;
     const startChunkX = Math.floor((camera.position.x - padding) / this.chunkSize);
@@ -349,18 +462,128 @@ export class WorldMap {
             continue;
           }
 
-          this.drawDecoration(ctx, decoration, screenX, screenY, zoom);
+          callback(decoration, screenX, screenY);
         }
       }
     }
   }
 
-  drawDecoration(ctx, decoration, x, y, zoom = 1) {
+  drawDecorations(ctx, camera, focus = null, pass = "all") {
+    const items = this.visibleDrawList;
+    items.length = 0;
+    const zoom = camera.zoom;
+
+    this.forEachVisibleDecoration(camera, (decoration, screenX, screenY) => {
+      items.push({
+        mode: "deco",
+        decoration,
+        x: screenX,
+        y: screenY,
+        sortY: decoration.y,
+        worldX: decoration.x,
+        worldY: decoration.y,
+      });
+    });
+
+    if (this.usesCourtyardTerrain()) {
+      const pad = 920;
+
+      for (const place of COURTYARD_LAYOUT) {
+        const screenX = (place.x - camera.position.x) * zoom;
+        const screenY = (place.y - camera.position.y) * zoom;
+
+        if (
+          screenX < -pad ||
+          screenX > camera.width + pad ||
+          screenY < -180 ||
+          screenY > camera.height + pad
+        ) {
+          continue;
+        }
+
+        items.push({
+          mode: "landmark",
+          place,
+          x: screenX,
+          y: screenY,
+          sortY: place.y,
+          worldX: place.x,
+          worldY: place.y,
+        });
+      }
+    }
+
+    items.sort((a, b) => a.sortY - b.sortY);
+
+    for (const item of items) {
+      const inFront = Boolean(focus) && item.sortY > focus.y + 10;
+
+      if (pass === "behind" && inFront) {
+        continue;
+      }
+
+      if (pass === "front" && !inFront) {
+        continue;
+      }
+
+      let alpha = 1;
+
+      if (pass === "front" && focus) {
+        const prop = item.place?.asset ?? (this.usesCourtyardTerrain() && COURTYARD_CHUNK_ASSETS[item.decoration?.type]);
+        const rect = paintedProps[prop];
+        const asset = prop && getEnvironmentAsset(prop);
+        const w = rect?.[4] ?? asset?.width ?? 0;
+        const h = rect?.[5] ?? asset?.height ?? 0;
+        const distance = Math.hypot(
+          Math.max(0, Math.abs(item.worldX - focus.x) - w / 2),
+          Math.max(0, item.worldY - focus.y - h)
+        );
+        const fadeRadius = prop ? 64 : 120;
+
+        if (distance < fadeRadius) {
+          alpha = 0.28 + (distance / fadeRadius) * 0.72;
+        }
+      }
+
+      if (item.mode === "landmark") {
+        drawEnvironmentAsset(ctx, item.place.asset, item.x, item.y, zoom, {
+          alpha,
+          flip: item.place.flip,
+        });
+        continue;
+      }
+
+      this.drawDecoration(ctx, item.decoration, item.x, item.y, zoom, alpha);
+    }
+  }
+
+  drawDecoration(ctx, decoration, x, y, zoom = 1, alpha = 1) {
+    if (this.usesCourtyardTerrain() && decoration.kind !== "cluster") {
+      const assetId = COURTYARD_CHUNK_ASSETS[decoration.type];
+
+      if (assetId) {
+        drawEnvironmentAsset(ctx, assetId, x, y, zoom, { alpha });
+        return;
+      }
+    }
+
+    const scale = (decoration.scale ?? 1) * zoom;
+    const swayAmount = SWAY_TYPES[decoration.type] ?? 0;
+    const sway = swayAmount
+      ? Math.sin(performance.now() * 0.0016 + decoration.x * 0.02) * swayAmount
+      : 0;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "rgba(16, 12, 8, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(x + 4 * zoom, y + 7 * zoom, 18 * scale, 6 * zoom, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(x, y);
+    ctx.rotate(sway);
+    ctx.scale(scale, scale);
+
     if (decoration.kind === "cluster") {
-      const scale = (decoration.scale ?? 1) * zoom;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(scale, scale);
       drawBiomeCluster(ctx, decoration.type, decoration.variant);
       ctx.restore();
       return;
@@ -368,22 +591,18 @@ export class WorldMap {
 
     if (
       this.usesEverRogueTiles() &&
-      this.tileset.drawDecoration(ctx, decoration.type, decoration.variant, x, y, (decoration.scale ?? 1) * zoom)
+      this.tileset.drawDecoration(ctx, decoration.type, decoration.variant, 0, 0, 1)
     ) {
+      ctx.restore();
       return;
     }
 
-    const scale = (decoration.scale ?? 1) * zoom;
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
     drawBiomeDecoration(ctx, decoration.type, decoration.variant);
     ctx.restore();
   }
 
   drawEdgeFade(ctx, camera) {
-    if (this.config.wrapWorld) {
+    if (this.config.endless || this.config.wrapWorld) {
       return;
     }
 

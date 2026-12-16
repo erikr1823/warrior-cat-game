@@ -30,6 +30,11 @@ function loadSheetSpriteSet(spriteSetKey, spriteConfig, procedural) {
     const row = spriteConfig.directionRows[facing] ?? spriteConfig.directionRows.down;
     const col = frameIndex % spriteConfig.framesPerDirection;
 
+    if (spriteConfig.painted) {
+      // The center pose doubles as the passing frame between strides.
+      const x = [278, 627, 976][[0, 1, 2, 1][col]];
+      return { image: sheet, sx: x - 130, sy: row * 314, sw: 260, sh: 311 };
+    }
     return {
       image: sheet,
       sx: col * spriteConfig.frameWidth,

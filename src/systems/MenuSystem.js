@@ -15,12 +15,11 @@ export class MenuSystem {
     this.height = height;
     this.background = new Image();
     this.background.src = GameConfig.menu.fallbackImage;
-    this.backgroundVideos = [this.createBackgroundVideo(), this.createBackgroundVideo()];
-    this.activeVideoIndex = 0;
+
     this.loopCrossfadeActive = false;
     this.startButton = {
       x: width / 2 - 210,
-      y: 768,
+      y: 730,
       width: 420,
       height: 104,
       label: "ENTER CAMP",
@@ -32,7 +31,7 @@ export class MenuSystem {
       height: 64,
       label: "WARRIOR'S DEN",
     };
-    const bottomBtnW = 220;
+    const bottomBtnW = 310;
     const bottomBtnH = 52;
     const bottomGap = 18;
     const bottomRowW = bottomBtnW * 3 + bottomGap * 2;
@@ -78,65 +77,6 @@ export class MenuSystem {
       bruce: this.loadCreditPhoto("./src/assets/credits/bruce-odin-minnie.png"),
       bailey: this.loadCreditPhoto("./src/assets/credits/bailey.png"),
     };
-  }
-
-  createBackgroundVideo() {
-    const video = document.createElement("video");
-    video.src = GameConfig.menu.video;
-    video.loop = true;
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "auto";
-    video.play().catch(() => {});
-    return video;
-  }
-
-  getActiveBackgroundVideo() {
-    return this.backgroundVideos[this.activeVideoIndex];
-  }
-
-  getInactiveBackgroundVideo() {
-    return this.backgroundVideos[1 - this.activeVideoIndex];
-  }
-
-  updateBackgroundVideoLoop() {
-    const crossfadeDuration = GameConfig.menu.loopCrossfade ?? 0;
-    if (crossfadeDuration <= 0) {
-      return 1;
-    }
-
-    const active = this.getActiveBackgroundVideo();
-    const inactive = this.getInactiveBackgroundVideo();
-    const duration = active.duration;
-
-    if (!Number.isFinite(duration) || duration <= 0) {
-      return 1;
-    }
-
-    const timeRemaining = duration - active.currentTime;
-
-    if (timeRemaining <= crossfadeDuration && !this.loopCrossfadeActive) {
-      this.loopCrossfadeActive = true;
-      inactive.currentTime = 0;
-      inactive.play().catch(() => {});
-    }
-
-    if (this.loopCrossfadeActive) {
-      const blend = clamp01(1 - timeRemaining / crossfadeDuration);
-
-      if (blend >= 0.999 || active.ended) {
-        inactive.play().catch(() => {});
-        active.pause();
-        active.currentTime = 0;
-        this.activeVideoIndex = 1 - this.activeVideoIndex;
-        this.loopCrossfadeActive = false;
-        return 1;
-      }
-
-      return 1 - blend;
-    }
-
-    return 1;
   }
 
   loadCreditPhoto(src) {
@@ -475,38 +415,24 @@ export class MenuSystem {
   drawSecondaryButton(button, isHovered) {
     drawThemeButton(this.context, button, {
       hovered: isHovered,
-      fontStyle: UITheme.fonts.button,
+      fontStyle: "bold 24px Georgia",
     });
   }
 
   drawMenuBackground() {
     const ctx = this.context;
-    const activeVideo = this.getActiveBackgroundVideo();
-
-    if (activeVideo.readyState >= 2) {
-      if (activeVideo.paused) {
-        activeVideo.play().catch(() => {});
+    if (this.background.naturalWidth) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.background, 0, 0, this.width, this.height);
+      const t = performance.now() / 1000;
+      ctx.fillStyle = "#ffbe64";
+      for (let i = 0; i < 60; i++) {
+        const y = (i * 167 + t * (16 + i % 23)) % this.height;
+        ctx.globalAlpha = 0.34 + 0.32 * Math.sin(i + t * 2);
+        ctx.fillRect((i * 431) % this.width + 22 * Math.sin(i + t), this.height - y, 2 + i % 4, 3);
       }
-
-      const activeOpacity = this.updateBackgroundVideoLoop();
-      const crossfadeDuration = GameConfig.menu.loopCrossfade ?? 0;
-
-      if (crossfadeDuration > 0 && activeOpacity < 1) {
-        const inactiveVideo = this.getInactiveBackgroundVideo();
-        ctx.globalAlpha = activeOpacity;
-        this.drawMediaFill(ctx, activeVideo);
-        ctx.globalAlpha = 1 - activeOpacity;
-        this.drawMediaFill(ctx, inactiveVideo);
-        ctx.globalAlpha = 1;
-        return;
-      }
-
-      this.drawMediaFill(ctx, activeVideo);
-      return;
-    }
-
-    if (this.background.complete && this.background.naturalWidth > 0) {
-      this.drawMediaFill(ctx, this.background);
+      ctx.restore();
       return;
     }
 

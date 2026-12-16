@@ -1,3 +1,4 @@
+import { HeroSkills } from "./HeroSkills.js";
 import {
   circlesOverlap,
   directionBetween,
@@ -25,12 +26,16 @@ import {
 import { getAllEvolutions } from "../config/EvolutionDefinitions.js";
 import { damageEnemy } from "./EnemyDamage.js";
 import { applyPlayerHeal } from "./BuildFamilyEffects.js";
+import { triggerBowDraw } from "../assets/ArcherVisuals.js";
 
 export class WeaponSystem {
-  constructor() {
+  constructor(starter = STARTER_WEAPON_ID) {
     this.weapons = new Map();
+    this.hero = new HeroSkills();
+    this.volleyNumber = 0;
     this.visualEffects = [];
     this.bladeScratch = [];
+    this.bladePool = [];
     this.enemyScratch = [];
     this.nearestScratch = [];
     this.manualShotCooldown = 0;
@@ -41,14 +46,17 @@ export class WeaponSystem {
       lightningMark: (weapon, deltaTime, game) => this.updateLightningMark(weapon, game),
     };
 
-    this.addWeapon(STARTER_WEAPON_ID);
+    this.addWeapon(starter);
   }
 
   update(deltaTime, game) {
     this.manualShotCooldown = Math.max(0, this.manualShotCooldown - deltaTime);
+    this.hero.update(game, deltaTime);
     this.updateVisualEffects(deltaTime);
 
     for (const weapon of this.weapons.values()) {
+      const recipe = getWeaponDefinition(weapon.evolvesFrom ?? weapon.id)?.evolution;
+      weapon.linked = Boolean(recipe && game.passiveSystem.ownsPassive(recipe.requiredPassiveId));
       weapon.timer -= deltaTime;
       const behaviorId = weapon.behavior ?? weapon.id;
       this.behaviors[behaviorId]?.(weapon, deltaTime, game);
@@ -70,6 +78,7 @@ export class WeaponSystem {
 
     this.manualShotCooldown = shotConfig.cooldown;
     game.feedback.onShoot();
+    triggerBowDraw(game.player, aimDirection);
 
     game.projectiles.push(
       game.projectilePool.acquire(game.player.position.x, game.player.position.y, aimDirection, {
@@ -78,7 +87,7 @@ export class WeaponSystem {
         radius: shotConfig.radius,
         maxDistance: shotConfig.maxDistance,
         pierce: 0,
-        visualStyle: "arcane",
+        visualStyle: game.player.characterId === "odin" ? "sunbolt" : "spectral",
       }),
     );
 
@@ -95,7 +104,9 @@ export class WeaponSystem {
     return 1 - this.manualShotCooldown / cooldown;
   }
 
-  addWeapon(id) {
+  addWeapon(id, game = null) {
+    const evolvedId = getWeaponDefinition(id)?.evolution?.id;
+    if (evolvedId && this.weapons.has(evolvedId)) return this.weapons.get(evolvedId);
     if (this.weapons.has(id)) {
       return this.weapons.get(id);
     }
@@ -114,6 +125,7 @@ export class WeaponSystem {
       hitTimers: new Map(),
     };
 
+    game?.passiveSystem?.applyWeaponPassivesToWeapon(weapon);
     this.weapons.set(id, weapon);
     return weapon;
   }
@@ -176,6 +188,7 @@ export class WeaponSystem {
     const evolvedWeapon = {
       ...structuredClone(config),
       level: baseWeapon.level,
+      branch: baseWeapon.branch,
       timer: 0,
       angle: baseWeapon.angle ?? 0,
       hitTimers: new Map(),
@@ -235,6 +248,7 @@ export class WeaponSystem {
         id: weapon.id,
         name: weapon.name,
         level: weapon.level,
+        branch: weapon.branch,
         rank: weapon.level,
         maxLevel: hardCap,
         color: definition?.color ?? (weapon.visualStyle === "celestial" ? "#ffe09a" : "#fff4dc"),
@@ -248,14 +262,18 @@ export class WeaponSystem {
     });
   }
 
+  // Rank two belongs to a player-selected branch. Random rewards and shops
+  // can only buy subsequent ranks once that decision has been made.
   getAvailableWeaponChoices() {
     return getLevelUpWeaponIds()
+      .filter(id => !this.weapons.has(id) || this.weapons.get(id).branch)
       .map((weaponId) => this.buildWeaponChoice(weaponId))
       .filter(Boolean);
   }
 
   buildWeaponChoice(weaponId) {
     const definition = getWeaponDefinition(weaponId);
+    if (this.weapons.has(definition?.evolution?.id)) return null;
     const ownedWeapon = this.weapons.get(weaponId);
 
     if (!ownedWeapon) {
@@ -312,24 +330,38 @@ export class WeaponSystem {
     weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
     game.feedback.onShoot();
 
+    // Every third volley can thread the crowd to reach a boss.
+    const focus = (++this.volleyNumber % 3 === 0)
+      ? game.enemies.find(foe => foe.isBoss && !foe.isDead &&
+          playerDistance(game.player.position, foe.position) <= weapon.range)
+      : null;
+    if (focus && !targets.includes(focus)) targets.push(focus);
+    if (weapon.linked && this.volleyNumber % 3 === 0) targets.push(targets[0]);
     for (const target of targets) {
       const direction = playerDirection(game.player.position, target.position);
+      triggerBowDraw(game.player, direction);
 
-      game.projectiles.push(
-        game.projectilePool.acquire(game.player.position.x, game.player.position.y, direction, {
-          damage: weapon.projectileDamage,
-          speed: weapon.projectileSpeed,
-          radius: weapon.projectileRadius,
-          maxDistance: weapon.projectileMaxDistance,
-          pierce: weapon.pierce,
-          visualStyle: weapon.visualStyle ?? "arcane",
-        }),
-      );
+      const spread = weapon.branch === "fan" ? 1 : 0;
+      const lance = weapon.branch === "lance";
+      const angle = Math.atan2(direction.y, direction.x);
+      for (let offset = -spread; offset <= spread; offset++) {
+        const aim = offset === 0 ? direction :
+          { x: Math.cos(angle + offset * 0.27), y: Math.sin(angle + offset * 0.27) };
+        game.projectiles.push(game.projectilePool.acquire(
+          game.player.position.x, game.player.position.y, aim, {
+            damage: Math.round(weapon.projectileDamage * (offset ? 0.55 : lance ? 1.45 : 1)),
+            speed: weapon.projectileSpeed,
+            radius: weapon.projectileRadius + (lance ? 5 : 0),
+            maxDistance: weapon.projectileMaxDistance,
+            pierce: (weapon.pierce ?? 0) + (target === focus ? 6 : 0) + (lance ? 4 : 0),
+            visualStyle: offset ? "spectral" : "sunbolt",
+          }));
+      }
     }
   }
 
   updateOrbitingBlade(weapon, deltaTime, game) {
-    weapon.angle += weapon.orbitSpeed * deltaTime;
+    weapon.angle += weapon.orbitSpeed * deltaTime * (weapon.branch === 'guard' ? 1.65 : 1);
     const blades = this.getOrbitingBladePositions(weapon, game.player.position);
     const grid = game.collisionSystem?.enemyGrid;
 
@@ -359,7 +391,7 @@ export class WeaponSystem {
         }
 
         damageEnemy(game, enemy, weapon.damage, playerDirection(game.player.position, enemy.position));
-        weapon.hitTimers.set(enemy, weapon.hitCooldown);
+        weapon.hitTimers.set(enemy, weapon.hitCooldown * (weapon.branch === 'guard' ? 0.7 : 1));
 
         // Synergy: Storm Blades — blades occasionally call a small lightning strike.
         if (game.synergySystem?.has("stormBlades") && Math.random() < 0.18) {
@@ -378,14 +410,28 @@ export class WeaponSystem {
   }
 
   updateHolyPulse(weapon, game) {
+    if (weapon.echo && weapon.timer <= weapon.echo.at) {
+      const origin = weapon.echo.origin;
+      weapon.echo = null;
+      this.firePulse(weapon, game, origin, true);
+    }
     if (weapon.timer > 0) {
       return;
     }
 
+    // Don't spend a pulse on empty ground.
+    if (!game.enemies.some(e => !e.isDead && playerDistance(game.player.position, e.position) <= weapon.radius + e.radius)) return;
     weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
+    if (weapon.branch === "echo") {
+      weapon.echo = { origin: {...game.player.position}, at: Math.max(0, weapon.timer - 0.6) };
+    }
+    this.firePulse(weapon, game, game.player.position, false);
+  }
+
+  firePulse(weapon, game, origin, echo) {
     this.visualEffects.push({
       type: "pulse",
-      position: { ...game.player.position },
+      position: { ...origin },
       radius: weapon.radius,
       life: weapon.pulseLife,
       maxLife: weapon.pulseLife,
@@ -394,7 +440,7 @@ export class WeaponSystem {
 
     let hits = 0;
     const nearby = game.collisionSystem?.enemyGrid?.query(
-      game.player.position,
+      origin,
       weapon.radius + 96,
       this.enemyScratch,
     ) ?? game.enemies;
@@ -404,8 +450,13 @@ export class WeaponSystem {
         continue;
       }
 
-      if (playerDistance(game.player.position, enemy.position) <= weapon.radius + enemy.radius) {
-        damageEnemy(game, enemy, weapon.damage, playerDirection(game.player.position, enemy.position));
+      if (playerDistance(origin, enemy.position) <= weapon.radius + enemy.radius) {
+        const dir = playerDirection(origin, enemy.position);
+        damageEnemy(game, enemy, weapon.damage * (echo ? 0.75 : 1), dir);
+        if (weapon.branch === "ward" && !enemy.isBoss) {
+          enemy.knockbackVelocity.x += dir.x * 420;
+          enemy.knockbackVelocity.y += dir.y * 420;
+        }
         hits += 1;
 
         // Synergy: Divine Static — Lantern Pulse marks enemies for bonus lightning.
@@ -415,8 +466,12 @@ export class WeaponSystem {
       }
     }
 
+    if (hits && weapon.branch === "ward") {
+      game.player.invincibilityTime = Math.max(game.player.invincibilityTime, 0.8);
+    }
+    if (hits > 0 && weapon.linked) applyPlayerHeal(game, 2);
     if (weapon.healOnHit && hits > 0) {
-      applyPlayerHeal(game, weapon.healOnHit * hits);
+      applyPlayerHeal(game, Math.min(10, weapon.healOnHit * hits));
     }
 
     // Synergy: Iron Faith — a Lantern Pulse that hits enough foes grants a shield.
@@ -444,7 +499,13 @@ export class WeaponSystem {
     }
 
     weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
-    const targets = pickRandomItems(onScreenEnemies, weapon.strikes);
+    const targets = pickRandomItems(onScreenEnemies, weapon.strikes + (weapon.linked ? 1 : 0));
+    if (weapon.branch === "hunt") {
+      const strongest = onScreenEnemies.reduce((a,b) => b.maxHealth > a.maxHealth ? b : a);
+      const slot = targets.indexOf(strongest);
+      if (slot > 0) targets[slot] = targets[0];
+      targets[0] = strongest;
+    }
     const hitEnemies = new Set();
 
     for (const target of targets) {
@@ -452,7 +513,7 @@ export class WeaponSystem {
     }
   }
 
-  strikeWithLightning(game, weapon, enemy, hitEnemies) {
+  strikeWithLightning(game, weapon, enemy, hitEnemies, previous = null, depth = 0) {
     if (!enemy || enemy.isDead || hitEnemies.has(enemy)) {
       return;
     }
@@ -466,10 +527,11 @@ export class WeaponSystem {
       strikeDamage = Math.round(weapon.damage * 1.5);
     }
 
+    if (weapon.branch === "hunt" && (enemy.isBoss || enemy.isElite || enemy.isEliteModified)) strikeDamage *= 3;
     damageEnemy(game, enemy, strikeDamage, { x: 0, y: 1 });
     this.visualEffects.push({
       type: "lightning",
-      start: { x: enemy.position.x, y: enemy.position.y - 190 },
+      start: previous ? {...previous} : { x: enemy.position.x + 42, y: enemy.position.y - 260 },
       end: { ...enemy.position },
       life: weapon.effectLife,
       maxLife: weapon.effectLife,
@@ -481,11 +543,11 @@ export class WeaponSystem {
     const bonusChainChance = game.synergySystem?.has("luckyOvercharge") ? 0.25 : 0;
     const chainChance = baseChainChance + bonusChainChance;
 
-    if (chainChance <= 0 || Math.random() >= chainChance) {
+    if (depth >= 7 || (!(weapon.branch === "fork" && depth < 2) && Math.random() >= chainChance)) {
       return;
     }
 
-    const chainRadius = weapon.chainRadius ?? 220;
+    const chainRadius = weapon.branch === "fork" ? 310 : (weapon.chainRadius ?? 220);
     const chainTarget = this.findChainTarget(
       enemy,
       game.enemies,
@@ -495,7 +557,7 @@ export class WeaponSystem {
     );
 
     if (chainTarget) {
-      this.strikeWithLightning(game, weapon, chainTarget, hitEnemies);
+      this.strikeWithLightning(game, weapon, chainTarget, hitEnemies, enemy.position, depth + 1);
     }
   }
 
@@ -541,16 +603,24 @@ export class WeaponSystem {
     const blades = this.bladeScratch;
     blades.length = 0;
 
-    for (let index = 0; index < weapon.bladeCount; index += 1) {
-      const angle = weapon.angle + (Math.PI * 2 * index) / weapon.bladeCount;
-      blades.push({
-        position: {
-          x: playerPosition.x + Math.cos(angle) * weapon.radius,
-          y: playerPosition.y + Math.sin(angle) * weapon.radius,
-        },
-        radius: weapon.bladeRadius,
-        visualStyle: weapon.visualStyle ?? "blade",
-      });
+    const total = weapon.bladeCount + (weapon.linked ? 1 : 0);
+    for (let index = 0; index < total; index += 1) {
+      const outer = weapon.isEvolution && index % 2 === 1;
+      const count = weapon.isEvolution ? (outer ? Math.floor(total/2) : Math.ceil(total/2)) : total;
+      const n = weapon.isEvolution ? Math.floor(index/2) : index;
+      const angle = weapon.angle * (outer ? -1 : 1) + 2 * Math.PI * n / count;
+      let reach = weapon.radius * (outer ? 1.42 : 1);
+      if (weapon.branch === "tide") reach += 64 + 80 * Math.sin(weapon.angle * 1.65);
+      if (weapon.branch === "guard") reach *= 0.72;
+      const blade = this.bladePool[index] ??= { position: {} };
+      blade.position.x = playerPosition.x + Math.cos(angle) * reach;
+      blade.position.y = playerPosition.y + Math.sin(angle) * reach;
+      blade.angle = angle;
+      blade.reach = reach;
+      blade.outer = outer;
+      blade.radius = weapon.bladeRadius;
+      blade.visualStyle = weapon.visualStyle ?? "blade";
+      blades.push(blade);
     }
 
     return blades;

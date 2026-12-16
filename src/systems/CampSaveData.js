@@ -4,6 +4,14 @@ import { TROPHY_STAT_DEFINITIONS } from "../config/TrophyStatDefinitions.js";
 import { createDefaultClanRewards, normalizeClanRewards } from "../systems/ClanRewardSystem.js";
 import { createDefaultRescuedCats, normalizeRescuedCats } from "../systems/RescuedCatSystem.js";
 import { createDefaultDiscoveryJournal, normalizeDiscoveryJournal } from "../systems/DiscoveryJournalSystem.js";
+import {
+  createDefaultWorldBossJournal,
+  normalizeWorldBossJournal,
+} from "../systems/WorldBossJournalSystem.js";
+import {
+  createDefaultWorldSimulationSave,
+  normalizeWorldSimulationSave,
+} from "./SeasonSystem.js";
 
 export function createDefaultPermanentUpgrades() {
   const levels = {};
@@ -181,9 +189,13 @@ export function normalizeCampSaveData(saveData) {
     clanRewards: normalizeClanRewards(saveData?.clanRewards),
     rescuedCats: normalizeRescuedCats(saveData?.rescuedCats),
     discoveryJournal: normalizeDiscoveryJournal(saveData?.discoveryJournal),
+    worldBossJournal: normalizeWorldBossJournal(saveData?.worldBossJournal),
+    worldSimulation: normalizeWorldSimulationSave(saveData?.worldSimulation),
     questMeta,
   };
 }
 
 export { createDefaultDiscoveryJournal, normalizeDiscoveryJournal };
 export { createDefaultRescuedCats, normalizeRescuedCats };
+export { createDefaultWorldBossJournal, normalizeWorldBossJournal };
+export { createDefaultWorldSimulationSave, normalizeWorldSimulationSave };

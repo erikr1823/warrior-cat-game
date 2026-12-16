@@ -57,7 +57,7 @@ export const DenTheme = {
     title: hubFont(44, 700, "display"),
     subtitle: hubFont(17, 500, "body"),
     section: hubFont(18, 700, "display"),
-    tab: hubFont(14, 600, "body"),
+    tab: hubFont(18, 600, "body"),
     cardTitle: hubFont(15, 600, "body"),
     cardBody: hubFont(14, 400, "body"),
     cardBodyStrong: hubFont(14, 600, "body"),
@@ -168,36 +168,156 @@ export function computeLeaderLayout(x, y, width, height) {
   return { pad, leftCol, detailRect, rightCol, rewardsRect, resourcesRect, detailH };
 }
 
+function starFade(index) {
+  const value = Math.sin(index * 127.1) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function drawCampTree(ctx, x, groundY, height, lean = 0) {
+  ctx.fillStyle = "#07110c";
+  ctx.beginPath();
+  ctx.moveTo(x + lean, groundY - height);
+  ctx.lineTo(x - height * 0.28, groundY);
+  ctx.lineTo(x + height * 0.28, groundY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(x - 4, groundY - height * 0.16, 8, height * 0.16);
+}
+
 export function drawDenBackground(ctx, width, height) {
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, DenTheme.colors.bgTop);
-  gradient.addColorStop(0.4, DenTheme.colors.bgMid);
-  gradient.addColorStop(1, DenTheme.colors.bgBottom);
+  gradient.addColorStop(0, "#070b18");
+  gradient.addColorStop(0.42, "#10182a");
+  gradient.addColorStop(0.78, "#1a140e");
+  gradient.addColorStop(1, "#120c08");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
 
-  const headerGlow = ctx.createRadialGradient(width / 2, height * 0.12, 20, width / 2, height * 0.12, width * 0.45);
-  headerGlow.addColorStop(0, "rgba(255, 154, 60, 0.06)");
-  headerGlow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = headerGlow;
-  ctx.fillRect(0, 0, width, height);
+  const moonX = width * 0.78;
+  const moonY = height * 0.16;
+  const moonGlow = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 180);
+  moonGlow.addColorStop(0, "rgba(220, 228, 255, 0.28)");
+  moonGlow.addColorStop(1, "rgba(220, 228, 255, 0)");
+  ctx.fillStyle = moonGlow;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 180, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f4f1e4";
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 18, 0, Math.PI * 2);
+  ctx.fill();
 
-  const vignette = ctx.createRadialGradient(width / 2, height * 0.45, height * 0.12, width / 2, height * 0.45, height * 0.9);
+  ctx.fillStyle = "#f6f3ea";
+  for (let index = 0; index < 48; index += 1) {
+    const fade = starFade(index + 3);
+    ctx.globalAlpha = 0.25 + fade * 0.55;
+    ctx.fillRect((fade * width * 0.92) % width, (starFade(index * 9) * height * 0.42), fade > 0.8 ? 2 : 1, fade > 0.8 ? 2 : 1);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = "#0c1218";
+  ctx.beginPath();
+  ctx.moveTo(0, height * 0.72);
+  ctx.quadraticCurveTo(width * 0.28, height * 0.6, width * 0.55, height * 0.7);
+  ctx.quadraticCurveTo(width * 0.78, height * 0.78, width, height * 0.64);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+
+  drawCampTree(ctx, width * 0.08, height * 0.78, 150, -8);
+  drawCampTree(ctx, width * 0.16, height * 0.8, 110, 6);
+  drawCampTree(ctx, width * 0.9, height * 0.76, 170, 10);
+  drawCampTree(ctx, width * 0.82, height * 0.8, 120, -4);
+
+  const flicker = 0.85 + Math.sin(performance.now() / 180) * 0.15;
+  const fireX = width / 2;
+  const fireY = height * 0.9;
+  const fireGlow = ctx.createRadialGradient(fireX, fireY, 10, fireX, fireY, 280);
+  fireGlow.addColorStop(0, `rgba(255, 150, 50, ${0.45 * flicker})`);
+  fireGlow.addColorStop(0.45, `rgba(255, 90, 20, ${0.16 * flicker})`);
+  fireGlow.addColorStop(1, "rgba(255, 90, 20, 0)");
+  ctx.fillStyle = fireGlow;
+  ctx.beginPath();
+  ctx.arc(fireX, fireY, 280, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#2a160c";
+  ctx.fillRect(fireX - 28, fireY + 8, 56, 8);
+  ctx.fillStyle = "#ffb15a";
+  ctx.beginPath();
+  ctx.moveTo(fireX, fireY - 26 * flicker);
+  ctx.lineTo(fireX - 12, fireY + 8);
+  ctx.lineTo(fireX + 12, fireY + 8);
+  ctx.closePath();
+  ctx.fill();
+
+  const vignette = ctx.createRadialGradient(width / 2, height * 0.45, height * 0.2, width / 2, height * 0.45, height * 0.95);
   vignette.addColorStop(0, "rgba(0,0,0,0)");
-  vignette.addColorStop(1, "rgba(0,0,0,0.62)");
+  vignette.addColorStop(1, "rgba(0,0,0,0.55)");
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, width, height);
+}
 
+export function drawCampVista(ctx, x, y, width, height) {
   ctx.save();
-  ctx.globalAlpha = 0.018;
-  for (let row = 0; row < height; row += 32) {
-    for (let col = 0; col < width; col += 32) {
-      if ((row + col) % 64 === 0) {
-        ctx.fillStyle = DenTheme.colors.gold;
-        ctx.fillRect(col, row, 1, 1);
-      }
-    }
-  }
+  ctx.beginPath();
+  ctx.rect(x, y, width, height);
+  ctx.clip();
+
+  const sky = ctx.createLinearGradient(x, y, x, y + height);
+  sky.addColorStop(0, "#12182a");
+  sky.addColorStop(0.55, "#243044");
+  sky.addColorStop(1, "#3a2a18");
+  ctx.fillStyle = sky;
+  ctx.fillRect(x, y, width, height);
+
+  ctx.fillStyle = "#f4f1e4";
+  ctx.beginPath();
+  ctx.arc(x + width * 0.82, y + height * 0.28, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#0d141c";
+  ctx.beginPath();
+  ctx.moveTo(x, y + height * 0.72);
+  ctx.lineTo(x + width * 0.18, y + height * 0.48);
+  ctx.lineTo(x + width * 0.34, y + height * 0.7);
+  ctx.lineTo(x + width * 0.7, y + height * 0.42);
+  ctx.lineTo(x + width, y + height * 0.66);
+  ctx.lineTo(x + width, y + height);
+  ctx.lineTo(x, y + height);
+  ctx.closePath();
+  ctx.fill();
+
+  const flicker = 0.8 + Math.sin(performance.now() / 160) * 0.2;
+  const fireX = x + width * 0.5;
+  const fireY = y + height * 0.78;
+  const glow = ctx.createRadialGradient(fireX, fireY, 4, fireX, fireY, 70);
+  glow.addColorStop(0, `rgba(255, 170, 70, ${0.7 * flicker})`);
+  glow.addColorStop(1, "rgba(255, 120, 30, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(fireX, fireY, 70, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#2a160c";
+  ctx.fillRect(fireX - 16, fireY + 4, 32, 5);
+  ctx.fillStyle = "#ffb15a";
+  ctx.beginPath();
+  ctx.moveTo(fireX, fireY - 16 * flicker);
+  ctx.lineTo(fireX - 7, fireY + 4);
+  ctx.lineTo(fireX + 7, fireY + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#1a120c";
+  ctx.beginPath();
+  ctx.ellipse(fireX - 42, fireY + 6, 10, 14, 0, 0, Math.PI * 2);
+  ctx.ellipse(fireX + 46, fireY + 8, 9, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(240, 208, 144, 0.7)";
+  ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1);
   ctx.restore();
 }
 
@@ -369,6 +489,27 @@ export function drawPanel(ctx, rect, options = {}) {
   }
 
   ctx.restore();
+}
+
+export function measureWrapHeight(ctx, text, maxWidth, lineHeight, maxLines = 3) {
+  const words = String(text ?? "").split(" ");
+  let line = "";
+  let lines = 1;
+
+  for (const word of words) {
+    const testLine = line.length > 0 ? `${line} ${word}` : word;
+    if (ctx.measureText(testLine).width > maxWidth && line.length > 0) {
+      lines += 1;
+      line = word;
+      if (lines >= maxLines) {
+        break;
+      }
+    } else {
+      line = testLine;
+    }
+  }
+
+  return Math.max(1, lines) * lineHeight;
 }
 
 export function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 3) {
@@ -592,8 +733,8 @@ export function drawButton(ctx, button, options = {}) {
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = DenTheme.fonts.button;
-  ctx.fillStyle = disabled ? DenTheme.colors.locked : outline ? DenTheme.colors.goldBright : DenTheme.colors.textPrimary;
+  ctx.font = accent && width >= 320 ? hubFont(21,700,"display") : DenTheme.fonts.button;
+  ctx.fillStyle = disabled ? DenTheme.colors.locked : accent ? "#20121a" : outline ? DenTheme.colors.goldBright : DenTheme.colors.textPrimary;
   ctx.fillText(label, x + width / 2, drawY + height / 2);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
@@ -814,6 +955,8 @@ export function drawDenTitle(ctx, centerX, titleY, subtitleY, title, subtitle) {
 }
 
 export function drawSectionHeader(ctx, x, y, title, subtitle = "") {
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
   ctx.font = DenTheme.fonts.section;
   drawTextShadow(ctx, title.toUpperCase(), x, y, {
     fillStyle: DenTheme.colors.goldBright,

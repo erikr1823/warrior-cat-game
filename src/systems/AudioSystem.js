@@ -99,6 +99,8 @@ export class AudioSystem {
 
     const handlers = {
       shoot: () => this.playShoot(),
+      oath: () => this.playSweep(185, 46, 0.38, "triangle", 0.19),
+      volley: () => this.playArpeggio([659, 988, 1318], 0.055, 0.055),
       enemyHit: () => this.playTone(280, 0.05, "square", 0.04),
       enemyDeath: () => this.playSweep(520, 180, 0.12, "sawtooth", 0.06),
       xpPickup: () => this.playTone(920, 0.07, "sine", 0.05),

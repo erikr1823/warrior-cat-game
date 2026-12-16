@@ -1,6 +1,7 @@
 import { getPassiveDefinition } from "./PassiveDefinitions.js";
 import { getWeaponDefinition } from "./WeaponDefinitions.js";
 import { BUILD_RELIC_IDS } from "./ChestDefinitions.js";
+import { getMerchantOfferWeight } from "./RunBalanceDefinitions.js";
 import { applyPlayerHeal } from "../systems/BuildFamilyEffects.js";
 
 /**
@@ -75,7 +76,10 @@ export function canAffordOffer(game, cost) {
 }
 
 export function rollMerchantOffers(game, count = 3) {
-  const pool = [...MERCHANT_OFFER_POOL];
+  const pool = MERCHANT_OFFER_POOL.map((entry) => ({
+    ...entry,
+    weight: getMerchantOfferWeight(entry.id, entry.weight ?? 1, game.survivalTime ?? 0),
+  }));
   const offers = [];
 
   while (offers.length < count && pool.length > 0) {

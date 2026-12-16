@@ -5,6 +5,7 @@ import { rollPOIDefinition, getPOIDefinition } from "../config/POIDefinitions.js
 import { POIRewardSystem } from "./POIRewardSystem.js";
 
 function clampToWorld(position) {
+  if (GameConfig.world.endless) return position;
   const bounds = GameConfig.world.bounds;
   const margin = 100;
 
@@ -223,7 +224,7 @@ export class POISystem {
       return;
     }
 
-    if (Math.random() > (config.spawnChance ?? 0.22)) {
+    if (Math.random() > (config.spawnChance ?? 0.22) * (game.worldSimulation?.getPOISpawnChanceMultiplier?.() ?? 1)) {
       return;
     }
 

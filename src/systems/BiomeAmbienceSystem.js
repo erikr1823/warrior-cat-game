@@ -1,3 +1,5 @@
+import { GameConfig } from "../config/GameConfig.js";
+
 const STYLES = {
   fireflies: { color: "rgba(255,240,120,", max: 28, size: [1.5, 3], drift: 18, vyBias: -4 },
   pollen: { color: "rgba(255,230,160,", max: 24, size: [1, 2.5], drift: 12, vyBias: -3 },
@@ -5,6 +7,7 @@ const STYLES = {
   dust: { color: "rgba(220,200,160,", max: 18, size: [1, 2], drift: 10, vyBias: -5 },
   ash: { color: "rgba(180,120,100,", max: 22, size: [1.5, 3], drift: 14, vyBias: -6 },
   embers: { color: "rgba(255,180,90,", max: 16, size: [1, 2.5], drift: 16, vyBias: -8 },
+  courtyardDrift: { color: "rgba(196, 164, 112,", max: 28, size: [1.4, 3], drift: 26, vyBias: 8, leaf: true },
   moonlitFog: { color: "rgba(100,160,180,", max: 26, size: [2, 5], drift: 10, vyBias: -5 },
   graveAtmosphere: { color: "rgba(180,190,210,", max: 22, size: [2, 14], drift: 5, vyBias: -3, dualTone: true },
   archiveDust: { color: "rgba(255,200,140,", max: 20, size: [1, 2.5], drift: 8, vyBias: -6 },
@@ -57,7 +60,10 @@ export class BiomeAmbienceSystem {
       }
     }
 
-    while (this.particles.length < this.style.max) {
+    const qualityScale = GameConfig.world.graphicsQuality === "low" ? 0.45 : 1;
+    const particleCap = Math.round(this.style.max * qualityScale);
+
+    while (this.particles.length < particleCap) {
       if (Math.random() > deltaTime * 8) {
         break;
       }
@@ -70,17 +76,18 @@ export class BiomeAmbienceSystem {
     const style = this.style;
     const size = style.size[0] + Math.random() * (style.size[1] - style.size[0]);
     const vyBias = style.vyBias ?? -4;
-    const isMist = style.dualTone && Math.random() < 0.55;
+    const isMist = (style.dualTone && Math.random() < 0.55) || (style.leaf && Math.random() < 0.18);
+    const isLeaf = style.leaf && !isMist && Math.random() < 0.55;
 
     return {
       x: camera.position.x + Math.random() * camera.viewWidth,
       y: camera.position.y + Math.random() * camera.viewHeight,
       vx: (Math.random() - 0.5) * style.drift,
       vy: (Math.random() - 0.5) * style.drift + vyBias,
-      size: isMist ? size * 1.6 : size,
-      alpha: isMist ? 0.12 + Math.random() * 0.18 : 0.25 + Math.random() * 0.45,
+      size: isMist ? size * 2.4 : size,
+      alpha: isMist ? 0.08 + Math.random() * 0.1 : 0.25 + Math.random() * 0.45,
       life: 1.8 + Math.random() * 2.4,
-      tone: isMist ? "mist" : "mote",
+      tone: isMist ? "mist" : isLeaf ? "leaf" : "mote",
     };
   }
 
@@ -106,6 +113,20 @@ export class BiomeAmbienceSystem {
         color = "rgba(80,90,110,";
       } else if (this.style.dualTone) {
         color = "rgba(210,220,235,";
+      }
+
+      if (particle.tone === "leaf") {
+        ctx.save();
+        ctx.translate(screenX, screenY);
+        ctx.rotate(particle.life * 2);
+        ctx.fillStyle = `rgba(122, 74, 42, ${particle.alpha})`;
+        ctx.fillRect(-particle.size, -particle.size * 0.4, particle.size * 2, particle.size * 0.8);
+        ctx.restore();
+        continue;
+      }
+
+      if (particle.tone === "mist" && this.style.leaf) {
+        color = "rgba(168, 176, 196,";
       }
 
       ctx.fillStyle = `${color}${particle.alpha})`;

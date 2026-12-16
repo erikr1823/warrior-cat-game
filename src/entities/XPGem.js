@@ -22,6 +22,31 @@ export class XPGem {
     this.bounceHeight = feel.xpBounceHeight ?? 16;
   }
 
+  // Stack only settled drops. The first gem anchors the pile, so it cannot
+  // drift across the map. Keep each value for per-drop XP rounding.
+  static compact(gems) {
+    const occupied = new Map();
+    const cell = 112;
+    for (const gem of gems) {
+      if (gem.isDead || gem.isMagnetized || gem.bounceTime > 0) continue;
+      const key = Math.floor(gem.position.y / cell) * 65536 + Math.floor(gem.position.x / cell);
+      const pile = occupied.get(key);
+      if (!pile) {
+        occupied.set(key, gem);
+        continue;
+      }
+      pile.extraValues ??= [];
+      pile.extraValues.push(gem.value);
+      if (gem.extraValues) for (const value of gem.extraValues) pile.extraValues.push(value);
+      if (gem.radius > pile.radius) {
+        pile.tier = gem.tier;
+        pile.radius = gem.radius;
+        pile.color = gem.color;
+      }
+      gem.isDead = true;
+    }
+  }
+
   update(deltaTime, player, game) {
     this.animTime += deltaTime * 5;
     this.glowPhase += deltaTime * 4;
@@ -40,6 +65,9 @@ export class XPGem {
 
     if (distance <= player.pickupRadius) {
       player.addXP(this.value, game);
+      if (this.extraValues) {
+        for (const value of this.extraValues) player.addXP(value, game);
+      }
       game.feedback.onXPCollect(this.position.x, this.position.y, this.tier);
       game.synergySystem?.onXPCollected();
       this.isDead = true;

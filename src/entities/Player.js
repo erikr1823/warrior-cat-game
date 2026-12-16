@@ -1,5 +1,6 @@
 import { normalizeVector } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
+import { getRunXpMultiplier, getXpGemValueMultiplier } from "../config/RunBalanceDefinitions.js";
 import { loadPlayerSpriteSet } from "../assets/PlayerSprites.js";
 import { getShadowFormSpeedMultiplier } from "../systems/BuildEvolutionEffects.js";
 import { getPlayableCatDefinition, getPlayableCatSpriteSetId } from "../config/PlayableCatDefinitions.js";
@@ -51,27 +52,31 @@ export class Player {
     this.feelScaleY = 1;
     this.dashCooldownScale = 1;
     this.turnTilt = 0;
+    this.bowDrawTime = 0;
+    this.bowDrawDuration = 0.13;
+    this.bowAimDirection = { x: 1, y: 0 };
   }
 
   update(deltaTime, input, game = null) {
     this.dashCooldown = Math.max(0, this.dashCooldown - deltaTime);
 
     if (this.dashDuration > 0) {
-      this.dashDuration = Math.max(0, this.dashDuration - deltaTime);
-      this.position.x += this.dashDirection.x * this.dashSpeed * deltaTime;
-      this.position.y += this.dashDirection.y * this.dashSpeed * deltaTime;
-      this.invincibilityTime = Math.max(
-        this.invincibilityTime,
-        this.dashDuration + (GameConfig.player.dash.invincibilityExtra ?? 0),
-      );
-      this.bumpTime = Math.max(0, this.bumpTime - deltaTime);
+      // Split the last frame so a slow frame cannot extend the dash.
+      const burst = Math.min(deltaTime, this.dashDuration);
+      this.dashDuration -= burst;
+      this.position.x += this.dashDirection.x * this.dashSpeed * burst;
+      this.position.y += this.dashDirection.y * this.dashSpeed * burst;
+      this.invincibilityTime = Math.max(0, this.invincibilityTime - burst);
+      this.bumpTime = Math.max(0, this.bumpTime - burst);
 
       if (this.godMode) {
         this.health = this.maxHealth;
         this.isDead = false;
       }
 
-      return;
+      this.bowDrawTime = Math.max(0, this.bowDrawTime - burst);
+      deltaTime -= burst;
+      if (deltaTime <= 0) return;
     }
 
     this.traitSpeedBoostTime = Math.max(0, this.traitSpeedBoostTime - deltaTime);
@@ -88,6 +93,7 @@ export class Player {
     this.position.y += this.velocity.y * deltaTime;
     this.bumpTime = Math.max(0, this.bumpTime - deltaTime);
     this.invincibilityTime = Math.max(0, this.invincibilityTime - deltaTime);
+    this.bowDrawTime = Math.max(0, this.bowDrawTime - deltaTime);
     this.isMoving = movement.x !== 0 || movement.y !== 0;
 
     if (this.godMode) {
@@ -177,7 +183,7 @@ export class Player {
     this.dashDirection = direction;
     this.dashDuration = dashConfig.duration;
     this.dashCooldown = dashConfig.cooldown * (this.dashCooldownScale ?? 1);
-    this.invincibilityTime = dashConfig.duration + (dashConfig.invincibilityExtra ?? 0);
+    this.invincibilityTime = Math.max(this.invincibilityTime, dashConfig.duration + (dashConfig.invincibilityExtra ?? 0));
     this.updateFacing(direction);
     return true;
   }
@@ -194,9 +200,11 @@ export class Player {
   }
 
   addXP(amount, game = null) {
-    const multiplier =
+    const baseMultiplier =
       (game?.runModifiers?.xpMultiplier ?? 1) * (game?.runEventXpMultiplier ?? 1);
-    const gained = Math.max(1, Math.floor(amount * multiplier));
+    const multiplier = getRunXpMultiplier(game?.survivalTime ?? 0, baseMultiplier);
+    const valueScale = getXpGemValueMultiplier(game?.survivalTime ?? 0);
+    const gained = Math.max(1, Math.floor(amount * valueScale * multiplier));
     this.xp += gained;
     game?.questSystem?.onXpCollected(gained);
   }

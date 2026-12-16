@@ -1,6 +1,6 @@
 export const GameIdentity = {
-  title: "Lanternfall",
-  subtitle: "Keeper of the Hollow Athenaeum",
+  title: "Warrior Pets",
+  subtitle: "Guardians of the Crown",
   tagline: "Guard the last archive. Burn back the Unwritten.",
   playerName: "Keeper Mira",
   playerRole: "Lantern archivist who patrols drifting memory stacks",
@@ -11,7 +11,7 @@ export const GameIdentity = {
     "The Hollow Athenaeum drifted between dreams until the Unwritten spilled into its halls. Keeper Mira walks moonlit stacks with a story-lantern, reclaiming memory shards before the library forgets itself.",
   visualDirection:
     "Moonlit ink-noir: indigo vellum floors, warm amber lantern glow, copper trim, and paper-white highlights against deep violet shadows.",
-  menuButtonLabel: "ENTER BUREAU",
+  menuButtonLabel: "ENTER CAMP",
   shopTitle: "ARCHIVE BUREAU",
   shopSubtitle: "Spend memory coins on permanent ledger upgrades, then begin a patrol.",
   shopHint: "Click an upgrade to purchase   ·   Enter or click BEGIN PATROL",

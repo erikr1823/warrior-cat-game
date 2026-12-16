@@ -1,6 +1,6 @@
 import { GameConfig } from "../config/GameConfig.js";
 import { getWaveForTime, getWaveMinute } from "../config/WaveDefinitions.js";
-import { isLateGameTime } from "../config/LateGameBiomeDefinitions.js";
+import { isLateGameTime, getLateGameSpeedMultiplier } from "../config/LateGameBiomeDefinitions.js";
 import { getWorldForWave } from "../config/WorldDefinitions.js";
 import {
   getRotatingEnemyTypes,
@@ -15,11 +15,10 @@ import {
   pickBiomeThemedEnemyFromPair,
 } from "../config/BiomeEnemyThemes.js";
 import {
-  getLateGameEliteChanceBonus,
-  getLateGameHealthMultiplier,
-  getLateGameSpawnPressure,
-  getLateGameSpeedMultiplier,
-} from "../config/LateGameBiomeDefinitions.js";
+  applyPostMinute10HpDampen,
+  getLateGameHealthMultiplierBalanced,
+  getLateGameSpawnPressureBalanced,
+} from "../config/RunBalanceDefinitions.js";
 
 export class WaveDirector {
   constructor() {
@@ -37,6 +36,21 @@ export class WaveDirector {
     this.enemyRotationTitle = "";
     this.enemyRotationSubtitle = "";
     this.enemyRotationTime = 0;
+    this.suppressRotationUntil = 0;
+  }
+
+  announceEntry(world) {
+    if (!world) {
+      return;
+    }
+
+    this.currentWorldId = world.id;
+    this.announcementTitle = world.name.toUpperCase();
+    this.announcementSubtitle = world.subtitle ?? world.announcementSuffix ?? "";
+    this.announcementWorldName = world.name;
+    this.announcementTime = GameConfig.waves.announcementDuration;
+    this.suppressRotationUntil = this.announcementTime;
+    this.enemyRotationTime = 0;
   }
 
   update(survivalTime, deltaTime) {
@@ -45,7 +59,9 @@ export class WaveDirector {
     const rotationSlot = getRotationSlotIndex(survivalTime);
     const lateGame = isLateGameTime(survivalTime);
 
-    if (rotationSlot !== this.currentRotationSlot) {
+    if (this.suppressRotationUntil > 0) {
+      this.suppressRotationUntil = Math.max(0, this.suppressRotationUntil - deltaTime);
+    } else if (rotationSlot !== this.currentRotationSlot) {
       this.currentRotationSlot = rotationSlot;
       const rotationAnnouncement = lateGame
         ? getBiomeRotationAnnouncement(world.id, survivalTime)
@@ -104,7 +120,10 @@ export class WaveDirector {
     }
 
     if (isLateGameTime(survivalTime)) {
-      interval /= getLateGameSpawnPressure(survivalTime);
+      interval /= getLateGameSpawnPressureBalanced(
+        survivalTime,
+        Math.floor((survivalTime - 600) / 120),
+      );
     }
 
     if (bossDefeatedCount > 0) {
@@ -153,14 +172,15 @@ export class WaveDirector {
     }
 
     if (isLateGameTime(survivalTime)) {
-      multiplier *= getLateGameHealthMultiplier(survivalTime);
+      const cycle = Math.floor((survivalTime - 600) / 120);
+      multiplier *= getLateGameHealthMultiplierBalanced(survivalTime, cycle);
     }
 
     if (bossDefeatedCount > 0) {
       multiplier *= 1 + bossDefeatedCount * (scaling.bossDefeatHealthBonus ?? 0.08);
     }
 
-    return multiplier;
+    return applyPostMinute10HpDampen(multiplier, survivalTime);
   }
 
   getSpeedMultiplier(survivalTime) {

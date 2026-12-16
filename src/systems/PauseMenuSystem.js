@@ -125,7 +125,7 @@ export class PauseMenuSystem {
 
     for (const button of this.mainButtons) {
       const hovered = input.isMouseOver(button);
-      this.drawMenuButton(button, hovered, button.id === "abandon");
+      this.drawMenuButton(button, hovered, button.danger === true);
     }
 
     ctx.font = UITheme.fonts.bodySmall;
@@ -136,20 +136,22 @@ export class PauseMenuSystem {
   buildMainButtons() {
     const centerX = this.width / 2;
     const buttonWidth = 520;
-    const buttonHeight = 68;
-    const startY = 380;
-    const gap = 18;
+    const buttonHeight = 62;
+    const startY = 350;
+    const gap = 13;
     const labels = [
       { id: "resume", label: "RESUME PATROL" },
       { id: "bureau", label: "ARCHIVE BUREAU" },
       { id: "profile", label: "KEEPER PROFILE" },
+      { id: "endRun", label: "END RUN", danger: true },
       { id: "mainMenu", label: "MAIN MENU" },
-      { id: "abandon", label: "ABANDON PATROL" },
+      { id: "abandon", label: "ABANDON PATROL", danger: true },
     ];
 
     return labels.map((entry, index) => ({
       id: entry.id,
       label: entry.label,
+      danger: entry.danger === true,
       x: centerX - buttonWidth / 2,
       y: startY + index * (buttonHeight + gap),
       width: buttonWidth,

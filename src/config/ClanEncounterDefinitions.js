@@ -499,11 +499,15 @@ export function rollClanEncounter(game) {
     return null;
   }
 
-  const totalWeight = pool.reduce((sum, entry) => sum + (entry.weight ?? 1), 0);
+  const totalWeight = pool.reduce((sum, entry) => {
+    const clanWeight = game.worldSimulation?.getClanEncounterWeightMultiplier?.(entry.clanId) ?? 1;
+    return sum + (entry.weight ?? 1) * clanWeight;
+  }, 0);
   let roll = Math.random() * totalWeight;
 
   for (const encounter of pool) {
-    roll -= encounter.weight ?? 1;
+    const clanWeight = game.worldSimulation?.getClanEncounterWeightMultiplier?.(encounter.clanId) ?? 1;
+    roll -= (encounter.weight ?? 1) * clanWeight;
 
     if (roll <= 0) {
       return buildEncounterView(encounter);

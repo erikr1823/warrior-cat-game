@@ -6,6 +6,7 @@ import { XPGem } from "../entities/XPGem.js";
 import { CoinPickup } from "../entities/CoinPickup.js";
 import { onEnemyModifierDeath } from "../config/EnemyModifiers.js";
 import { onEnemyRoleDeath } from "./EnemyRoleBehaviors.js";
+import { updateBossPhase } from "./BossPhaseSystem.js";
 import {
   computeCrit,
   onBuildEvolutionHit,
@@ -24,7 +25,7 @@ import {
   getClanEliteDamageMultiplier,
   getClanLowHpDamageMultiplier,
 } from "./ClanRewardSystem.js";
-import { updateBossPhase } from "./BossPhaseSystem.js";
+import { getXpGemTierRollBonus } from "../config/RunBalanceDefinitions.js";
 
 export function damageEnemy(game, enemy, damage, direction = null) {
   if (enemy.isDead) {
@@ -142,7 +143,7 @@ export function damageEnemy(game, enemy, damage, direction = null) {
     return true;
   }
 
-  game.xpGems.push(new XPGem(enemy.position.x, enemy.position.y, chooseGemTier()));
+  game.xpGems.push(new XPGem(enemy.position.x, enemy.position.y, chooseGemTier(game.survivalTime ?? 0)));
   maybeDropCoin(game, enemy.position.x, enemy.position.y);
   game.magnetSystem.trySpawnFromEnemy(game, enemy.position.x, enemy.position.y, enemy);
   return true;
@@ -199,15 +200,18 @@ function awardTreasureGoblinLoot(game, enemy) {
   game.feedback.spawnBurst?.(x, y, "#ffe09a", 18);
 }
 
-function chooseGemTier() {
+function chooseGemTier(survivalTime = 0) {
   const roll = Math.random();
   const chances = GameConfig.xpGems.dropChances;
+  const bonus = getXpGemTierRollBonus(survivalTime);
+  const redThreshold = chances.red + (bonus.red ?? 0);
+  const greenThreshold = chances.red + chances.green + (bonus.green ?? 0);
 
-  if (roll < chances.red) {
+  if (roll < redThreshold) {
     return "red";
   }
 
-  if (roll < chances.red + chances.green) {
+  if (roll < greenThreshold) {
     return "green";
   }
 
