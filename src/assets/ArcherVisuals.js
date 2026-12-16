@@ -8,10 +8,10 @@ const WALK_ARM = [0, 8, 0, -8];
 
 /** Screen-space hand grip as fractions of render size from player center. */
 const HAND_OFFSET = {
-  down: { x: 0.26, y: -0.23 },
-  up: { x: 0.22, y: -0.18 },
-  left: { x: -0.29, y: -0.2 },
-  right: { x: 0.29, y: -0.2 },
+  down: { x: 0.16, y: -0.20 },
+  up: { x: 0.14, y: -0.18 },
+  left: { x: -0.16, y: -0.2 },
+  right: { x: 0.16, y: -0.2 },
 };
 
 /** Idle bow tilt per facing: the bow stays vertical and sits beside the body. */

@@ -1,3 +1,4 @@
+import { drawMarketMarker } from "./PatrolUI.js";
 import { drawPatrolEffects } from "./PatrolEffects.js";
 import { drawSpectralArrow } from "./HeroSkills.js";
 import { enemyArt, paintMonster, stamp } from "../assets/patrol/PatrolArt.js";
@@ -189,7 +190,7 @@ export class Renderer {
 
     ctx.save();
 
-    for (const light of collectCourtyardLights()) {
+    for (const light of collectCourtyardLights(camera)) {
       const flicker = 0.84 + Math.sin(time * 0.01 + light.x * 0.02) * 0.16;
       const groundX = (light.groundX - camera.position.x) * zoom;
       const groundY = (light.groundY - camera.position.y) * zoom;
@@ -298,7 +299,7 @@ export class Renderer {
     const burstActive = options.magnetBurstActive ?? false;
     const burstPulse = options.magnetBurstPulse ?? 0;
 
-    this.drawGroundShadow(screenPosition.x, screenPosition.y + footOffset * 0.35, halfWidth * 0.62, halfWidth * 0.2);
+    this.drawGroundShadow(screenPosition.x, screenPosition.y + footOffset * 0.35, Math.min(halfWidth * 0.62, 46), Math.min(halfWidth * 0.2, 14));
 
     if (player.bumpTime > 0) {
       this.context.save();
@@ -308,21 +309,6 @@ export class Renderer {
       this.context.fill();
       this.context.restore();
     }
-
-    this.context.save();
-    this.context.globalAlpha = 0.42;
-    this.context.strokeStyle = burstActive ? "rgba(67, 169, 255, 0.75)" : "rgba(255, 224, 154, 0.55)";
-    this.context.lineWidth = burstActive ? 3 : 2.5;
-    this.context.beginPath();
-    this.context.arc(
-      screenPosition.x,
-      screenPosition.y - height * 0.22,
-      Math.max(width, height) * 0.48,
-      0,
-      Math.PI * 2,
-    );
-    this.context.stroke();
-    this.context.restore();
 
     if (burstActive) {
       this.context.save();
@@ -389,7 +375,7 @@ export class Renderer {
 
     if (!shouldFlash) {
       this.context.save();
-      this.context.imageSmoothingEnabled = sprite.sw === 260;
+      this.context.imageSmoothingEnabled = sprite.sw >= 200;
       this.context.translate(screenPosition.x, screenPosition.y + footOffset * 0.5);
       this.context.rotate(player.turnTilt ?? 0);
       this.context.scale(scaleX, scaleY);
@@ -1207,59 +1193,8 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawMerchantMarker(ctx, screen, marker, pulse, bob) {
-    const radius = marker.radius ?? 54;
-    const y = screen.y + bob;
-
-    ctx.fillStyle = `rgba(255, 224, 154, ${0.12 + pulse * 0.12})`;
-    ctx.beginPath();
-    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = `rgba(255, 196, 84, ${0.22 + pulse * 0.18})`;
-    ctx.beginPath();
-    ctx.arc(screen.x, y, radius * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.shadowColor = "rgba(255, 196, 84, 0.75)";
-    ctx.shadowBlur = 18 + pulse * 12;
-    ctx.fillStyle = "#ffc454";
-    ctx.beginPath();
-    ctx.arc(screen.x - 18, y - 8, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = "#d4a05a";
-    ctx.fillRect(screen.x - 22, y - 2, 44, 30);
-    ctx.fillStyle = "#f0c878";
-    ctx.fillRect(screen.x - 18, y + 2, 36, 22);
-    ctx.fillStyle = "#3a2a1a";
-    ctx.fillRect(screen.x - 6, y + 10, 4, 4);
-    ctx.fillRect(screen.x + 2, y + 10, 4, 4);
-    ctx.fillStyle = "#d4a05a";
-    ctx.beginPath();
-    ctx.moveTo(screen.x - 14, y - 2);
-    ctx.lineTo(screen.x - 10, y - 14);
-    ctx.lineTo(screen.x - 6, y - 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(screen.x + 6, y - 2);
-    ctx.lineTo(screen.x + 10, y - 14);
-    ctx.lineTo(screen.x + 14, y - 2);
-    ctx.fill();
-
-    const iconY = y - 34 - Math.sin((marker.bobPhase ?? 0) * 1.6) * 5;
-    ctx.font = UITheme.fonts.hud;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = `rgba(255, 240, 196, ${0.75 + pulse * 0.25})`;
-    ctx.fillText("🛒", screen.x + 24, iconY);
-
-    if (marker.label) {
-      ctx.font = UITheme.fonts.label;
-      ctx.fillStyle = "#ffe09a";
-      ctx.fillText(marker.label, screen.x, y + 38);
-    }
+  drawMerchantMarker(ctx, screen, marker, pulse) {
+    drawMarketMarker(ctx, screen.x, screen.y, pulse);
   }
 
   drawShrineMarker(ctx, screen, marker, pulse, bob) {

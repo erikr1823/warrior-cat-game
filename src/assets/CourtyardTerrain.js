@@ -1,3 +1,4 @@
+import { paintVergeWhenReady } from "./patrol/Trail.js";
 import { hashTile, mulberry32 } from "./WorldTiles.js";
 
 /**
@@ -122,6 +123,7 @@ export function renderCourtyardChunk(chunkX, chunkY) {
     ctx.drawImage(slate, (chunkX & 1) * half, (chunkY & 1) * half, half, half, 0, 0, 512, 512);
     ctx.fillStyle = "rgba(8,10,30,0.18)";
     ctx.fillRect(0, 0, 512, 512);
+    paintVergeWhenReady(ctx,originX,originY,COURTYARD_CHUNK_SIZE,"castleCourtyard");
     ctx.restore();
   }
   if (slate.naturalWidth) {

@@ -1,3 +1,4 @@
+import { courtyardPositionBlocked } from "../CourtyardNavigation.js";
 import { GameConfig } from "../../config/GameConfig.js";
 import { randomBetween, distanceBetween } from "../../core/MathUtils.js";
 import { wrappedDistanceBetween } from "../../core/WorldWrap.js";
@@ -81,6 +82,13 @@ export function spawnPeacefulMarker(ctx, type, options = {}) {
     label: options.label,
   };
 
+  // Find a clear approach for the whole interaction circle near buildings.
+  const world = ctx.game.worldMap?.activeWorldId;
+  for (let n=1; n<=12 && courtyardPositionBlocked(marker.x,marker.y,marker.radius,world); n++) {
+    const direction=angle+n*Math.PI/6;
+    marker.x=ctx.game.player.position.x+Math.cos(direction)*distance;
+    marker.y=ctx.game.player.position.y+Math.sin(direction)*distance;
+  }
   ctx.state.markers.push(marker);
   ctx.game.feedback.spawnBurst?.(marker.x, marker.y, options.sparkColor ?? "#ffe09a", 8);
   return marker;

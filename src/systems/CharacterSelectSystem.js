@@ -34,7 +34,7 @@ export class CharacterSelectSystem {
         const portrait = document.createElement("canvas");
         portrait.width = 260;
         portrait.height = 311;
-        portrait.getContext("2d").drawImage(image, 497, 0, 260, 311, 0, 0, 260, 311);
+        portrait.getContext("2d").drawImage(image, 451, 0, 348, 417, 0, 0, 260, 311);
         this.previews[spriteSetId] = portrait;
       };
     } else this.previews[spriteSetId] = image;

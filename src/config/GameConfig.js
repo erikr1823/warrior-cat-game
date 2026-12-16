@@ -32,11 +32,11 @@ export const GameConfig = {
     activeSpriteSet: "bramblepaw",
     spriteSets: {
       ...Object.fromEntries(["odin", "bramblepaw"].map(id => [id, {
-        name: id === "odin" ? "Odin" : "Bramblepaw",
-        sheet: "./src/assets/" + id + ".png",
-        preview: "./src/assets/" + id + ".png",
-        frameWidth: 55, frameHeight: 66, framesPerDirection: 4,
-        directionRows: { down: 0, left: 1, right: 2, up: 3 },
+        name: id === "odin" ? "Odin" : "Bruce",
+        sheet: "./src/assets/patrol/" + (id === "odin" ? "odin" : "bruce") + ".webp",
+        preview: "./src/assets/patrol/" + (id === "odin" ? "odin" : "bruce") + ".webp",
+        heroId: id, frameWidth: 104, frameHeight: 80, framesPerDirection: 4,
+        directionRows: { down: 0, left: 1, right: 1, up: 2 },
         painted: true,
       }])),
       puzas: {
@@ -308,13 +308,13 @@ export const GameConfig = {
     knockbackFriction: 8,
   },
   spawn: {
-    baseInterval: 1.32,
+    baseInterval: 1.16,
     padding: 170,
     minSpawnDistance: 190,
     maxEnemies: 110,
     maxEnemyDelay: 0.35,
     warmupDuration: 30,
-    warmupIntervalMultiplier: 1.6,
+    warmupIntervalMultiplier: 1.1,
   },
   bosses: {
     // Skeleton Captain only — see src/config/EnemyRoster.md and BossDirector.js

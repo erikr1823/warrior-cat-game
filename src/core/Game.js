@@ -469,27 +469,13 @@ export class Game {
   updateMerchantShop(deltaTime) {
     this.feedback.update(deltaTime);
 
-    const choice = this.ui.getClickedMerchantChoice(this.input);
-
-    if (choice >= 0) {
-      const offer = this.merchantOffers?.[choice];
-
-      if (offer && applyMerchantOffer(this, offer)) {
-        this.questSystem?.onMerchantPurchase(offer.cost ?? 0);
-        offer.canAfford = false;
-        offer.purchased = true;
-      }
-    } else {
-      const keyboardChoice = this.input.getChoicePressed();
-
-      if (keyboardChoice >= 0) {
-        const offer = this.merchantOffers?.[keyboardChoice];
-
-        if (offer && applyMerchantOffer(this, offer)) {
-          offer.canAfford = false;
-          offer.purchased = true;
-        }
-      }
+    const clicked = this.ui.getClickedMerchantChoice(this.input);
+    const choice = clicked >= 0 ? clicked : this.input.getChoicePressed();
+    const selected = this.merchantOffers?.[choice];
+    if (selected && applyMerchantOffer(this, selected)) {
+      this.questSystem?.onMerchantPurchase(selected.cost);
+      selected.canAfford = false;
+      selected.purchased = true;
     }
 
     for (const offer of this.merchantOffers ?? []) {
@@ -1161,7 +1147,7 @@ export class Game {
     }
 
     if (this.state === "chestReward") {
-      this.ui.drawChestReward(this.chestReward, this.chestAnimation);
+      this.ui.drawChestReward(this.chestReward, this.chestAnimation, this.input);
     }
 
     if (this.state === "merchantShop") {

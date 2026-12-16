@@ -1,15 +1,21 @@
 import { GameConfig } from "../config/GameConfig.js";
 
+const SCORE = {
+  castleCourtyard: "hope", summerForest: "fairy", moonlitForest: "heart",
+  ancientCrypt: "labyrinth", graveyard: "final", cursedRuins: "heavy",
+  royalArchive: "house", plagueVault: "hard", frostBarrow: "winter",
+  boneCrypt: "depths", fallenParade: "heavy", pixelCrawler: "house", unwritten: "final",
+};
+
 export class AudioSystem {
   constructor() {
     this.context = null;
     this.muted = false;
     this.masterVolume = 1;
     this.shootCooldown = 0;
-    this.music = new Audio(GameConfig.audio.music.menu);
-    this.music.loop = true;
-    this.music.preload = "auto";
-    this.musicStarted = false;
+    this.tracks = new Map();
+    this.failed = new Set();
+    this.lastMix = performance.now();
     this.musicState = "menu";
   }
 
@@ -42,36 +48,55 @@ export class AudioSystem {
   }
 
   ensureMusic() {
-    if (this.muted || this.masterVolume <= 0 || this.musicStarted) {
-      return;
-    }
-
-    this.musicStarted = true;
-    this.applyMusicVolume();
-    this.music.play().catch(() => {
-      this.musicStarted = false;
-    });
+    const slot = this.tracks.get(this.musicState);
+    if (!slot || this.muted || !this.masterVolume || slot.pending ||
+        !slot.audio.paused || performance.now() < slot.retryAt) return;
+    slot.pending = true;
+    slot.audio.play().catch(() => {
+      slot.retryAt = performance.now() + 400;
+    }).finally(() => { slot.pending = false; });
   }
 
-  syncMusicState(state) {
-    const isMenuMusic =
-      state === "menu" ||
-      state === "shop";
-
-    const nextState = isMenuMusic ? "menu" : "gameplay";
-    if (this.musicState === nextState) {
-      this.applyMusicVolume();
-      return;
+  syncMusicState(state, game) {
+    const now = performance.now();
+    const step = Math.min(0.12, Math.max(0, (now - this.lastMix) / 1000));
+    this.lastMix = now;
+    const home = state === "menu" || state === "warriorsDen" || state === "shop" || state === "gameOver";
+    const world = game?.cachedRenderWorld?.id ?? game?.worldMap?.activeWorldId;
+    const floor = home ? "menu" : SCORE[world] ?? "hope";
+    let key = !home && game?.enemies.some(e => e.isBoss && !e.isDead) ? "boss" : floor;
+    if (this.failed.has(key)) key = this.failed.has(floor) ? "menu" : floor;
+    if (!this.tracks.has(key)) {
+      const audio = new Audio(key === "menu" ? GameConfig.audio.music.menu :
+        new URL("../assets/audio/patrol/" + key + ".mp3", import.meta.url).href);
+      audio.loop = true;
+      audio.volume = 0;
+      audio.addEventListener("error", () => this.failed.add(key), {once:true});
+      this.tracks.set(key, { audio, gain:0, pending:false, retryAt:0 });
     }
-
-    this.musicState = nextState;
+    this.musicState = key;
+    this.ensureMusic();
+    // Keep the outgoing track audible while the next track buffers.
+    const current = this.tracks.get(key).audio;
+    if (current.readyState < 2 && !this.muted && this.masterVolume && !current.error) return;
+    for (const [name,slot] of this.tracks) {
+      slot.gain = name === key ? Math.min(1,slot.gain+step) : Math.max(0,slot.gain-step);
+      if (!slot.gain && name !== key) {
+        slot.audio.pause();
+        // A boss interrupts the floor track. Keep its playhead for the return.
+        if (name !== floor && name !== "menu") this.tracks.delete(name);
+      }
+    }
     this.applyMusicVolume();
   }
 
   applyMusicVolume() {
     const config = GameConfig.audio.music;
-    const base = this.musicState === "menu" ? config.volume : config.gameplayVolume;
-    this.music.volume = this.getEffectiveVolume(base);
+    for (const [key,slot] of this.tracks) {
+      const base = key === "menu" ? config.volume : config.gameplayVolume;
+      const volume = this.getEffectiveVolume(base) * slot.gain;
+      if (slot.audio.volume !== volume) slot.audio.volume = volume;
+    }
   }
 
   getEffectiveVolume(baseVolume) {

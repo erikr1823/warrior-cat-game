@@ -18,7 +18,8 @@ export class Spawner {
   constructor(camera) {
     this.camera = camera;
     this.spawnTimer = 0;
-    this.nextPack = 76;
+    this.nextPack = 7;
+    this.followUp = null;
     this.spawnPadding = GameConfig.spawn.padding;
     this.minSpawnDistance = GameConfig.spawn.minSpawnDistance;
     this.waveDirector = new WaveDirector();
@@ -28,7 +29,8 @@ export class Spawner {
 
   reset() {
     this.spawnTimer = 0;
-    this.nextPack = 76;
+    this.nextPack = 7;
+    this.followUp = null;
     this.waveDirector.reset();
     this.bossDirector.reset();
     this.runDirector.reset();
@@ -40,8 +42,15 @@ export class Spawner {
     this.bossDirector.update(deltaTime, game);
     this.runDirector.update(deltaTime, game);
     if (game.survivalTime >= this.nextPack) {
-      this.spawnFlank(game);
-      this.nextPack = game.survivalTime + Math.max(12, 21 - game.survivalTime / 60);
+      const horizontal = Math.random() < 0.5;
+      this.spawnFlank(game, horizontal);
+      this.nextPack = game.survivalTime + Math.max(12, 17 - game.survivalTime / 90);
+      if (game.survivalTime >= 45 && Math.random() < 0.60) {
+        this.followUp = { at: game.survivalTime + 3.5, horizontal: !horizontal };
+      }
+    } else if (this.followUp && game.survivalTime >= this.followUp.at) {
+      if (!game.enemies.some(e => e.isBoss && !e.isDead)) this.spawnFlank(game, this.followUp.horizontal, 3);
+      this.followUp = null;
     }
     this.spawnTimer -= deltaTime;
 
@@ -61,12 +70,10 @@ export class Spawner {
 
   // A broken line presses in from one side. Keep an escape gap, skip dense
   // battles, and never clamp the formation back onto the visible playfield.
-  spawnFlank(game) {
+  spawnFlank(game, horizontal, size = Math.min(11, 4 + Math.floor(game.survivalTime / 75))) {
     if (game.enemies.length >= GameConfig.spawn.maxEnemies * 0.65) return;
     const camera = game.camera;
-    const horizontal = Math.random() < 0.5;
     const side = Math.random() < 0.5 ? -1 : 1;
-    const size = Math.min(11, 4 + Math.floor(game.survivalTime / 75));
     const gap = Math.floor(size / 2);
     const drift = randomBetween(-100, 100);
     for (let i=0; i<=size && game.enemies.length<GameConfig.spawn.maxEnemies; i++) {

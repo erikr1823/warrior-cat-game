@@ -1,12 +1,14 @@
 // Art is loaded once per browser session. Keep existing visuals until each sheet is ready.
-function image(name) {
+function image(name, extension = ".png") {
   const img = new Image();
-  img.src = new URL(name + ".png", import.meta.url).href;
+  img.src = new URL(name + extension, import.meta.url).href;
   return img;
 }
 
 export const ground = image("ground");
+export const meadow = image("meadow", ".webp");
 const sheets = {
+  meadow,
   wood: image("wood"), dungeon: image("dungeon"),
   beasts: image("beasts"), fiends: image("fiends"), relics: image("relics"),
 };

@@ -13,7 +13,7 @@ import {
 import { wrapWorldPosition } from "../core/WorldWrap.js";
 import { renderCourtyardChunk } from "../assets/CourtyardTerrain.js";
 import { drawEnvironmentAsset, paintedProps, getEnvironmentAsset } from "../assets/environment/EnvironmentAssets.js";
-import { COURTYARD_LAYOUT } from "../assets/environment/courtyard/CourtyardLayout.js";
+import { visibleCourtyard } from "../assets/environment/courtyard/CourtyardLayout.js";
 
 const DEFAULT_DECORATION_TYPES = ["rock", "bone", "grassPatch", "candle", "ruin"];
 const COURTYARD_CHUNK_ASSETS = {
@@ -267,14 +267,7 @@ export class WorldMap {
   }
 
   generateChunkDecorations(chunkX, chunkY) {
-    if (this.activeWorldId === "castleCourtyard") {
-      const centerX = chunkX * this.chunkSize + this.chunkSize * 0.5;
-      const centerY = chunkY * this.chunkSize + this.chunkSize * 0.5;
-
-      if (Math.hypot(centerX, centerY) < 1280) {
-        return [];
-      }
-    }
+    if (this.activeWorldId === "castleCourtyard") return [];
 
     const rand = mulberry32(hashTile(chunkX, chunkY) ^ 0x9e3779b9);
     const env = getBiomeEnvironment(this.activeWorldId);
@@ -488,7 +481,7 @@ export class WorldMap {
     if (this.usesCourtyardTerrain()) {
       const pad = 920;
 
-      for (const place of COURTYARD_LAYOUT) {
+      for (const place of visibleCourtyard(camera)) {
         const screenX = (place.x - camera.position.x) * zoom;
         const screenY = (place.y - camera.position.y) * zoom;
 

@@ -1,4 +1,4 @@
-import { drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
+import { drawEncounter, drawTreasure, drawMarketNotice, drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
 import { clamp, formatTime } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
@@ -719,6 +719,9 @@ export class UISystem {
   }
 
   drawRunEventNotification(notification, y = null) {
+    if (/merchant|whiskers/i.test([notification?.title,notification?.subtitle,notification?.text].join(" "))) {
+      return drawMarketNotice(this, notification, y ?? this.hudLayout.eventY);
+    }
     drawEventBanner(
       this.context,
       this.width,
@@ -857,253 +860,56 @@ export class UISystem {
     return input.isMouseOver(this.chestContinueButton);
   }
 
-  drawMerchantShop(offers = [], game = null, input = null) {
-    if (!offers?.length) {
-      return;
-    }
-
-    const coins = game?.coins ?? 0;
-    this.layoutMerchantChoiceCards(offers);
-    const ctx = this.context;
-
-    ctx.save();
-    ctx.fillStyle = "rgba(5, 6, 9, 0.78)";
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 300;
-
-    drawPanel(ctx, panelX, panelY, 1300, 600, {
-      fillStyle: UITheme.colors.panelBg,
-      borderColor: "#ffe09a",
-      borderWidth: 3,
-      radius: 14,
+  drawMerchantShop(offers = [], game, input = null) {
+    if (!offers?.length) return;
+    const items = offers.map(offer => {
+      const affordable = canAffordOffer(game, offer.cost);
+      const disabled = offer.purchased || !canPurchaseOffer(game, offer);
+      return {
+        ...offer, disabled, description: enrichOfferDescription(offer),
+        tag: offer.rarity.toUpperCase(), tint: getRarityColor(offer.rarity),
+        note: !affordable ? "Need " + (offer.cost - game.coins) + " more" :
+          disabled ? "No eligible upgrade" : "Select to buy",
+      };
     });
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.title;
-    drawTextOutline(ctx, "Whiskers the Wandering Merchant", this.width / 2, panelY + 36, {
-      fillStyle: "#ffe09a",
-      align: "center",
+    const result = drawEncounter(this, items, input, {
+      kicker: "W H I S K E R S", title: "Wandering Merchant", merchant: true,
+      subtitle: game.coins + " memory coins available", leave: "Leave shop",
     });
-
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.fillText("Trade memory coins for curios", this.width / 2, panelY + 96);
-    ctx.fillStyle = UITheme.colors.accent;
-    ctx.fillText(`${GameIdentity.memoryCoinLabel}: ${coins}`, this.width / 2, panelY + 124);
-
-    offers.forEach((offer, index) => {
-      const card = this.merchantChoiceCards[index];
-      const affordable =
-        !offer.purchased && canAffordOffer(game, offer.cost) && canPurchaseOffer(game, offer);
-      const hovered = affordable && (input?.isMouseOver(card) ?? false);
-      this.drawOfferCard(offer, card, index, hovered, affordable, offer.purchased);
-    });
-
-    const skip = this.merchantSkipButton;
-    drawThemeButton(ctx, skip, {
-      hovered: input?.isMouseOver(skip) ?? false,
-      fontStyle: UITheme.fonts.button,
-    });
-
-    ctx.restore();
+    this.merchantChoiceCards = result.cards;
+    this.merchantSkipButton = result.skip;
   }
 
   drawShrineChoice(blessings = [], input = null) {
-    if (!blessings?.length) {
-      return;
-    }
-
-    this.layoutShrineChoiceCards(blessings);
-    const ctx = this.context;
-
-    ctx.save();
-    ctx.fillStyle = "rgba(5, 6, 9, 0.78)";
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 300;
-
-    drawPanel(ctx, panelX, panelY, 1300, 600, {
-      fillStyle: UITheme.colors.panelBg,
-      borderColor: "#b06cff",
-      borderWidth: 3,
-      radius: 14,
-    });
-
-    ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.title;
-    drawTextOutline(ctx, "Ancient Shrine", this.width / 2, panelY + 36, {
-      fillStyle: "#b06cff",
-      align: "center",
-    });
-
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.fillText("Choose one blessing — or walk away", this.width / 2, panelY + 100);
-
-    blessings.forEach((blessing, index) => {
-      const card = this.shrineChoiceCards[index];
-      const hovered = input?.isMouseOver(card) ?? false;
-      this.drawBlessingCard(blessing, card, index, hovered);
-    });
-
-    const skip = this.shrineSkipButton;
-    drawThemeButton(ctx, skip, {
-      hovered: input?.isMouseOver(skip) ?? false,
-      fontStyle: UITheme.fonts.button,
-    });
-
-    ctx.restore();
-  }
-
-  drawClanEncounter(encounterView, dialogueTime = 0, input = null) {
-    if (!encounterView?.choices?.length) {
-      return;
-    }
-
-    this.layoutClanEncounterCards(encounterView.choices);
-    const ctx = this.context;
-    const accent = encounterView.clanColor ?? "#ffe09a";
-    const charsPerSecond = GameConfig.clanEncounters?.dialogueCharsPerSecond ?? 42;
-    const revealedChars = Math.min(
-      encounterView.dialogue.length,
-      Math.floor(dialogueTime * charsPerSecond),
-    );
-    const dialogueText = encounterView.dialogue.slice(0, revealedChars);
-    const dialogueDone = revealedChars >= encounterView.dialogue.length;
-
-    ctx.save();
-    ctx.fillStyle = "rgba(5, 6, 9, 0.82)";
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 320;
-    const panelWidth = 1300;
-    const panelHeight = 660;
-
-    drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
-      fillStyle: UITheme.colors.panelBg,
-      borderColor: accent,
-      borderWidth: 4,
-      radius: 14,
-    });
-
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = 0.18;
-    ctx.fillRect(panelX + 24, panelY + 24, panelWidth - 48, 56);
-    ctx.globalAlpha = 1;
-
-    const portraitX = panelX + 90;
-    const portraitY = panelY + 110;
-    ctx.beginPath();
-    ctx.arc(portraitX, portraitY, 54, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = accent;
-    ctx.stroke();
-    ctx.font = UITheme.fonts.titleSmall;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    drawTextOutline(ctx, encounterView.clanIcon ?? "✦", portraitX, portraitY, {
-      fillStyle: accent,
-      align: "center",
-      baseline: "middle",
-    });
-
-    ctx.textBaseline = "top";
-    ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.heading;
-    drawTextShadow(ctx, encounterView.leaderName ?? "Clan Leader", panelX + 170, panelY + 88, {
-      fillStyle: UITheme.colors.textPrimary,
-    });
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = accent;
-    ctx.fillText(encounterView.clanName ?? "", panelX + 170, panelY + 124);
-
-    ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.titleSmall;
-    drawTextOutline(ctx, encounterView.title ?? "Clan Encounter", this.width / 2, panelY + 36, {
-      fillStyle: accent,
-      align: "center",
-    });
-
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.textAlign = "left";
-    this.drawWrappedText(
-      dialogueText + (dialogueDone ? "" : "▌"),
-      panelX + 170,
-      panelY + 168,
-      panelWidth - 220,
-      26,
-      4,
-    );
-
-    if (dialogueDone) {
-      encounterView.choices.forEach((choice, index) => {
-        const card = this.clanEncounterChoiceCards[index];
-        const hovered = input?.isMouseOver(card) ?? false;
-        this.drawClanEncounterChoiceCard(choice, card, index, hovered, accent);
-      });
-    }
-
-    ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText(
-      dialogueDone ? "Choose your response" : "Listen to the clan leader...",
-      this.width / 2,
-      panelY + panelHeight - 24,
-    );
-
-    ctx.restore();
-  }
-
-  layoutClanEncounterCards(choices) {
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 320;
-    const cardWidth = 390;
-    const cardHeight = 250;
-    const gap = 34;
-
-    this.clanEncounterChoiceCards = choices.map((_, index) => ({
-      x: panelX + 34 + index * (cardWidth + gap),
-      y: panelY + 300,
-      width: cardWidth,
-      height: cardHeight,
+    if (!blessings?.length) return;
+    const items = blessings.map(b => ({
+      ...b, tag: "BLESSING", tint: getRarityColor(b.rarity ?? "rare"),
     }));
+    const result = drawEncounter(this, items, input, {
+      kicker: "A N C I E N T   S H R I N E", title: "Choose a blessing",
+      subtitle: "Each blessing comes at a price.", leave: "Walk away",
+    });
+    this.shrineChoiceCards = result.cards;
+    this.shrineSkipButton = result.skip;
   }
 
-  drawClanEncounterChoiceCard(choice, card, index, hovered, accent) {
-    const ctx = this.context;
+  drawDialogue(view, time, input, choices, speaker, title) {
+    const length = Math.floor(time * (GameConfig.clanEncounters?.dialogueCharsPerSecond ?? 42));
+    const dialogue = view.dialogue ?? "";
+    const done = length >= dialogue.length;
+    const items = done ? choices.map(c => ({
+      ...c, tag: "RESPONSE", tint: view.clanColor, name: c.label,
+      note: c.note ?? summarizeChoiceEffects(c),
+    })) : [];
+    return drawEncounter(this, items, input, {
+      title, kicker: speaker, subtitle: dialogue.slice(0, length) + (done ? "" : "▌"),
+    }).cards;
+  }
 
-    drawPanel(ctx, card.x, card.y, card.width, card.height, {
-      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
-      borderColor: hovered ? accent : UITheme.colors.borderSoft,
-      borderWidth: hovered ? 3 : 2,
-      radius: 12,
-    });
-
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = accent;
-    ctx.fillText(`${index + 1}`, card.x + 18, card.y + 16);
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.fillText(choice.label, card.x + 40, card.y + 12);
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    this.drawWrappedText(choice.description, card.x + 20, card.y + 56, card.width - 40, 22, 4);
-
-    const preview = summarizeChoiceEffects(choice);
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = UITheme.colors.textMuted;
-    this.drawWrappedText(preview, card.x + 20, card.y + card.height - 72, card.width - 40, 18, 2);
+  drawClanEncounter(view, time = 0, input = null) {
+    if (!view) return;
+    this.clanEncounterChoiceCards = this.drawDialogue(view, time, input, view.choices,
+      [view.leaderName,view.clanName].filter(Boolean).join("   ·   "), view.title ?? "Clan Encounter");
   }
 
   getClickedClanEncounterChoice(input) {
@@ -1116,144 +922,14 @@ export class UISystem {
     return -1;
   }
 
-  drawRescueChoice(eventView, dialogueTime = 0, input = null) {
-    if (!eventView) {
-      return;
-    }
-
-    this.layoutRescueChoiceCards();
-    const ctx = this.context;
-    const accent = eventView.clanColor ?? "#ffe09a";
-    const charsPerSecond = GameConfig.clanEncounters?.dialogueCharsPerSecond ?? 42;
-    const revealedChars = Math.min(eventView.dialogue.length, Math.floor(dialogueTime * charsPerSecond));
-    const dialogueText = eventView.dialogue.slice(0, revealedChars);
-    const dialogueDone = revealedChars >= eventView.dialogue.length;
-
-    ctx.save();
-    ctx.fillStyle = "rgba(5, 6, 9, 0.82)";
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const panelX = this.width / 2 - 520;
-    const panelY = this.height / 2 - 280;
-    const panelWidth = 1040;
-    const panelHeight = 560;
-
-    drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
-      fillStyle: UITheme.colors.panelBg,
-      borderColor: accent,
-      borderWidth: 4,
-      radius: 14,
-    });
-
-    ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.titleSmall;
-    drawTextOutline(ctx, eventView.title ?? "Cat Rescue", this.width / 2, panelY + 36, {
-      fillStyle: accent,
-      align: "center",
-    });
-
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    ctx.fillText(eventView.subtitle ?? "", this.width / 2, panelY + 72);
-
-    const portraitX = panelX + 90;
-    const portraitY = panelY + 130;
-    ctx.beginPath();
-    ctx.arc(portraitX, portraitY, 54, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = accent;
-    ctx.stroke();
-    ctx.font = UITheme.fonts.titleSmall;
-    ctx.fillStyle = accent;
-    ctx.fillText("🐾", portraitX, portraitY + 4);
-
-    ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    const catName = eventView.cat?.name ?? "Unknown Cat";
-    ctx.fillText(catName, panelX + 170, panelY + 118);
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText(
-      `${eventView.clanName ?? ""} · ${eventView.cat?.bonusLabel ?? ""}`,
-      panelX + 170,
-      panelY + 142,
-    );
-
-    ctx.font = UITheme.fonts.body;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    this.drawWrappedText(
-      dialogueText + (dialogueDone ? "" : "▌"),
-      panelX + 48,
-      panelY + 200,
-      panelWidth - 96,
-      26,
-      5,
-    );
-
-    if (dialogueDone) {
-      const choices = [
-        { label: eventView.rescueLabel ?? "Rescue", description: `Bring ${catName} safely back to the den.` },
-        { label: eventView.leaveLabel ?? "Leave", description: "Continue the patrol without intervening." },
-      ];
-
-      choices.forEach((choice, index) => {
-        const card = this.rescueChoiceCards[index];
-        const hovered = input?.isMouseOver(card) ?? false;
-        this.drawRescueChoiceCard(choice, card, index, hovered, accent);
-      });
-    }
-
-    ctx.textAlign = "center";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText(
-      dialogueDone ? "Choose your response (1 / 2)" : "Listen to the plea for help...",
-      this.width / 2,
-      panelY + panelHeight - 24,
-    );
-
-    ctx.restore();
-  }
-
-  layoutRescueChoiceCards() {
-    const panelX = this.width / 2 - 520;
-    const panelY = this.height / 2 - 280;
-    const cardWidth = 460;
-    const cardHeight = 120;
-    const gap = 24;
-
-    this.rescueChoiceCards = [0, 1].map((index) => ({
-      x: panelX + 48 + index * (cardWidth + gap),
-      y: panelY + 380,
-      width: cardWidth,
-      height: cardHeight,
-    }));
-  }
-
-  drawRescueChoiceCard(choice, card, index, hovered, accent) {
-    const ctx = this.context;
-
-    drawPanel(ctx, card.x, card.y, card.width, card.height, {
-      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
-      borderColor: hovered ? accent : UITheme.colors.borderSoft,
-      borderWidth: hovered ? 3 : 2,
-      radius: 12,
-    });
-
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = accent;
-    ctx.fillText(`${index + 1}`, card.x + 18, card.y + 16);
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.fillText(choice.label, card.x + 40, card.y + 12);
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    this.drawWrappedText(choice.description, card.x + 20, card.y + 48, card.width - 40, 22, 2);
+  drawRescueChoice(view, time = 0, input = null) {
+    if (!view) return;
+    const cat = view.cat?.name ?? "Unknown Cat";
+    this.rescueChoiceCards = this.drawDialogue(view, time, input, [
+      {artIndex: 3, label: view.rescueLabel ?? "Rescue", description: "Bring " + cat + " safely back to the den.",
+        note: view.cat?.bonusLabel ?? "A new friend joins the den"},
+      {artIndex: 6, label: view.leaveLabel ?? "Leave", description: "Continue the patrol without intervening.", note: "No change"},
+    ], [cat,view.clanName,view.subtitle].filter(Boolean).join("   ·   "), view.title ?? "Cat Rescue");
   }
 
   getClickedRescueChoice(input) {
@@ -1264,117 +940,6 @@ export class UISystem {
     }
 
     return -1;
-  }
-
-  layoutMerchantChoiceCards(offers) {
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 300;
-    const cardWidth = 390;
-    const cardHeight = 340;
-    const gap = 34;
-
-    this.merchantChoiceCards = offers.map((_, index) => ({
-      x: panelX + 34 + index * (cardWidth + gap),
-      y: panelY + 160,
-      width: cardWidth,
-      height: cardHeight,
-    }));
-
-    this.merchantSkipButton = {
-      x: this.width / 2 - 180,
-      y: panelY + 520,
-      width: 360,
-      height: 56,
-      label: "LEAVE SHOP",
-    };
-  }
-
-  layoutShrineChoiceCards(blessings) {
-    const panelX = this.width / 2 - 650;
-    const panelY = this.height / 2 - 300;
-    const cardWidth = 390;
-    const cardHeight = 360;
-    const gap = 34;
-
-    this.shrineChoiceCards = blessings.map((_, index) => ({
-      x: panelX + 34 + index * (cardWidth + gap),
-      y: panelY + 150,
-      width: cardWidth,
-      height: cardHeight,
-    }));
-
-    this.shrineSkipButton = {
-      x: this.width / 2 - 180,
-      y: panelY + 530,
-      width: 360,
-      height: 56,
-      label: "WALK AWAY",
-    };
-  }
-
-  drawOfferCard(offer, card, index, hovered, affordable, purchased) {
-    const ctx = this.context;
-    const accent = getRarityColor(offer.rarity ?? "common");
-
-    drawPanel(ctx, card.x, card.y, card.width, card.height, {
-      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
-      borderColor: purchased ? UITheme.colors.textMuted : accent,
-      borderWidth: 2,
-      radius: 12,
-    });
-
-    ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = accent;
-    ctx.fillText(String(offer.rarity ?? "common").toUpperCase(), card.x + 20, card.y + 16);
-    ctx.font = UITheme.fonts.heading;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.fillText(`${offer.icon ?? "★"} ${offer.name}`, card.x + 20, card.y + 42);
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-    this.drawWrappedText(enrichOfferDescription(offer), card.x + 20, card.y + 88, card.width - 40, 22, 4);
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillStyle = affordable ? UITheme.colors.accent : UITheme.colors.textMuted;
-    ctx.fillText(`${offer.cost} ${GameIdentity.memoryCoinLabel}`, card.x + 20, card.y + card.height - 52);
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = purchased
-      ? UITheme.colors.success
-      : affordable
-        ? UITheme.colors.textPrimary
-        : UITheme.colors.textMuted;
-    ctx.fillText(
-      purchased ? "PURCHASED" : affordable ? `CLICK TO BUY (${index + 1})` : "CANNOT AFFORD",
-      card.x + 20,
-      card.y + card.height - 28,
-    );
-  }
-
-  drawBlessingCard(blessing, card, index, hovered) {
-    const ctx = this.context;
-    const accent = getRarityColor(blessing.rarity ?? "rare");
-
-    drawPanel(ctx, card.x, card.y, card.width, card.height, {
-      fillStyle: hovered ? "rgba(20, 24, 32, 0.96)" : UITheme.colors.panelBgLight,
-      borderColor: accent,
-      borderWidth: 2,
-      radius: 12,
-    });
-
-    ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = accent;
-    ctx.fillText(String(blessing.rarity ?? "rare").toUpperCase(), card.x + 20, card.y + 16);
-    ctx.font = UITheme.fonts.heading;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.fillText(`${blessing.icon ?? "✦"} ${blessing.name}`, card.x + 20, card.y + 42);
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillStyle = UITheme.colors.accentBright;
-    ctx.fillText(blessing.description, card.x + 20, card.y + 88);
-    ctx.fillStyle = "#ff8a7a";
-    this.drawWrappedText(`Risk: ${blessing.risk}`, card.x + 20, card.y + 150, card.width - 40, 22, 3);
-    ctx.font = UITheme.fonts.label;
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.fillText(`CHOOSE (${index + 1})`, card.x + 20, card.y + card.height - 28);
   }
 
   getClickedMerchantChoice(input) {
@@ -1413,187 +978,8 @@ export class UISystem {
     return input.isMouseOver(this.shrineSkipButton);
   }
 
-  drawChestReward(bundle, animation) {
-    if (!bundle?.rewards?.length || !animation) {
-      return;
-    }
-
-    const reward = bundle.rewards[bundle.revealIndex] ?? bundle.rewards[0];
-    const tierDef = bundle.tierDef;
-    const ctx = this.context;
-    const animationConfig = GameConfig.chests.animation;
-    const animScale = tierDef?.animationScale ?? 1;
-    const time = animation.time;
-    const centerX = this.width / 2;
-    const centerY = this.height / 2 - 40;
-    const inShake = time < animationConfig.shakeDuration;
-    const inBurst =
-      time >= animationConfig.shakeDuration &&
-      time < animationConfig.shakeDuration + animationConfig.burstDuration;
-    const inReveal = time >= animationConfig.revealDelay;
-    const accent = reward.accent ?? tierDef?.color ?? "#ffd27e";
-    const totalRewards = bundle.rewards.length;
-    const rewardIndex = bundle.revealIndex + 1;
-    const isEpicReward = reward.isEvolution || reward.isLegendary || reward.type === "buildEvolution";
-
-    ctx.save();
-    ctx.fillStyle = "rgba(5, 6, 9, 0.72)";
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    if (inBurst || inReveal) {
-      const burstProgress = inReveal
-        ? 1
-        : (time - animationConfig.shakeDuration) / animationConfig.burstDuration;
-      const radius = (120 + burstProgress * (isEpicReward ? 560 : 420)) * animScale;
-      const alpha = inReveal ? (isEpicReward ? 0.34 : 0.22) : 0.55 * (1 - burstProgress * 0.35);
-      const burst = ctx.createRadialGradient(centerX, centerY + 40, 20, centerX, centerY + 40, radius);
-
-      if (isEpicReward) {
-        burst.addColorStop(0, `rgba(255, 244, 220, ${alpha})`);
-        burst.addColorStop(0.25, `rgba(185, 140, 255, ${alpha * 0.85})`);
-        burst.addColorStop(0.55, `rgba(255, 207, 115, ${alpha * 0.65})`);
-        burst.addColorStop(1, "rgba(255, 140, 72, 0)");
-      } else {
-        burst.addColorStop(0, `rgba(255, 244, 220, ${alpha})`);
-        burst.addColorStop(0.35, `rgba(255, 207, 115, ${alpha * 0.75})`);
-        burst.addColorStop(1, "rgba(255, 140, 72, 0)");
-      }
-
-      ctx.fillStyle = burst;
-      ctx.fillRect(0, 0, this.width, this.height);
-    }
-
-    const shakeX = inShake ? Math.sin(time * 48) * (8 + time * 10) : 0;
-    const shakeY = inShake ? Math.cos(time * 62) * (4 + time * 6) : 0;
-    const chestWidth = 180 * animScale;
-    const chestHeight = 150 * animScale;
-    const chestX = centerX - chestWidth / 2 + shakeX;
-    const chestY = centerY - chestHeight / 2 + 40 + shakeY;
-
-    ctx.fillStyle = "#6b3f22";
-    ctx.fillRect(chestX, chestY + 52, chestWidth, 72);
-    ctx.fillStyle = "#8f5528";
-    ctx.fillRect(chestX, chestY + 52, chestWidth, 18);
-    ctx.fillStyle = inReveal ? accent : tierDef?.color ?? "#ffd27e";
-    ctx.fillRect(chestX - 8, chestY + 18, chestWidth + 16, 44);
-    ctx.strokeStyle = "#fff4dc";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(chestX - 8, chestY + 18, chestWidth + 16, 44);
-    ctx.fillStyle = "#fff4dc";
-    ctx.beginPath();
-    ctx.arc(centerX + shakeX, chestY + 40 + shakeY, 14 * animScale, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (inReveal) {
-      const panelX = centerX - 420;
-      const panelY = centerY - 260;
-      const panelWidth = 840;
-      const panelHeight = isEpicReward ? 560 : 520;
-
-      drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
-        fillStyle: isEpicReward ? "rgba(18, 12, 28, 0.97)" : UITheme.colors.panelBg,
-        borderColor: accent,
-        borderWidth: isEpicReward ? 4 : 3,
-      });
-
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.font = UITheme.fonts.label;
-      ctx.fillStyle = getRarityColor(reward.rarity ?? tierDef?.rarity ?? "common");
-      ctx.fillText(
-        totalRewards > 1
-          ? `${tierDef?.name ?? "Chest"} · Reward ${rewardIndex}/${totalRewards}`
-          : tierDef?.name ?? "Chest",
-        centerX,
-        panelY + 18,
-      );
-
-      const headlineText = reward.isEvolution
-        ? "TALE REWRITTEN!"
-        : reward.isLegendary
-          ? "LEGEND AWAKENS!"
-          : reward.type === "buildEvolution"
-            ? "RELIC EVOLUTION!"
-            : "CATALOG OPENED!";
-      ctx.font = isEpicReward ? UITheme.fonts.title : UITheme.fonts.titleSmall;
-      drawTextOutline(ctx, headlineText, centerX, panelY + 36, {
-        fillStyle: accent,
-        align: "center",
-      });
-
-      ctx.font = UITheme.fonts.titleSmall;
-      drawTextShadow(ctx, reward.title, centerX, panelY + 112, {
-        fillStyle: UITheme.colors.textPrimary,
-        align: "center",
-      });
-
-      const iconPulse = isEpicReward ? 1 + Math.sin(time * 10) * 0.08 : 1;
-      ctx.save();
-      ctx.translate(centerX, panelY + 224);
-      ctx.scale(iconPulse, iconPulse);
-      ctx.font = UITheme.fonts.title;
-      drawTextOutline(ctx, reward.icon ?? "★", 0, 0, {
-        fillStyle: accent,
-        align: "center",
-        baseline: "middle",
-      });
-      ctx.restore();
-
-      ctx.font = UITheme.fonts.titleSmall;
-      drawTextShadow(ctx, reward.name, centerX, panelY + (isEpicReward ? 268 : 252), {
-        fillStyle: UITheme.colors.textPrimary,
-        align: "center",
-      });
-
-      ctx.font = UITheme.fonts.heading;
-      drawTextShadow(ctx, reward.headline, centerX, panelY + (isEpicReward ? 334 : 316), {
-        fillStyle: UITheme.colors.accent,
-        align: "center",
-      });
-
-      ctx.font = UITheme.fonts.body;
-      ctx.fillStyle = UITheme.colors.textSecondary;
-      this.drawWrappedText(
-        reward.description,
-        centerX - 320,
-        panelY + (isEpicReward ? 392 : 372),
-        640,
-        26,
-        4,
-      );
-
-      const buttonWidth = 520;
-      const buttonHeight = 64;
-      const buttonX = centerX - buttonWidth / 2;
-      const buttonY = panelY + panelHeight - 92;
-      const continueLabel =
-        bundle.revealIndex < totalRewards - 1
-          ? `SPACE OR CLICK — NEXT (${rewardIndex}/${totalRewards})`
-          : "SPACE OR CLICK TO CONTINUE";
-
-      this.chestContinueButton = {
-        x: buttonX,
-        y: buttonY,
-        width: buttonWidth,
-        height: buttonHeight,
-        label: continueLabel,
-      };
-
-      drawThemeButton(ctx, this.chestContinueButton, {
-        hovered: true,
-        fontStyle: UITheme.fonts.button,
-      });
-    } else {
-      this.chestContinueButton = null;
-      ctx.textAlign = "center";
-      ctx.font = UITheme.fonts.heading;
-      drawTextShadow(ctx, "Unfolding catalog...", centerX, centerY + 150, {
-        fillStyle: UITheme.colors.textPrimary,
-        align: "center",
-      });
-    }
-
-    ctx.restore();
+  drawChestReward(bundle, animation, input = null) {
+    drawTreasure(this, bundle, animation, GameConfig.chests.animation, input);
   }
 
   consumeGameOverShopClick(input) {

@@ -174,7 +174,7 @@ function drawPlayerFront(ctx, cx, y, walk, showFace, facing = "down") {
   ctx.fill();
   ctx.restore();
 
-  // Bow is drawn as a runtime overlay in ArcherVisuals.js for Bramblepaw.
+  // Bow is drawn as a runtime overlay in ArcherVisuals.js for Bruce.
 }
 
 function drawPlayerBack(ctx, cx, y, walk) {

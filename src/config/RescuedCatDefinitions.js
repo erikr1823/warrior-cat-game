@@ -28,7 +28,7 @@ export const MAX_ACTIVE_HELPERS = 3;
 export const RESCUED_CAT_DEFINITIONS = {
   bramblepaw: {
     id: "bramblepaw",
-    name: "Bramblepaw",
+    name: "Bruce",
     clanId: "thunderClan",
     role: "apprentice",
     rarity: "common",

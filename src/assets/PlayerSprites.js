@@ -1,3 +1,4 @@
+import { heroFrame } from "./patrol/HeroAtlas.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getSpriteCache } from "./ProceduralSprites.js";
 
@@ -31,9 +32,7 @@ function loadSheetSpriteSet(spriteSetKey, spriteConfig, procedural) {
     const col = frameIndex % spriteConfig.framesPerDirection;
 
     if (spriteConfig.painted) {
-      // The center pose doubles as the passing frame between strides.
-      const x = [278, 627, 976][[0, 1, 2, 1][col]];
-      return { image: sheet, sx: x - 130, sy: row * 314, sw: 260, sh: 311 };
+      return heroFrame(sheet, spriteConfig, facing, row, col);
     }
     return {
       image: sheet,

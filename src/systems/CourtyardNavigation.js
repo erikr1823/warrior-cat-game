@@ -1,39 +1,7 @@
-import { COURTYARD_LAYOUT } from "../assets/environment/courtyard/CourtyardLayout.js";
-
-const BLOCKS = [];
-
-for (const place of COURTYARD_LAYOUT) {
-  if (!place.blocks) {
-    continue;
-  }
-
-  const flip = place.flip ? -1 : 1;
-
-  for (const block of place.blocks) {
-    if (block.type === "circle") {
-      BLOCKS.push({
-        type: "circle",
-        x: place.x + block.x * flip,
-        y: place.y + block.y,
-        r: block.r,
-      });
-      continue;
-    }
-
-    const width = block.w;
-    const localX = flip === -1 ? -(block.x + width) : block.x;
-    BLOCKS.push({
-      type: "rect",
-      x: place.x + localX,
-      y: place.y + block.y,
-      w: width,
-      h: block.h,
-    });
-  }
-}
+import { districtAt } from "../assets/environment/courtyard/CourtyardLayout.js";
 
 export function courtyardBlocksActive(worldId) {
-  return worldId === "castleCourtyard" && BLOCKS.length > 0;
+  return worldId === "castleCourtyard";
 }
 
 function pushFromRect(position, radius, rect) {
@@ -100,10 +68,12 @@ export function resolveCourtyardCircle(position, radius, worldId) {
     return false;
   }
 
+  const {blocks} = districtAt(position.x, position.y);
   let moved = false;
 
   for (let pass = 0; pass < 2; pass += 1) {
-    for (const block of BLOCKS) {
+    if (pass && !moved) break;
+    for (const block of blocks) {
       const hit = block.type === "circle"
         ? pushFromCircle(position, radius, block)
         : pushFromRect(position, radius, block);

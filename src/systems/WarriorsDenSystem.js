@@ -58,6 +58,7 @@ export class WarriorsDenSystem {
     this.width = width;
     this.height = height;
     this.activeTab = "overview";
+    this.showPath = false;
     this.tabButtons = [];
     this.upgradeButtons = [];
     this.metaUpgradeButtons = [];
@@ -83,6 +84,8 @@ export class WarriorsDenSystem {
 
   reset() {
     this.activeTab = "overview";
+    this.layout = hallLayout(this.width, this.height);
+    this.showPath = false;
     this.previousTab = "overview";
     this.scrollOffset = 0;
     this.purchaseFlash = { time: 0, label: "" };
@@ -91,7 +94,7 @@ export class WarriorsDenSystem {
 
   update(deltaTime, input, game) {
     this.purchaseFlash.time = Math.max(0, this.purchaseFlash.time - deltaTime);
-    this.layout = hallLayout(this.width, this.height);
+    this.layout = hallLayout(this.width, this.height, this.activeTab);
 
     if (this.activeTab !== this.previousTab) {
       this.tabFade = Math.max(0, this.tabFade - deltaTime * 4);
@@ -140,7 +143,9 @@ export class WarriorsDenSystem {
         this.merchantButtons = [];
         this.clanPickerButtons = [];
         this.clanRewardButtons = [];
+        this.showPath = false;
         this.activeTab = tab.id;
+        this.layout = hallLayout(this.width, this.height, this.activeTab);
         this.scrollOffset = 0;
         return "tab";
       }
@@ -149,7 +154,11 @@ export class WarriorsDenSystem {
     if (this.activeTab === "overview") {
       const { start: startRunButton, cards } = this.layout;
       this.startRunButton = startRunButton;
-      for (const card of cards) {
+      if (input.consumeUiClick(this.layout.info)) {
+        this.showPath = !this.showPath;
+        return null;
+      }
+      for (const card of this.showPath ? [] : cards) {
         if (input.consumeUiClick(card)) {
           saveData.startingWeapon = card.id;
           game.saveSystem.save(saveData);

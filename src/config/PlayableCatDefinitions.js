@@ -15,7 +15,7 @@ export const LEGACY_CHARACTER_IDS = new Set(["puzas", "kiki"]);
 export const PLAYABLE_CATS = [
   {
     id: "bramblepaw",
-    name: "Bramblepaw",
+    name: "Bruce",
     clanId: "thunderClan",
     rarity: "common",
     tagline: "E   Starfall   /   Piercing volley",

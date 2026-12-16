@@ -161,6 +161,15 @@ export class WeatherSystem {
         continue;
       }
 
+      if (definition.particleStyle === "fog") {
+        const r = particle.size*8;
+        const haze = ctx.createRadialGradient(screen.x,screen.y,0,screen.x,screen.y,r);
+        haze.addColorStop(0,"rgba(196,204,221,"+particle.alpha*0.21+")");
+        haze.addColorStop(1,"rgba(179,192,217,0)");
+        ctx.fillStyle = haze;
+        ctx.fillRect(screen.x-r,screen.y-r,2*r,2*r);
+        continue;
+      }
       let color = style.color;
 
       if (style.dualTone && particle.tone === "mist") {

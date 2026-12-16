@@ -4,7 +4,7 @@ export const WORLD_DEFINITIONS = [
   {
     id: "castleCourtyard",
     name: "Castle Courtyard",
-    subtitle: "Ruined gate · torchlit yard",
+    subtitle: "Follow the roads beyond the gates",
     enemyPack: "pixelCrawler",
     tilePalette: "castleCourtyard",
     decorationTypes: [
@@ -22,7 +22,7 @@ export const WORLD_DEFINITIONS = [
     fogColor: "rgba(14, 18, 28, 0.14)",
     transitionFill: "#1c2430",
     bossArenaMood: "rgba(255, 150, 70, 0.12)",
-    announcementSuffix: "Torchlight on the ruined gate.",
+    announcementSuffix: "Torchlight on the castle walls.",
     ambience: "courtyardDrift",
   },
   {

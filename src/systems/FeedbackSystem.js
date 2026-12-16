@@ -96,7 +96,7 @@ export class FeedbackSystem {
   }
 
   syncMusic(state) {
-    this.audio.syncMusicState(state);
+    this.audio.syncMusicState(state, this.game);
   }
 
   update(deltaTime) {

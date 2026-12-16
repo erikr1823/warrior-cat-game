@@ -143,7 +143,7 @@ export function drawDraft(ctx,ui,choices,input,category,rank,accent,redraw) {
   ctx.imageSmoothingEnabled=true;
   const center=ui.width/2;
   const y=ui.height/2;
-  ctx.fillStyle="#070511e6";
+  ctx.fillStyle="#070511ef";
   ctx.fillRect(0,0,ui.width,ui.height);
   const fork=choices.find(c=>c.type==="specialize");
   label(ctx,"W A R R I O R   P E T S     /     L E V E L   U P",center,y-392,18,gold);
@@ -158,33 +158,7 @@ export function drawDraft(ctx,ui,choices,input,category,rank,accent,redraw) {
     const special=c.type==="specialize", evolve=c.type==="weaponEvolution";
     ctx.save();
     ctx.globalAlpha=0.5+0.5*Math.min(1,ui.levelUpAnim*1.4);
-    if (hover) { ctx.shadowColor=tint; ctx.shadowBlur=24; }
-    plate(ctx,x,top,w,h,hover?ivory:tint,hover?"#302235":"#191523",16);
-    ctx.shadowBlur=0;
-    ctx.save();
-    ctx.clip();
-    if (route && painting.naturalWidth) {
-      const id=route.art, row=id>1;
-      const sheet = branches[Math.floor(id/2)];
-      if (special && sheet.naturalWidth) {
-        const side = route.branches.findIndex(b => b[0] === c.branch);
-        ctx.drawImage(sheet,side*768+4,(id%2)*512+4,760,504,x,top,w,227);
-      } else {
-        ctx.drawImage(painting,(id%2)*768+3,row?474:3,762,row?544:463,x,top,w,227);
-      }
-    } else {
-      const glow=ctx.createRadialGradient(mid,top+103,5,mid,top+103,w/2);
-      glow.addColorStop(0,tint); glow.addColorStop(1,"#15111e");
-      ctx.globalAlpha*=0.45;ctx.fillStyle=glow;ctx.fillRect(x,top,w,227);
-      ctx.globalAlpha=1;
-      icon(ctx,iconFor(c),mid-78,top+26,156);
-    }
-    const fade=ctx.createLinearGradient(0,top+147,0,top+228);
-    fade.addColorStop(0,"#19152300");fade.addColorStop(1,hover?"#302235":"#191523");
-    ctx.fillStyle=fade;ctx.fillRect(x,top+147,w,81);
-    ctx.restore();
-    plate(ctx,x+16,top+16,46,46,tint,"#100e1ae8",9);
-    label(ctx,String(i+1),x+39,top+40,24,ivory);
+    choiceFrame(ctx,card,c,i,tint,hover,route);
     const tag=special?"BRANCH  /  "+route.base.name:evolve?"EVOLUTION":
       c.passiveId?"RELIC":route?route.kind.toUpperCase()+"  /  "+rank(c):category(c);
     label(ctx,tag.toUpperCase(),mid,top+238,17,tint,"center",false,w-32);
@@ -213,7 +187,8 @@ export function drawDraft(ctx,ui,choices,input,category,rank,accent,redraw) {
       label(ctx,"Keep this  ·  Redraw others",mid,b.y+24,19,hot?ivory:gold);
     }
   });
-  label(ctx,redraw?"Choose 1, 2 or 3     /     Hover + R to keep one and redraw the others once per biome":"Choose 1, 2 or 3     /     Redraw returns next biome",center,y+412,20,muted);
+  const keys=choices.map((_,i)=>i+1).join(" / ");
+  label(ctx,"Select with "+keys+"     ·     "+(redraw?"Hover + R to keep a card and redraw once per biome":"Redraw returns next biome"),center,y+412,20,muted);
   ctx.restore();
 }
 
@@ -267,5 +242,187 @@ export function drawBranchIcon(ctx,route,side,x,y,size) {
   ctx.lineWidth=3;
   ctx.strokeStyle=route.color;
   ctx.stroke();
+  ctx.restore();
+}
+
+const treasure = new Image();
+treasure.src = new URL("../assets/patrol/treasures.webp",import.meta.url).href;
+const market = new Image();
+market.src = new URL("../assets/patrol/village.webp",import.meta.url).href;
+
+// The same image, bevel, key badge and type sizes carry across all patrol choices.
+function treasureIndex(item) {
+  const id = [item.id, item.type, item.name, item.label].join(" ").toLowerCase();
+  if (item.artIndex != null) return item.artIndex;
+  if (/donate|trade|steal|merchant/.test(id)) return 2;
+  if (/ignore|neutral|refuse|leave|alone|cross/.test(id)) return 6;
+  if (/protect|escort|guard|shelter|warn|patrol/.test(id)) return 7;
+  if (/herbs|gather|share|tea/.test(id)) return 3;
+  if (/challenge|synergy|blessing/.test(id)) return 8;
+  if (/help hunt|message|intel|search|trait/.test(id)) return 4;
+  if (/chest/.test(id)) return 0;
+  if (/coin|gilded|gold|tithe/.test(id)) return 2;
+  if (/heal|moonsbargain|restore|life|rescue|heart/.test(id)) return 3;
+  if (/speed|boots|stride|dash|leave|swift/.test(id)) return 6;
+  if (/pact|guard|armor|shield|defen|ward/.test(id)) return 7;
+  if (/evolutionhint|scholar|ability|tuning|experience|book|wisdom/.test(id)) return 4;
+  if (/evolution|legendary|magnet|hunter|crit|spell|nova/.test(id)) return 8;
+  if (/relic|passive|crystal|gem/.test(id)) return 5;
+  return 1;
+}
+
+function lootArt(ctx,item,x,y,w,h,index) {
+  if (treasure.naturalWidth) {
+    const n=index ?? treasureIndex(item);
+    const sw=treasure.naturalWidth/3, sh=treasure.naturalHeight/3;
+    const scale=Math.max(w/(sw-10),h/(sh-10));
+    ctx.drawImage(treasure, (n%3+0.5)*sw-w/scale/2, (Math.floor(n/3)+0.5)*sh-h/scale/2,
+      w/scale,h/scale,x,y,w,h);
+  } else icon(ctx,iconFor(item),x+w/2-78,y+26,156);
+}
+
+function cardArt(ctx,c,route,x,top,w,h) {
+  if (c.id === "help_hunt") route = routeFor({weaponId:"arcaneBolt"});
+  if (!route || c.passiveId || !painting.naturalWidth) return lootArt(ctx,c,x,top,w,h);
+  const id=route.art, sheet=branches[Math.floor(id/2)];
+  if (c.type==="specialize" && sheet.naturalWidth) {
+    const side=route.branches.findIndex(b=>b[0]===c.branch);
+    ctx.drawImage(sheet,side*768+4,(id%2)*512+4,760,504,x,top,w,h);
+  } else {
+    ctx.drawImage(painting,(id%2)*768+3,id>1?474:3,762,id>1?544:463,x,top,w,h);
+  }
+}
+
+function choiceFrame(ctx,card,item,i,tint,hover,route) {
+  const {x,y,width:w,height:h}=card;
+  const base=hover?"#302235":"#191523";
+  if (hover) {ctx.shadowColor=tint;ctx.shadowBlur=24;}
+  plate(ctx,x,y,w,h,hover?ivory:tint,base,16);
+  ctx.shadowBlur=0;
+  ctx.save();
+  ctx.clip();
+  cardArt(ctx,item,route,x,y,w,227);
+  const fade=ctx.createLinearGradient(0,y+147,0,y+228);
+  fade.addColorStop(0,base+"00");fade.addColorStop(1,base);
+  ctx.fillStyle=fade;ctx.fillRect(x,y+147,w,81);
+  ctx.restore();
+  plate(ctx,x+16,y+16,46,46,tint,"#100e1ae8",9);
+  label(ctx,String(i+1),x+39,y+40,24,ivory);
+}
+
+function modal(ui) {
+  const ctx=ui.context;
+  ctx.save();
+  ctx.imageSmoothingEnabled=true;
+  ctx.fillStyle="#070511ef";
+  ctx.fillRect(0,0,ui.width,ui.height);
+  return ctx;
+}
+
+function paragraph(ctx,text,x,y,w,size,lines,color=ivory) {
+  ctx.font=size+"px Arial";
+  ctx.textBaseline="top";ctx.textAlign="center";ctx.fillStyle=color;
+  drawWrappedText(ctx,text,x,y,w,size+5,lines);
+}
+
+function action(ctx,rect,title,input,primary=false) {
+  const hot=input?.isMouseOver(rect), {x,y,width:w,height:h}=rect;
+  plate(ctx,x,y,w,h,hot?ivory:gold,hot?"#733435":primary?"#572128":"#201a29");
+  label(ctx,title,x+w/2,y+h/2,25,hot?ivory:gold,"center",true,w-28);
+}
+
+export function drawMarketMarker(ctx,x,y,pulse) {
+  ctx.save();
+  ctx.imageSmoothingEnabled=true;
+  ctx.beginPath();ctx.ellipse(x,y+18,77,29,0,0,2*Math.PI);
+  ctx.fillStyle="#ffba4829";ctx.fill();
+  ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
+  if(market.naturalWidth) ctx.drawImage(market,15,686,593,539,x-75,y-112,150,136);
+  plate(ctx,x-88,y-155-pulse*5,176,41,gold,"#190e1cf7");
+  label(ctx,"Trade  ·  Whiskers",x,y-134-pulse*5,19,ivory,"center",true,158);
+  ctx.restore();
+}
+
+export function drawMarketNotice(ui,payload,y) {
+  const ctx=ui.context, x=ui.width/2-248;
+  ctx.save();ctx.imageSmoothingEnabled=true;
+  ctx.globalAlpha=payload.alpha ?? 1;
+  plate(ctx,x,y,496,88,gold,"#150e1cef");
+  if(market.naturalWidth) ctx.drawImage(market,15,686,593,539,x+12,y+3,90,82);
+  label(ctx,"Wandering Merchant",x+114,y+27,27,gold,"left",true);
+  label(ctx,"Approach the stall to trade with Whiskers",x+114,y+60,18,ivory,"left",false,366);
+  ctx.restore();
+}
+
+export function drawEncounter(ui,items,input,options) {
+  const ctx=modal(ui), cx=ui.width/2, cy=ui.height/2;
+  const {title,kicker,subtitle,leave}=options;
+  label(ctx,kicker,cx,cy-447,20,gold);
+  label(ctx,title,cx,cy-389,57,ivory,"center",true,1260);
+  paragraph(ctx,subtitle,cx,cy-340,1270,23,3,options.merchant?gold:"#e8ddec");
+  const cards=draftLayout(ui.width,ui.height,items.length);
+  items.forEach((item,i)=>{
+    const card=cards[i],{x,y,width:w}=card, mid=x+w/2;
+    const tint=item.tint ?? gold;
+    const hot=!item.disabled && input?.isMouseOver(card);
+    ctx.save();
+    if (item.purchased) ctx.globalAlpha=0.54;
+    choiceFrame(ctx,card,item,i,tint,hot);
+    label(ctx,item.tag,mid,y+240,18,tint,"center",false,w-42);
+    label(ctx,item.name,mid,y+284,34,ivory,"center",true,w-42);
+    paragraph(ctx,item.description,mid,y+322,w-56,23,4);
+    ctx.restore();
+    if (options.merchant) {
+      plate(ctx,x+24,y+454,w-48,78,item.disabled?"#62525c":gold,hot?"#722e37":"#100e1a");
+      label(ctx,item.purchased?"Sold":item.cost+"  memory coins",mid,y+(item.purchased?493:480),27,
+        item.purchased?muted:gold,"center",true);
+      if(!item.purchased) label(ctx,item.note,mid,y+511,18,item.disabled?"#ffb4a3":ivory);
+    } else {
+      ctx.fillStyle="#75604d";ctx.fillRect(x+28,y+435,w-56,1);
+      label(ctx,item.risk?"TRADE-OFF":"OUTCOME",mid,y+459,16,item.risk?"#ffa994":gold);
+      paragraph(ctx,item.risk || item.note || "",mid,y+479,w-44,20,3,item.risk?"#ffc8b7":ivory);
+    }
+  });
+  let skip=null;
+  if (leave) {
+    skip={x:cx-200,y:cy+360,width:400,height:68};
+    action(ctx,skip,leave+"   ·   Space",input);
+  } else if(items.length) label(ctx,"Choose a response",cx,cy+385,22,gold);
+  ctx.restore();
+  return {cards,skip};
+}
+
+export function drawTreasure(ui,bundle,animation,config,input) {
+  ui.chestContinueButton=null;
+  if (!bundle?.rewards?.length || !animation) return;
+  const ctx=modal(ui), cx=ui.width/2, cy=ui.height/2;
+  const {tierDef,rewards,revealIndex:i=0}=bundle, reward=rewards[i];
+  const t=animation.time, reveal=t>=config.revealDelay, shake=t<config.shakeDuration;
+  const accent=reveal?reward.accent ?? gold:tierDef?.color ?? gold;
+  const glow=ctx.createRadialGradient(cx,cy,60,cx,cy,590);
+  glow.addColorStop(0,accent);glow.addColorStop(1,"#100a1b00");
+  ctx.globalAlpha=shake?0.16:reveal?0.46:0.86;ctx.fillStyle=glow;
+  ctx.fillRect(cx-590,cy-590,1180,1180);ctx.globalAlpha=1;
+  label(ctx,(tierDef?.name ?? "Chest").toUpperCase()+"    /    "+(i+1)+" OF "+rewards.length,cx,cy-442,23,accent);
+  const w=660,x=cx-w/2+(shake?Math.sin(t*60)*7:0),y=cy-386;
+  plate(ctx,x,y,w,790,accent,"#191523",20);
+  ctx.save();ctx.clip();
+  if(reveal) {
+    const route=reward.weaponId || reward.evolution?.baseWeaponId;
+    cardArt(ctx,reward,route && routeFor({weaponId:route}),x,y,w,360);
+  } else lootArt(ctx,reward,x,y,w,360,shake?0:1);
+  const fade=ctx.createLinearGradient(0,y+255,0,y+360);
+  fade.addColorStop(0,"#19152300");fade.addColorStop(1,"#191523");
+  ctx.fillStyle=fade;ctx.fillRect(x,y+255,w,106);ctx.restore();
+  if(reveal) {
+    label(ctx,reward.title.toUpperCase(),cx,y+366,22,accent,"center",false,w-50);
+    label(ctx,reward.name,cx,y+425,46,ivory,"center",true,w-56);
+    label(ctx,reward.headline,cx,y+482,26,accent,"center",false,w-70);
+    paragraph(ctx,reward.description,cx,y+533,w-100,24,5);
+    if(t>=config.revealDelay+0.12) {
+      ui.chestContinueButton={x:cx-230,y:y+695,width:460,height:68};
+      action(ctx,ui.chestContinueButton,(i+1<rewards.length?"Take & reveal next":"Collect reward")+"   ·   Space",input,true);
+    }
+  } else label(ctx,shake?"Opening the chest…":"Treasure found",cx,cy+115,43,ivory,"center",true);
   ctx.restore();
 }

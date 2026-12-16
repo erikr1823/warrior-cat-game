@@ -1,4 +1,5 @@
-import { COURTYARD_LAYOUT } from "./courtyard/CourtyardLayout.js";
+import { stamp } from "../patrol/PatrolArt.js";
+import { visibleCourtyard } from "./courtyard/CourtyardLayout.js";
 import { registerCourtyardProps } from "./courtyard/CourtyardPropPainters.js";
 
 /**
@@ -15,6 +16,9 @@ const overrides = fetch(new URL("overrides.json", courtyardRoot))
   .then(files => Array.isArray(files) ? new Set(files.map(file => new URL(file, courtyardRoot).href)) : null)
   .catch(() => null);
 const assets = new Map();
+const fort = new Image(), village = new Image();
+fort.src = new URL("../patrol/fort.webp",import.meta.url).href;
+village.src = new URL("../patrol/village.webp",import.meta.url).href;
 const supplies = new Image();
 supplies.src = new URL("./supplies.png", import.meta.url).href;
 const atlas = new Image();
@@ -28,12 +32,16 @@ export const paintedProps = {
   "hedge-bush": [15, 594, 467, 365, 120, 94, supplies],
   "supply-crate": [528, 615, 450, 340, 126, 96, supplies],
   "supply-barrel": [528, 615, 450, 340, 126, 96, supplies],
-  "overgrown-stairs": [1020, 620, 516, 312, 280, 172, supplies],
-  "ruined-gate": [0, 0, 525, 480, 650, 510],
-  "courtyard-tree": [526, 0, 570, 490, 530, 510],
+  "overgrown-stairs": [640, 695, 599, 475, 310, 220, fort],
+  "ruined-gate": [12, 22, 607, 532, 500, 420, fort],
+  "courtyard-tree": [526, 0, 570, 476, 447, 447],
   "warrior-statue": [1130, 0, 315, 483, 180, 290],
-  "broken-wall": [0, 511, 518, 499, 310, 320],
-  "stone-fountain": [531, 502, 528, 488, 254, 218],
+  "broken-wall": [639, 194, 601, 292, 400, 190, fort],
+  "stone-fountain": [639, 636, 599, 589, 224, 202, village],
+  "wall-tower": [166, 621, 302, 621, 218, 444, fort],
+  guardhouse: [18, 0, 594, 618, 435, 440, village],
+  smithy: [638, 18, 604, 601, 405, 400, village],
+  market: [15, 686, 593, 539, 260, 238, village],
   "clan-banner": [1100, 486, 350, 538, 160, 278],
 };
 
@@ -132,7 +140,19 @@ export function drawEnvironmentAsset(ctx, id, screenX, screenY, zoom = 1, option
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = options.alpha ?? 1;
 
-  if (asset.shadow) {
+  const painted = paintedProps[id];
+  if (painted && !asset.image) {
+    const w = painted[4]*scale, h = painted[5]*scale;
+    ctx.save();
+    ctx.translate(screenX-w*0.08,screenY-h*0.045);
+    ctx.scale(w*0.74,Math.max(16,h*0.23));
+    const shadow=ctx.createRadialGradient(0,0,0,0,0,1);
+    shadow.addColorStop(0,"#0a0615c4");
+    shadow.addColorStop(0.46,"#130a2798");
+    shadow.addColorStop(1,"#100b2100");
+    ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);
+    ctx.restore();
+  } else if (asset.shadow) {
     ctx.fillStyle = "rgba(8, 12, 20, 0.42)";
     ctx.beginPath();
     ctx.ellipse(
@@ -172,15 +192,13 @@ export function drawEnvironmentAsset(ctx, id, screenX, screenY, zoom = 1, option
   if (!asset.image && rect && sheet.naturalWidth) {
     const [x, y, w, h, width, height] = rect;
     ctx.imageSmoothingEnabled = true;
-    // Clip the neighboring tower at the lower left of the maple cell.
-    if (id === "courtyard-tree") {
-      const left = -width * scale / 2;
-      ctx.beginPath();
-      ctx.rect(left, -height * scale, width * scale, height * 0.7 * scale);
-      ctx.rect(left + 52 * scale, -height * 0.31 * scale, width * scale, height * scale);
-      ctx.clip();
+    // The forest canopy has transparent gaps between leaves at every scale.
+    const canopy = id === "courtyard-tree" && stamp("wood",0,400,-76);
+    if (canopy) {
+      ctx.drawImage(canopy,-width*scale/2,(12-height)*scale,width*scale,height*scale);
+    } else {
+      ctx.drawImage(sheet,x,y,w,h,-width*scale/2,(12-height)*scale,width*scale,height*scale);
     }
-    ctx.drawImage(sheet, x, y, w, h, -width * scale / 2, (12 - height) * scale, width * scale, height * scale);
   } else if (frame) {
     ctx.drawImage(frame, -anchorX, -anchorY, sourceWidth * scale, sourceHeight * scale);
   } else if (asset.image) {
@@ -208,10 +226,10 @@ export function drawEnvironmentAsset(ctx, id, screenX, screenY, zoom = 1, option
 
 const lightScratch = [];
 
-export function collectCourtyardLights() {
+export function collectCourtyardLights(camera) {
   lightScratch.length = 0;
 
-  for (const place of COURTYARD_LAYOUT) {
+  for (const place of visibleCourtyard(camera)) {
     const asset = assets.get(place.asset);
 
     if (!asset?.lights) {
@@ -236,3 +254,11 @@ export function collectCourtyardLights() {
 }
 
 registerCourtyardProps(defineEnvironmentAsset);
+
+for (const id of ["wall-tower","guardhouse","smithy","market"]) {
+  const [,,,,width,height] = paintedProps[id];
+  const lights = id === "smithy" ? [{x:-60,y:-116,radius:125,groundRadius:214}] :
+    id === "guardhouse" ? [{x:20,y:-100,radius:70,groundRadius:154}] : [];
+  assets.set(id, { id,width,height,ready:true,frames:[],lights,
+    shadow:{ox:5,oy:-6,rx:width*0.48,ry:height*0.068} });
+}

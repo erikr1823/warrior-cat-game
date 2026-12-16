@@ -133,7 +133,7 @@ function resolveOfferTarget(game, offerId) {
 }
 
 export function canPurchaseOffer(game, offer) {
-  if (!offer.canAfford && !canAffordOffer(game, offer.cost)) {
+  if (offer.purchased || !canAffordOffer(game, offer.cost)) {
     return false;
   }
 

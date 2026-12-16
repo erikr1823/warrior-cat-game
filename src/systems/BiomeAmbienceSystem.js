@@ -107,6 +107,15 @@ export class BiomeAmbienceSystem {
         continue;
       }
 
+      if (particle.size > 7 && (particle.tone === "mist" || this.style === STYLES.mist)) {
+        const r=particle.size*5;
+        const haze=ctx.createRadialGradient(screenX,screenY,0,screenX,screenY,r);
+        haze.addColorStop(0,"rgba(194,202,224,"+particle.alpha*0.29+")");
+        haze.addColorStop(1,"rgba(179,192,217,0)");
+        ctx.fillStyle=haze;
+        ctx.fillRect(screenX-r,screenY-r,2*r,2*r);
+        continue;
+      }
       let color = this.style.color;
 
       if (this.style.dualTone && particle.tone === "mist") {
