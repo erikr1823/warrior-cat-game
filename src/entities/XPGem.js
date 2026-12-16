@@ -48,6 +48,7 @@ export class XPGem {
   }
 
   update(deltaTime, player, game) {
+    if (this.isDead) return;
     this.animTime += deltaTime * 5;
     this.glowPhase += deltaTime * 4;
 

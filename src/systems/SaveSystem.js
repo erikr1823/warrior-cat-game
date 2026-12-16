@@ -1,3 +1,4 @@
+import { normalizeMastery } from "./HeroMastery.js";
 import { STARTER_WEAPON_ID, getAllWeaponIds } from "../config/WeaponDefinitions.js";
 import { META_UPGRADE_DEFINITIONS } from "../config/MetaUpgradeDefinitions.js";
 import { DEFAULT_CHARACTER_ID, isValidCharacterId, LEGACY_CHARACTER_IDS } from "../config/CharacterDefinitions.js";
@@ -36,6 +37,8 @@ function createDefaultMetaUpgrades() {
 export function createDefaultSaveData() {
   return {
     totalCoins: 0,
+    nightmareBest: null,
+    heroMastery: normalizeMastery(),
     selectedCharacter: DEFAULT_CHARACTER_ID,
     startingWeapon: STARTER_WEAPON_ID,
     metaUpgrades: createDefaultMetaUpgrades(),
@@ -94,6 +97,11 @@ export class SaveSystem {
   }
 }
 
+function normalizeNightmareBest(best) {
+  if (!best || ![best.seconds,best.kills,best.guardians].every(n=>Number.isSafeInteger(n) && n>=0)) return null;
+  return { seconds:best.seconds, kills:best.kills, guardians:best.guardians };
+}
+
 function normalizeSaveData(saveData) {
   const defaults = createDefaultSaveData();
   const camp = normalizeCampSaveData(saveData);
@@ -101,6 +109,8 @@ function normalizeSaveData(saveData) {
   return {
     totalCoins: Number.isFinite(saveData?.totalCoins) ? Math.max(0, saveData.totalCoins) : 0,
     startingWeapon: getAllWeaponIds().includes(saveData?.startingWeapon) ? saveData.startingWeapon : STARTER_WEAPON_ID,
+    nightmareBest: normalizeNightmareBest(saveData?.nightmareBest),
+    heroMastery: normalizeMastery(saveData?.heroMastery),
     selectedCharacter: normalizeSelectedCharacter(saveData?.selectedCharacter, camp.rescuedCats),
     metaUpgrades: {
       ...defaults.metaUpgrades,

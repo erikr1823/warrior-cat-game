@@ -50,7 +50,8 @@ export class Chest {
 
     this.sparkleTimer -= deltaTime;
 
-    if (game && this.sparkleTimer <= 0) {
+    if (game && player && this.sparkleTimer <= 0 && Math.abs(this.position.x-player.position.x)<1230 &&
+      Math.abs(this.position.y-player.position.y)<740) {
       this.sparkleTimer = 0.32 / (this.tierDef.glowIntensity ?? 1);
       game.feedback.emitChestSparkle?.(
         this.position.x,
@@ -59,7 +60,7 @@ export class Chest {
       );
     }
 
-    if (player && game?.magnetSystem?.isBurstActive()) {
+    if (player && game?.magnetSystem?.burstChest===this && game.magnetSystem.isBurstActive()) {
       movePickupTowardPlayer(this, deltaTime, player, game, {
         baseSpeed: GameConfig.magnet.burst.chestPullSpeed ?? 540,
       });

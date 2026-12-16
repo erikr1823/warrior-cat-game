@@ -1,4 +1,9 @@
-import { drawStartingCards, drawBranchIcon } from "./PatrolUI.js";
+import { masteryPaths, masteryRank, milestones } from "./HeroMastery.js";
+import { guardians } from "../config/BiomeBosses.js";
+import { getWorldDefinition } from "../config/WorldDefinitions.js";
+import { enemyArt, stamp, iconFor } from "../assets/patrol/PatrolArt.js";
+import { formatTime } from "../core/MathUtils.js";
+import { drawStartingCards, drawBranchIcon, lootArt } from "./PatrolUI.js";
 import { routeFor } from "../config/Arsenal.js";
 import { getAllWeaponIds } from "../config/WeaponDefinitions.js";
 import { CAMP_BUILDINGS } from "../config/CampBuildingDefinitions.js";
@@ -6,9 +11,14 @@ import { computeDenLayout } from "./WarriorsDenUI.js";
 import { drawWrappedText } from "../config/UITheme.js";
 
 const sheet = new Image();
-sheet.src = new URL("../assets/patrol/heroes.png", import.meta.url).href;
+sheet.src = new URL("../assets/patrol/heroes.webp", import.meta.url).href;
 const gold = "#f2c477", white = "#fff1d3", soft = "#d3bdad";
 const art = { odin:0, bramblepaw:1 };
+const campSections = [
+  ["TRAINING", "trainingHollow","medicineCatDen","merchantStall"],
+  ["CLAN", "leadersDen","clanMembers","eldersTree"],
+  ["COLLECTION", "relicShrine","discoveryJournal","trophyHall"],
+];
 const rect = (x,y,width,height) => ({x,y,width,height});
 
 // Coordinates are in the same fixed resolution as the game canvas and pointer.
@@ -17,13 +27,15 @@ export function hallLayout(width,height,tab="overview") {
   layout.contentRect = rect(345,112,width-380,height-144);
   layout.backButton = rect(34,912,246,62);
   layout.mainMenuButton = rect(370,30,190,52);
-  layout.tabs = CAMP_BUILDINGS.map((building,i) => ({
-    ...rect(21,185+i*70,278,62), id:building.id,
-    name:i===0 ? "Patrol" : building.name,
-  }));
-  if (tab !== "overview") return layout;
+  layout.tabs = campSections.flatMap(([, ...ids],section) => ids.map((id,i) => ({
+    ...rect(20,211+section*239+i*60,280,56), id,
+    name:CAMP_BUILDINGS.find(b=>b.id===id).name,
+  })));
+  if (tab === "overview") return homeLayout(layout);
+  if (tab === "mastery") return masteryLayout(layout);
+  if (tab !== "loadout") return layout;
   layout.backButton = {...rect(1650,54,166,62),name:"Back"};
-  layout.tabs = [{...rect(1450,54,180,62),name:"Camp",id:"leadersDen"}];
+  layout.tabs = [{...rect(1450,54,180,62),name:"Mastery",id:"mastery"}];
   layout.info = rect(1050,773,624,62);
   layout.cards = getAllWeaponIds().map((id,i) => ({
     ...rect(906+(i%2)*465,302+Math.floor(i/2)*236,445,216),id,
@@ -107,9 +119,9 @@ function drawHero(ctx,game,previews,input) {
   }
 }
 
-function drawLoadout(ctx,input,layout,selected,details) {
+function drawLoadout(ctx,input,layout,selected,details,night) {
   const route=routeFor({weaponId:selected});
-  text(ctx,"Warrior’s Den",906,85,49,white,"left",true);
+  text(ctx,"Loadout",906,85,49,white,"left",true);
   line(ctx,906,150,910);
   for(const button of [layout.tabs[0],layout.backButton]) {
     const hot=input.isMouseOver(button);
@@ -138,8 +150,118 @@ function drawLoadout(ctx,input,layout,selected,details) {
   gloss.addColorStop(0,hot?"#df6427":"#af3720");gloss.addColorStop(1,"#551421");
   frame(ctx,start,gloss,hot?white:gold,21);
   frame(ctx,rect(start.x+6,start.y+6,678,80),"#0000","#ffcf7866",18);
-  text(ctx,"✦    Begin Patrol    ✦",1362,start.y+46,38,white,"center",true);
+  text(ctx,night?"Begin Nightmare":"Begin Patrol",1362,start.y+46,38,white,"center",true);
   text(ctx,"Press Enter to begin",1362,1015,20,soft);
+}
+
+const hearth = new Image();
+hearth.src = new URL("../assets/patrol/hearth.webp",import.meta.url).href;
+
+function homeLayout(layout) {
+  layout.backButton = rect(94,54,166,65);
+  layout.start = rect(108,704,662,102);
+  layout.tabs = [
+    {...rect(108,322,662,126),id:"loadout",name:"Loadout"},
+    {...rect(108,843,318,82),id:"mastery",name:"Hero Mastery"},
+    {...rect(452,843,318,82),id:"trainingHollow",name:"Manage Camp"},
+  ];
+  layout.modes = [
+    {...rect(108,512,331,81),nightmare:false,name:"Normal"},
+    {...rect(439,512,331,81),nightmare:true,name:"Nightmare"},
+  ];
+  return layout;
+}
+
+// The hearth is a quiet backdrop. Keep navigation together, away from the
+// faces. Repaint the large illustration only when its source or mode changes.
+let backdrop, backdropKey;
+function drawHearth(ctx,input,game,layout) {
+  const night=game.warriorsDen.nightmare;
+  const key=hearth.naturalWidth+"-"+night;
+  if (key!==backdropKey) {
+    backdrop??=document.createElement("canvas");
+    backdrop.width=1920; backdrop.height=1080;
+    const brush=backdrop.getContext("2d",{alpha:false});
+    brush.fillStyle="#0d0b14";brush.fillRect(0,0,1920,1080);
+    if (hearth.naturalWidth) brush.drawImage(hearth,220,-86,2304,1296);
+    if (night) {
+      brush.fillStyle="#a8003650";brush.fillRect(0,0,1920,1080);
+    }
+    const edge=brush.createLinearGradient(0,0,0,1080);
+    edge.addColorStop(0,"#07040a77");edge.addColorStop(.34,"#13091600");
+    edge.addColorStop(.78,"#11061400");edge.addColorStop(1,"#080410bb");
+    brush.fillStyle=edge;brush.fillRect(0,0,1920,1080);
+    const veil=brush.createLinearGradient(0,0,1080,0);
+    veil.addColorStop(0,night?"#190912":"#100e18");
+    veil.addColorStop(.48,night?"#180910":"#100e18");
+    veil.addColorStop(.69,night?"#180910ed":"#100e18f7");
+    veil.addColorStop(.88,"#160a174d");veil.addColorStop(1,"#13091600");
+    brush.fillStyle=veil;brush.fillRect(0,0,1080,1080);
+    backdropKey=key;
+  }
+  ctx.drawImage(backdrop,0,0);
+  const t=performance.now()*.00018;
+  for (let i=0;i<24;i++) {
+    const p=(t*(.65+i%4*.16)+i*.61)%1;
+    ctx.globalAlpha=.84*Math.sin(p*Math.PI);
+    ctx.fillStyle=night?"#ff5256":"#ffe39a";
+    ctx.fillRect(878+((i*173)%1020)+16*Math.cos(i+p*6),970-730*p,2+i%3,4+i%4);
+  }
+  ctx.globalAlpha=1;
+  text(ctx,"‹   Back",108,86,26,input.isMouseOver(layout.backButton)?white:soft,"left",true);
+  const accent=night?"#ff847e":gold;
+  text(ctx,"Warrior’s Den",104,218,85,white,"left",true,693);
+  line(ctx,109,298,661,"#9f774f88");
+  const save=game.saveData;
+  const id=save.selectedCharacter;
+  const entry=heroButtons(game).find(b=>b.entry.selected)?.entry;
+  const power=routeFor({weaponId:save.startingWeapon}).base.name;
+  const rank=masteryRank(save.heroMastery[id]?.xp??0);
+  const hot=input.isMouseOver(layout.tabs[0]);
+  if (entry) {
+    ctx.save();
+    ctx.beginPath();ctx.arc(163,383,51,0,2*Math.PI);ctx.clip();
+    portrait(ctx,entry,game.warriorsDen.characterSelect,rect(102,326,122,125),true);
+    ctx.restore();
+    ctx.strokeStyle=gold;ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(163,383,52,0,2*Math.PI);ctx.stroke();
+  }
+  const name=entry?.name??"Odin";
+  text(ctx,name+"   ·   Rank "+rank,244,360,32,white,"left",true,315);
+  text(ctx,power,245,410,25,soft,"left",false,308);
+  text(ctx,"Loadout   ›",764,384,28,hot?white:gold,"right",true);
+  line(ctx,109,466,661,"#9f774f66");
+  frame(ctx,rect(108,511,662,83),"#06060e99","#745444",10);
+  for(const b of layout.modes) {
+    const active=night===b.nightmare, hover=input.isMouseOver(b);
+    const color=b.nightmare?"#ff8074":gold;
+    if(active||hover)frame(ctx,b,active?(night?"#60202b":"#443021"):"#241922",active?color:"#9f7d67",9);
+    const x=b.x+b.width/2;
+    text(ctx,(active?"◆   ":"")+b.name,x,553,29,active?color:hover?white:soft,"center",true);
+  }
+  if(night) {
+    const target = game.challengeTarget;
+    const description = target == null ? "Faster hordes, deadly hits and earlier guardians."
+      : "Friend challenge    /    Survive longer than " + formatTime(target);
+    text(ctx,description,108,631,23,white,"left");
+    const best=save.nightmareBest;
+    text(ctx,"+50% Spirit Shards"+(best?"     ·     Best  "+formatTime(best.seconds):""),108,667,23,accent,"left");
+  } else {
+    const count=save.heroMastery[id]?.seals.length??0;
+    text(ctx,count===10?"All ten guardian seals earned":count+" of 10 guardian seals earned",109,645,24,soft,"left");
+  }
+  const b=layout.start, startHot=input.isMouseOver(b);
+  const enamel=ctx.createLinearGradient(0,b.y,0,b.y+b.height);
+  enamel.addColorStop(0,startHot?"#dd542d":night?"#b92742":"#b13c27");
+  enamel.addColorStop(1,night?"#560822":"#761927");
+  frame(ctx,b,enamel,startHot?white:accent,16);
+  frame(ctx,rect(b.x+6,b.y+6,b.width-12,b.height-12),"#0000","#ffd18e70",13);
+  text(ctx,night?"Begin Nightmare":"Begin Patrol",439,755,40,white,"center",true);
+  text(ctx,"↵",717,753,29,"#ffe5b9");
+  for (const item of layout.tabs.slice(1)) {
+    text(ctx,item.name,item.x+item.width/2,884,30,input.isMouseOver(item)?white:gold,"center",true);
+  }
+  ctx.fillStyle="#856448";ctx.fillRect(438,866,2,36);
 }
 
 export function drawHall(ctx,input,game,den,currencies) {
@@ -150,25 +272,37 @@ export function drawHall(ctx,input,game,den,currencies) {
   bg.addColorStop(0,"#261624");bg.addColorStop(0.42,"#130f1a");bg.addColorStop(1,"#0c0a13");
   ctx.fillStyle=bg;ctx.fillRect(0,0,1920,1080);
   if (activeTab==="overview") {
-    drawHero(ctx,game,den.characterSelect,input);
-    ctx.fillStyle="#aa8054";ctx.fillRect(804,0,2,1080);
-    drawLoadout(ctx,input,layout,game.saveData.startingWeapon,den.showPath);
+    drawHearth(ctx,input,game,layout,currencies);
     ctx.restore();
     return;
   }
-  ctx.fillStyle="#100c15";ctx.fillRect(0,0,320,1080);
+  if (activeTab==="mastery") {
+    drawMastery(ctx,input,game,den);
+    ctx.restore();
+    return;
+  }
+  if (activeTab==="loadout") {
+    drawHero(ctx,game,den.characterSelect,input);
+    ctx.fillStyle="#aa8054";ctx.fillRect(804,0,2,1080);
+    drawLoadout(ctx,input,layout,game.saveData.startingWeapon,den.showPath,den.nightmare);
+    ctx.restore();
+    return;
+  }
+  if(hearth.naturalWidth) {ctx.globalAlpha=.1;ctx.drawImage(hearth,0,0,1920,1080);ctx.globalAlpha=1;}
+  ctx.fillStyle="#100c15ed";ctx.fillRect(0,0,320,1080);
   ctx.fillStyle="#9f774f";ctx.fillRect(319,0,2,1080);
   text(ctx,"W A R R I O R   P E T S",160,58,16,gold);
   text(ctx,"Warrior’s Den",160,111,39,white,"center",true,286);
   line(ctx,40,156,240);text(ctx,"◆",160,156,18,gold);
+  campSections.forEach(([heading],i)=>text(ctx,heading,42,186+i*239,18,"#c5945c","left"));
   for (const b of layout.tabs) {
     const hot=input.isMouseOver(b),active=b.id===activeTab;
     if (hot||active) frame(ctx,b,active?"#5c2128":"#2a1d27",active?gold:"#86594a");
-    text(ctx,active?"◆":"◇",b.x+24,b.y+31,16,active?gold:"#a5825d");
-    text(ctx,b.name,b.x+47,b.y+31,25,active||hot?white:soft,"left",true,220);
+    if(active)text(ctx,"◆",b.x+18,b.y+28,14,gold);
+    text(ctx,b.name,b.x+(active?35:22),b.y+28,24,active||hot?white:soft,"left",true,232);
   }
   line(ctx,40,892,240);
-  text(ctx,"‹    Back",157,942,26,input.isMouseOver(layout.backButton)?white:gold,"center",true);
+  text(ctx,"‹    Warrior’s Den",157,942,25,input.isMouseOver(layout.backButton)?white:gold,"center",true);
   const stats=game.saveData.campStats;
   text(ctx,(stats?.totalRuns??0)+" patrols    ·    "+(stats?.totalKills??0)+" kills",160,995,17,soft);
   const labels=[["Coins",currencies.coins,gold],["Spirit Shards",currencies.spiritShards,"#c5a3ff"],["Ancient Bones",currencies.ancientBones,white]];
@@ -179,4 +313,179 @@ export function drawHall(ctx,input,game,den,currencies) {
   line(ctx,1142,75,726);
   text(ctx,"Main Menu",465,54,24,input.isMouseOver(layout.mainMenuButton)?white:gold,"center",true);
   ctx.restore();
+}
+
+// Camp and the patrol reward screens share the same illustrated item atlas.
+export function drawTrainingCard(ctx,input,entry,box) {
+  const {x,y,width:w,height:h}=box;
+  const currency=entry.currency==="spiritShards"?"shards":entry.currency==="ancientBones"?"bones":"coins";
+  const enabled=entry.canBuy&&!entry.isMaxed;
+  const hot=enabled&&input.isMouseOver(box);
+  const color=entry.isMaxed?"#8ee0b0":currency==="shards"?"#d0a4ff":currency==="bones"?white:gold;
+  const btn={...rect(x+w-188,y+h-59,170,44),upgradeId:entry.id,label:entry.name,canBuy:enabled};
+  ctx.save();
+  frame(ctx,box,hot?"#39212a":"#211a26",hot?gold:enabled?"#896946":"#352936",8);
+  const id=entry.id;
+  const index=/damage/.test(id)?1:/attack_speed/.test(id)?3:/xp/i.test(id)?2:iconFor(entry);
+  const sprite=stamp("relics",index,128);
+  if (/magnet/i.test(id+" "+entry.name)) lootArt(ctx,entry,x+20,y+20,h-40,h-40);
+  else if(sprite)ctx.drawImage(sprite,x+20,y+20,h-40,h-40);
+  text(ctx,entry.name,x+h+10,y+33,28,white,"left",true,w-h-209);
+  const rank=entry.isMaxed?"Mastered":"Rank "+entry.level+(entry.maxLevel?"/"+entry.maxLevel:"");
+  text(ctx,rank,x+w-22,y+30,20,color,"right");
+  ctx.fillStyle=soft;ctx.textAlign="left";ctx.textBaseline="top";
+  ctx.font="21px Arial";
+  drawWrappedText(ctx,entry.effectLabel||entry.description,x+h+10,y+61,w-h-216,23,2);
+  frame(ctx,btn,hot?"#a13a29":enabled?"#6f2226":"#140e18",enabled?color:"#684749",8);
+  text(ctx,entry.isMaxed?"Maxed":entry.cost+" "+currency,btn.x+85,btn.y+22,21,enabled?white:color,"center",false,152);
+  ctx.restore();
+  return btn;
+}
+
+export function ledgerHeading(ctx,x,y,width,title,note) {
+  ctx.save();
+  text(ctx,title,x+5,y+21,28,gold,"left",true);
+  text(ctx,note,x+width-8,y+23,21,soft,"right");
+  ctx.restore();
+  return y+48;
+}
+
+export function drawRecords(ctx,x,y,width,entries) {
+  const w=(width-18)/2;
+  const emblems=[7,1,4,6,1,8,5,4,2,8];
+  for(const [index,entry] of entries.entries()) {
+    const left=x+(index%2)*(w+18),top=y+Math.floor(index/2)*151;
+    const value=entry.format==="time"?formatTime(entry.value):entry.value.toLocaleString();
+    ctx.save();
+    line(ctx,left+18,top+135,w-42,"#74544477");
+    const symbol=stamp("relics",emblems[index],128);
+    if(symbol) ctx.drawImage(symbol,left+22,top+22,90,90);
+    text(ctx,entry.label,left+143,top+40,24,soft,"left");
+    text(ctx,value,left+143,top+88,36,gold,"left",true,w-180);
+    ctx.restore();
+  }
+  return Math.ceil(entries.length/2)*151;
+}
+
+export function drawJournal(ctx,game,x,y,width) {
+  let row=y;
+  const records=game.discoveryJournalSystem.getDisplayEntries(game.saveData);
+  const threats=game.worldBossJournalSystem.getDisplayEntries(game.saveData);
+  for(const [title,items] of [["Landmarks",records],["Legendary threats",threats]]) {
+    const boss=items===threats;
+    const found=items.filter(e=>e.discovered);
+    const count=found.length+" / "+items.length+(boss?" sensed":" discovered");
+    row=ledgerHeading(ctx,x,row,width,title,count);
+    if (!found.length) {
+      const help=boss?"Watch for warning signs on patrol.":"Visit a shrine, campsite or grove to record your first discovery.";
+      frame(ctx,rect(x,row,width,134),"#211522","#784e43");
+      lootArt(ctx,{},x+14,row+12,110,110,boss?1:4);
+      text(ctx,help,x+146,row+67,25,white,"left",true,width-164);
+      row+=164;
+      continue;
+    }
+    const w=(width-16)/2;
+    for (const [index,item] of found.entries()) {
+      const left=x+(index%2)*(w+16), top=row+Math.floor(index/2)*196;
+      ctx.save();
+      frame(ctx,rect(left,top,w,180),"#211622",item.color??"#916b43");
+      lootArt(ctx,item,left+15,top+17,121,121,boss?1:undefined);
+      text(ctx,item.name,left+152,top+30,27,gold,"left",true,w-171);
+      ctx.textAlign="left";ctx.textBaseline="top";ctx.font="21px Arial";ctx.fillStyle=white;
+      drawWrappedText(ctx,item.journalFlavor??item.description??"",left+152,top+56,w-174,24,2);
+      const date=item.firstDiscoveredAt?new Date(item.firstDiscoveredAt).toLocaleDateString():"";
+      const detail=boss?"First sensed on patrol "+(item.firstDiscoveredRun??"–")+"   ·   Sightings "+item.timesSensed:
+        "First found "+date+"   ·   Cleared "+item.timesCompleted;
+      text(ctx,detail,left+152,top+124,19,soft,"left",false,w-173);
+      const reward=item.rewardSummaries?.[0]??item.rewardSummary;
+      if(reward) text(ctx,reward,left+152,top+154,19,gold,"left",false,w-173);
+      ctx.restore();
+    }
+    row+=Math.ceil(found.length/2)*196+12;
+  }
+  return row-y;
+}
+
+function masteryLayout(layout) {
+  layout.backButton=rect(1652,45,180,55);
+  layout.tabs=[{...rect(1432,45,200,55),id:"loadout",name:"Loadout"}];
+  layout.paths=[0,1].map(i=>rect(773+538*i,353,512,166));
+  layout.heroes=["bramblepaw","odin"].map((id,i)=>({...rect(82+i*290,859,275,85),id}));
+  return layout;
+}
+
+function drawMastery(ctx,input,game,den) {
+  const layout=den.layout;
+  const save=game.saveData;
+  const id=save.selectedCharacter==="odin"?"odin":"bramblepaw";
+  const dog=id==="odin", name=dog?"Odin":"Bruce";
+  const record=save.heroMastery[id], rank=masteryRank(record.xp);
+  const tint=dog?"#f2af57":"#96eccc";
+  const hero=heroButtons(game).find(b=>b.entry.id===id);
+  if (hero) portrait(ctx,hero.entry,den.characterSelect,rect(-44,0,804,1080));
+  const veil=ctx.createLinearGradient(0,290,0,1020);
+  veil.addColorStop(0,"#150e1a00");veil.addColorStop(.74,"#140d16e8");veil.addColorStop(1,"#100b15");
+  ctx.fillStyle=veil;ctx.fillRect(0,0,754,1080);
+  ctx.fillStyle="#140e19";ctx.fillRect(718,0,1202,1080);
+  ctx.fillStyle="#aa8054";ctx.fillRect(716,0,2,1080);
+  text(ctx,"H E R O    M A S T E R Y",362,652,23,tint);
+  text(ctx,name,362,722,78,white,"center",true);
+  text(ctx,(dog?"Iron Oath":"Starfall")+"    ·    Rank "+rank,362,795,32,tint,"center",true);
+  for(const b of layout.heroes) {
+    const hot=input.isMouseOver(b);
+    frame(ctx,b,b.id===id?"#64242b":"#160f1c",b.id===id?gold:hot?white:"#976148");
+    text(ctx,b.id==="odin"?"Odin":"Bruce",b.x+b.width/2,b.y+43,32,white,"center",true);
+  }
+  text(ctx,"Choose your hero for the next patrol",362,986,22,soft);
+  for(const b of [layout.tabs[0],layout.backButton]) {
+    const hot=input.isMouseOver(b);
+    frame(ctx,b,hot?"#56232f":"#1d1421",hot?white:"#996c4d");
+    text(ctx,b.name??"Back",b.x+b.width/2,b.y+b.height/2,24,hot?white:gold,"center",true);
+  }
+  text(ctx,"Hero Mastery",773,74,49,white,"left",true);
+  line(ctx,773,135,1058);
+  text(ctx,"Rank "+rank,773,185,35,tint,"left",true);
+  const next=milestones[rank];
+  const progress=next?(record.xp-milestones[rank-1])/(next-milestones[rank-1]):1;
+  text(ctx,record.xp.toLocaleString()+(next?"  /  "+next.toLocaleString():"")+" mastery",1830,185,26,white,"right");
+  ctx.fillStyle="#472736";ctx.fillRect(773,219,1058,12);ctx.fillStyle=tint;ctx.fillRect(773,219,1058*progress,12);
+  text(ctx,"Earn 1 per enemy, 4 per elite and 75 per guardian. Each pet keeps its own ranks.",773,261,22,soft,"left",false,1055);
+  text(ctx,rank<2?"Choose a path at rank 2":"Choose a path",773,318,31,gold,"left",true);
+  if(rank>=2)text(ctx,"Switch freely between patrols",1830,318,21,soft,"right");
+  layout.paths.forEach((b,i)=>{
+    const chosen=rank>=2&&record.path===i,hot=rank>=2&&input.isMouseOver(b);
+    const [title,desc]=masteryPaths[id][i];
+    frame(ctx,b,chosen?"#47212c":hot?"#332333":"#211724",chosen?tint:hot?gold:"#6c4c4b");
+    text(ctx,title,b.x+24,b.y+37,31,chosen?tint:white,"left",true);
+    text(ctx,rank<2?"RANK 2":chosen?"EQUIPPED":"EQUIP",b.x+b.width-22,b.y+37,17,chosen?tint:gold,"right");
+    ctx.textAlign="left";ctx.textBaseline="top";ctx.fillStyle=soft;ctx.font="23px Arial";
+    drawWrappedText(ctx,desc,b.x+24,b.y+71,b.width-48,29,3);
+  });
+  const talents=[dog?"Dash impacts reach 50 units farther.":"Each dash fires two additional arrows.",
+    (dog?"Iron Oath":"Starfall")+" recharges in 4.2 seconds.",
+    "Every third dash triggers a free "+(dog?"Iron Oath.":"Starfall.")];
+  talents.forEach((desc,i)=>{
+    const y=574+i*58, unlocked=rank>=i+3;
+    text(ctx,unlocked?"◆":"◇",788,y,23,unlocked?tint:soft);
+    text(ctx,"Rank "+(i+3),816,y,25,unlocked?tint:gold,"left",true);
+    text(ctx,desc,941,y,23,white,"left");
+    text(ctx,unlocked?"Earned":milestones[i+2].toLocaleString(),1827,y,22,unlocked?tint:soft,"right");
+  });
+  line(ctx,773,739,1058);
+  text(ctx,"Guardian seals",773,785,34,gold,"left",true);
+  text(ctx,record.seals.length+"  /  "+guardians.length,1827,785,26,tint,"right");
+  let hover=null;
+  guardians.forEach((g,i)=>{
+    const b=rect(774+i*107,834,94,102), hot=input.isMouseOver(b),won=record.seals.includes(g.id);
+    if(hot)hover=g;
+    frame(ctx,b,won?"#3b2125":"#201826",hot?white:won?gold:"#533643",10);
+    const art=enemyArt(g.id);
+    ctx.globalAlpha=won||hot?1:.52;
+    if(art)ctx.drawImage(art.sprite,b.x+3,b.y+6,88,88);
+    ctx.globalAlpha=1;
+    if(won)text(ctx,"✦",b.x+47,b.y+102,28,gold);
+  });
+  const info=hover?hover.name+"    ·    "+getWorldDefinition(hover.world).name+"    ·    "+hover.move:
+    "Defeat each guardian with "+name+" to light its seal.";
+  text(ctx,info,775,986,25,hover?hover.color:soft,"left",false,1050);
 }

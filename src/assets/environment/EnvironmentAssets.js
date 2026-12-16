@@ -1,3 +1,4 @@
+import { patrolImage } from "../patrol/PatrolImages.js";
 import { stamp } from "../patrol/PatrolArt.js";
 import { visibleCourtyard } from "./courtyard/CourtyardLayout.js";
 import { registerCourtyardProps } from "./courtyard/CourtyardPropPainters.js";
@@ -16,13 +17,10 @@ const overrides = fetch(new URL("overrides.json", courtyardRoot))
   .then(files => Array.isArray(files) ? new Set(files.map(file => new URL(file, courtyardRoot).href)) : null)
   .catch(() => null);
 const assets = new Map();
-const fort = new Image(), village = new Image();
-fort.src = new URL("../patrol/fort.webp",import.meta.url).href;
-village.src = new URL("../patrol/village.webp",import.meta.url).href;
-const supplies = new Image();
-supplies.src = new URL("./supplies.png", import.meta.url).href;
-const atlas = new Image();
-atlas.src = new URL("./court.png", import.meta.url).href;
+const fort = patrolImage("fort");
+const village = patrolImage("village");
+const supplies = patrolImage("../environment/supplies");
+const atlas = patrolImage("../environment/court");
 // Source rectangles and projected world sizes. Anchors remain at ground level.
 export const paintedProps = {
   "fallen-pillar": [1025, 620, 510, 312, 186, 85, supplies],

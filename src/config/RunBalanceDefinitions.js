@@ -10,9 +10,9 @@ export const RUN_BALANCE = {
     maxHealthMultiplier: 2,
     postMinute10Start: 600,
     /** Extra dampen on total HP mult after minute 10 (challenge via count, not sponges). */
-    postMinute10Dampen: 0.86,
+    postMinute10Dampen: 1,
     /** Per late-game biome cycle — was 0.055. */
-    lateGameHealthPerCycle: 0.038,
+    lateGameHealthPerCycle: 0.045,
     /** More enemies instead of tankier — was 0.028 / max 0.35. */
     lateGameSpawnPressurePerCycle: 0.032,
     lateGameSpawnPressureMax: 0.42,
@@ -265,7 +265,7 @@ export function getBalanceDebugSnapshot(game) {
   const waveDirector = game.spawner?.getWaveDirector?.();
   const bossDefeated = game.bossDefeatedCount ?? 0;
   const enemyHpMult = waveDirector
-    ? applyPostMinute10HpDampen(waveDirector.getHealthMultiplier(survivalTime, bossDefeated), survivalTime)
+    ? waveDirector.getHealthMultiplier(survivalTime, bossDefeated)
     : 1;
   const floor = game.spawner?.getRunDirector?.().getFloor(survivalTime) ?? 1;
   const minutes = survivalTime / 60;

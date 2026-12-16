@@ -58,6 +58,7 @@ export class WeaponSystem {
       const recipe = getWeaponDefinition(weapon.evolvesFrom ?? weapon.id)?.evolution;
       weapon.linked = Boolean(recipe && game.passiveSystem.ownsPassive(recipe.requiredPassiveId));
       weapon.timer -= deltaTime;
+      if (weapon.shieldDelay>0) weapon.shieldDelay-=deltaTime;
       const behaviorId = weapon.behavior ?? weapon.id;
       this.behaviors[behaviorId]?.(weapon, deltaTime, game);
     }
@@ -390,12 +391,12 @@ export class WeaponSystem {
           continue;
         }
 
-        damageEnemy(game, enemy, weapon.damage, playerDirection(game.player.position, enemy.position));
+        damageEnemy(game, enemy, weapon.damage, playerDirection(game.player.position, enemy.position), "blade");
         weapon.hitTimers.set(enemy, weapon.hitCooldown * (weapon.branch === 'guard' ? 0.7 : 1));
 
         // Synergy: Storm Blades — blades occasionally call a small lightning strike.
         if (game.synergySystem?.has("stormBlades") && Math.random() < 0.18) {
-          damageEnemy(game, enemy, Math.round(weapon.damage * 0.7), { x: 0, y: 1 });
+          damageEnemy(game, enemy, Math.round(weapon.damage * 0.7), { x: 0, y: 1 }, "storm");
           this.visualEffects.push({
             type: "lightning",
             start: { x: enemy.position.x, y: enemy.position.y - 170 },
@@ -452,7 +453,7 @@ export class WeaponSystem {
 
       if (playerDistance(origin, enemy.position) <= weapon.radius + enemy.radius) {
         const dir = playerDirection(origin, enemy.position);
-        damageEnemy(game, enemy, weapon.damage * (echo ? 0.75 : 1), dir);
+        damageEnemy(game, enemy, weapon.damage * (echo ? 0.75 : 1), dir, "ember");
         if (weapon.branch === "ward" && !enemy.isBoss) {
           enemy.knockbackVelocity.x += dir.x * 420;
           enemy.knockbackVelocity.y += dir.y * 420;
@@ -466,17 +467,18 @@ export class WeaponSystem {
       }
     }
 
-    if (hits && weapon.branch === "ward") {
-      game.player.invincibilityTime = Math.max(game.player.invincibilityTime, 0.8);
-    }
+
     if (hits > 0 && weapon.linked) applyPlayerHeal(game, 2);
     if (weapon.healOnHit && hits > 0) {
       applyPlayerHeal(game, Math.min(10, weapon.healOnHit * hits));
     }
 
-    // Synergy: Iron Faith — a Lantern Pulse that hits enough foes grants a shield.
-    if (game.synergySystem?.has("ironFaith") && hits >= 4) {
-      game.player.invincibilityTime = Math.max(game.player.invincibilityTime, 1.1);
+    // The ward and Iron Faith share a recovery period. Fast echoes must
+    // not refresh invulnerability before the previous pulse has elapsed.
+    const ironFaith=game.synergySystem?.has("ironFaith") && hits>=4;
+    if ((ironFaith || (hits && weapon.branch==="ward")) && !(weapon.shieldDelay>0)) {
+      game.player.invincibilityTime=Math.max(game.player.invincibilityTime,ironFaith?1.1:.8);
+      weapon.shieldDelay=1.65;
     }
   }
 
@@ -528,7 +530,7 @@ export class WeaponSystem {
     }
 
     if (weapon.branch === "hunt" && (enemy.isBoss || enemy.isElite || enemy.isEliteModified)) strikeDamage *= 3;
-    damageEnemy(game, enemy, strikeDamage, { x: 0, y: 1 });
+    damageEnemy(game, enemy, strikeDamage, { x: 0, y: 1 }, "storm");
     this.visualEffects.push({
       type: "lightning",
       start: previous ? {...previous} : { x: enemy.position.x + 42, y: enemy.position.y - 260 },

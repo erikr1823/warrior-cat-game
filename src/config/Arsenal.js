@@ -22,7 +22,7 @@ export const paths = {
     link: "Heal 2 HP when a pulse hits.", art: 2, kind: "Spell", color: "#ff9470",
     branches: [
       ["echo", "Aftershock", "Each blast leaves a second explosion at its origin after 0.6 seconds."],
-      ["ward", "Hearth Ward", "Hitting an enemy shields you for 0.8 seconds and repels the crowd."],
+      ["ward", "Hearth Ward", "Repel the crowd. Hits shield you for 0.8s, once every 1.65s."],
     ],
   },
   lightningMark: {

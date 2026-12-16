@@ -1,3 +1,4 @@
+import { FloatingLabel } from "../entities/FloatingLabel.js";
 import { distanceBetween, normalizeVector } from "../core/MathUtils.js";
 import { wrappedDistanceBetween } from "../core/WorldWrap.js";
 import { GameConfig } from "../config/GameConfig.js";
@@ -10,6 +11,23 @@ const MAX_HAZARDS = 40;
 const MAX_PROJECTILES = 120;
 
 function hurtPlayer(game, amount, sourcePosition) {
+  const player = game.player;
+  if (player.isDead) return;
+  // Only the active dash frames count. Shield time and ordinary hit immunity
+  // do not pay out, and a whole volley still counts as one dodge.
+  if (player.dashDuration > 0 && !player.dashRewarded) {
+    player.dashRewarded = true;
+    const hero = game.weaponSystem.hero;
+    hero.remaining = Math.max(0,hero.remaining - 1.25);
+    const { x, y } = player.position;
+    for (const gem of game.xpGems) {
+      if (!gem.isDead && playerDistance(player.position,gem.position) <= 520) gem.isMagnetized = true;
+    }
+    game.feedback.particles.emitSparkles(x,y,'#84f7ed',14);
+    game.feedback.audio.play('xpPickup');
+    game.floatingLabels.push(new FloatingLabel(x,y-115,'Perfect dash',{color:'#97ffed',life:.88,velocityY:-62}));
+    return;
+  }
   const adjusted = Math.max(1, Math.round(amount * getPlayerDamageReduction(game)));
   const tookDamage = game.player.takeDamage(adjusted, sourcePosition, game);
 
@@ -36,13 +54,15 @@ export class HazardSystem {
   }
 
   // A circle that telegraphs (grows) for `warnTime`, then detonates once.
-  spawnExplosion(x, y, { radius = 90, damage = 16, warnTime = 0.7, color = "#ff8a4a" } = {}) {
+  spawnExplosion(x, y, { radius = 90, damage = 16, warnTime = 0.7, color = "#ff8a4a", trail = false, guardian = null } = {}) {
     if (this.hazards.length >= MAX_HAZARDS) {
       return;
     }
 
     this.hazards.push({
       kind: "circle",
+      trail,
+      guardian,
       x,
       y,
       radius,
@@ -152,7 +172,7 @@ export class HazardSystem {
     }
   }
 
-  spawnProjectile(x, y, direction, { speed = 200, damage = 12, radius = 9, life = 4, color = "#b06cff" } = {}) {
+  spawnProjectile(x, y, direction, { speed = 200, damage = 12, radius = 9, life = 4, color = "#b06cff", guardian = null } = {}) {
     if (this.projectiles.length >= MAX_PROJECTILES) {
       return;
     }
@@ -167,6 +187,7 @@ export class HazardSystem {
       radius,
       damage,
       life,
+      guardian,
       color,
     });
   }
@@ -188,7 +209,8 @@ export class HazardSystem {
           hazard.flashTime = hazard.kind === "circle" ? 0.18 : 0.12;
 
           if (hazard.damage > 0) {
-            game.feedback.onBossAttack(hazard.x, hazard.y);
+            if (hazard.trail) game.feedback.spawnBurst(hazard.x,hazard.y,hazard.color,9);
+            else game.feedback.onBossAttack(hazard.x, hazard.y);
 
             if (playerDistance(game.player.position, hazard) <= hazard.radius + game.player.radius) {
               hurtPlayer(game, hazard.damage, hazard);

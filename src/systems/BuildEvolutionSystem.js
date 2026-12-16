@@ -6,12 +6,11 @@ import {
   getRequirementLabel,
 } from "../config/BuildEvolutionDefinitions.js";
 import { getRarityColor } from "../config/UITheme.js";
-import { applyBuildEvolutionEffects, strikeEvolutionDamage } from "./BuildEvolutionEffects.js";
+import { applyBuildEvolutionEffects, strikeEvolutionDamage, applyStatusDamage } from "./BuildEvolutionEffects.js";
 import {
   modifySlowDuration,
   onBurnTick,
   onPoisonTick,
-  onBuildFamilyEnemyDeath,
   onSlowApplied,
   updateBuildFamilyEffects,
   applyFreeze,
@@ -418,29 +417,17 @@ function tickEnemyStatuses(deltaTime, game) {
 
       if (enemy.burnTick <= 0) {
         enemy.burnTick = 0.45;
-        onBurnTick(game, enemy);
-
-        if (enemy.health <= 0) {
-          enemy.isDead = true;
-          enemy.deathLinger = 0.34;
-          onBuildFamilyEnemyDeath(game, enemy);
-        }
+        applyStatusDamage(game, enemy, onBurnTick(game, enemy), "ember");
       }
     }
 
-    if (enemy.poisonTime > 0) {
+    if (!enemy.isDead && enemy.poisonTime > 0) {
       enemy.poisonTime -= deltaTime;
       enemy.poisonTick = (enemy.poisonTick ?? 0) - deltaTime;
 
       if (enemy.poisonTick <= 0) {
         enemy.poisonTick = 0.5;
-        enemy.health -= onPoisonTick(game, enemy);
-
-        if (enemy.health <= 0) {
-          enemy.isDead = true;
-          enemy.deathLinger = 0.34;
-          onBuildFamilyEnemyDeath(game, enemy);
-        }
+        applyStatusDamage(game, enemy, onPoisonTick(game, enemy), "poison");
       }
     }
 

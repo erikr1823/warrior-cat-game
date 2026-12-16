@@ -26,6 +26,7 @@ export class RunResultsSystem {
       survivalTime: game.survivalTime,
       finalLevel: game.finalLevel ?? game.player.level,
       killCount: game.killCount,
+      masteryEarned: tracker.masteryEarned ?? 0,
       eliteKills: tracker.eliteKills ?? game.questSystem?.stats?.eliteKills ?? 0,
       bossDefeatedCount: game.bossDefeatedCount,
       damageDealt: Math.round(tracker.damageDealt ?? 0),
@@ -79,7 +80,7 @@ export class RunResultsSystem {
     const ancientBones = (bosses >= 1 ? 1 : 0) + (bosses >= 3 ? 1 : 0);
 
     return {
-      spiritShards: Math.max(5, spiritShards),
+      spiritShards: Math.max(5, game.nightmare ? Math.floor(spiritShards * 1.5) : spiritShards),
       ancientBones,
     };
   }

@@ -22,7 +22,7 @@ export function createEventContext(instance, game, spawner, director) {
 
 export function spawnEventEnemy(ctx, extra = {}) {
   const { game, spawner } = ctx;
-  const wave = getWaveForTime(game.survivalTime);
+  const wave = getWaveForTime(game.biomeTime);
   const world = getWorldForWave(wave);
   const waveDirector = spawner.getWaveDirector();
   const type = waveDirector.pickEnemyType(game.survivalTime);
@@ -83,7 +83,7 @@ export function createTreasureGoblinController() {
 export function spawnTreasureGoblin(ctx) {
   const { game, spawner, intensity } = ctx;
   const waveDirector = spawner.getWaveDirector();
-  const world = getWorldForWave(getWaveForTime(game.survivalTime));
+  const world = getWorldForWave(getWaveForTime(game.biomeTime));
   const angle = randomBetween(0, Math.PI * 2);
   const distance = randomBetween(220, 340);
   const x = game.player.position.x + Math.cos(angle) * distance;

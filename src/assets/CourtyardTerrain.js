@@ -106,7 +106,7 @@ function stoneFill(cellX, cellY, worn) {
 }
 
 const slate = new Image();
-slate.src = new URL("./environment/slate.png", import.meta.url).href;
+slate.src = new URL("./environment/slate.webp", import.meta.url).href;
 export function renderCourtyardChunk(chunkX, chunkY) {
   const canvas = document.createElement("canvas");
   canvas.width = COURTYARD_CHUNK_SIZE;

@@ -1,3 +1,4 @@
+import { rewardMastery } from "./HeroMastery.js";
 import { directionBetween } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getGodModeDamage, isGodMode } from "../debug/GodMode.js";
@@ -27,7 +28,7 @@ import {
 } from "./ClanRewardSystem.js";
 import { getXpGemTierRollBonus } from "../config/RunBalanceDefinitions.js";
 
-export function damageEnemy(game, enemy, damage, direction = null) {
+export function damageEnemy(game, enemy, damage, direction = null, impact = null) {
   if (enemy.isDead) {
     return false;
   }
@@ -106,6 +107,22 @@ export function damageEnemy(game, enemy, damage, direction = null) {
 
   onBuildEvolutionHit(game, enemy, finalDamage, isCrit);
   onBuildFamilyHit(game, enemy, finalDamage, isCrit);
+  return finishEnemy(game, enemy, impact, isCrit, hitDirection);
+}
+
+// Damage over time already includes its family bonuses. It must not trigger
+// extra on-hit effects, but its kills still count for loot, seals and bosses.
+function applyStatusDamage(game, enemy, amount, impact) {
+  if (enemy.isDead) return;
+  enemy.health -= amount;
+  if (enemy.health > 0) return;
+  enemy.isDead = true;
+  enemy.deathLinger = GameConfig.feel?.enemyDeathFade ?? 0.34;
+  finishEnemy(game, enemy, impact, false, directionBetween(game.player.position, enemy.position));
+}
+
+function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
+  rewardMastery(game, enemy);
   onBuildEvolutionKill(game, enemy);
   onBuildFamilyEnemyDeath(game, enemy);
 
@@ -113,7 +130,7 @@ export function damageEnemy(game, enemy, damage, direction = null) {
     awardTreasureGoblinLoot(game, enemy);
     game.spawner.getRunDirector().onTreasureGoblinDefeated(game);
     game.killCount += 1;
-    game.feedback.onEnemyDeath(enemy);
+    game.feedback.onEnemyDeath(enemy, { impact, isCrit, direction: hitDirection });
     return true;
   }
 
@@ -124,7 +141,7 @@ export function damageEnemy(game, enemy, damage, direction = null) {
     game.runTracker.eliteKills = (game.runTracker?.eliteKills ?? 0) + 1;
   }
 
-  game.feedback.onEnemyDeath(enemy);
+  game.feedback.onEnemyDeath(enemy, { impact, isCrit, direction: hitDirection });
 
   if (enemy.isBoss) {
     game.bossRewardSystem.grantDefeatRewards(game, enemy);
@@ -218,5 +235,5 @@ function chooseGemTier(survivalTime = 0) {
   return "small";
 }
 
-bindBuildEvolutionDamageEnemy(damageEnemy);
+bindBuildEvolutionDamageEnemy(damageEnemy, applyStatusDamage);
 bindBuildFamilyDamageEnemy(damageEnemy);

@@ -1,18 +1,17 @@
-// Art is loaded once per browser session. Keep existing visuals until each sheet is ready.
-function image(name, extension = ".png") {
-  const img = new Image();
-  img.src = new URL(name + extension, import.meta.url).href;
-  return img;
-}
+import { guardianById } from "../../config/BiomeBosses.js";
+import { patrolImage } from "./PatrolImages.js";
 
-export const ground = image("ground");
-export const meadow = image("meadow", ".webp");
+export const ground = patrolImage("ground");
+export const meadow = patrolImage("meadow");
 const sheets = {
   meadow,
-  wood: image("wood"), dungeon: image("dungeon"),
-  beasts: image("beasts"), fiends: image("fiends"), relics: image("relics"),
+  wardens: patrolImage("wardens"), lords: patrolImage("lords"), sanctums: patrolImage("sanctums"),
+  wood: patrolImage("wood"), dungeon: patrolImage("dungeon"),
+  beasts: patrolImage("beasts"), fiends: patrolImage("fiends"), relics: patrolImage("relics"),
 };
+const atlas=[[0,512,1024,1536],[0,512,1024]];
 const cuts = {
+  wardens:atlas,lords:atlas,sanctums:atlas,
   beasts: [[0,416,828,1254],[0,401,765,1254]],
   dungeon: [[0,418,833,1254],[0,412,808,1254]],
   relics: [[0,418,835,1254],[0,413,813,1254]],
@@ -62,6 +61,14 @@ function species(type) {
 
 export function enemyArt(type) {
   if (portraits.has(type)) return portraits.get(type);
+  const boss=guardianById[type];
+  if (boss) {
+    const sprite=stamp(boss.index<6?"wardens":"lords",boss.index%6,336);
+    if (!sprite) return null;
+    const art={sprite,index:18+boss.index};
+    portraits.set(type,art);
+    return art;
+  }
   const index = species(type);
   if (index < 0) {
     portraits.set(type, null);
@@ -76,24 +83,34 @@ export function enemyArt(type) {
   return art;
 }
 
-export function paintMonster(ctx, art, enemy, x, y, size) {
-  const { sprite, index } = art;
-  const wave = Math.sin(enemy.animTime * (index < 3 ? 7 : 11));
-  const hover = index === 5 || index === 8 || index === 14;
-  const bob = hover ? 0.12 + wave * 0.065 : Math.abs(wave) * 0.037;
-  const squash = index < 3 ? wave * 0.07 : 0;
-  ctx.save();
-  ctx.translate(x, y - size * (bob + 0.07));
-  ctx.imageSmoothingEnabled = true;
-  const flip = (index === 3 || index === 4 || index === 7) && enemy.velocity.x > 0;
-  ctx.scale((flip ? -1 : 1) * (1 + squash), 1 - squash);
-  ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
-  if (enemy.hitFlashTime > 0) {
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha *= 0.55;
-    ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
-  }
-  ctx.restore();
+// Pre-light one hit version per portrait, avoiding an extra additive screen
+// blend per hit. A crowd can share both frames even during a chain attack.
+function flashFrame(art) {
+  if (art.flash) return art.flash;
+  const frame=document.createElement("canvas");
+  frame.width=art.sprite.width;
+  frame.height=art.sprite.height;
+  const ctx=frame.getContext("2d");
+  ctx.drawImage(art.sprite,0,0);
+  ctx.globalAlpha=.55;
+  ctx.globalCompositeOperation="lighter";
+  ctx.drawImage(art.sprite,0,0);
+  art.flash=frame;
+  return frame;
+}
+
+export function paintMonster(ctx,art,enemy,x,y,size) {
+  const index=art.index;
+  const sprite=enemy.hitFlashTime>0?flashFrame(art):art.sprite;
+  const wave=Math.sin(enemy.animTime*(index<3?7:11));
+  const hover=index===5||index===8||index===14||index===20||index===22||index===24;
+  const bob=hover ? .12+wave*.065 : Math.abs(wave)*.037;
+  const squash=index<3 ? wave*.07 : 0;
+  const w=size*(1+squash), h=size*(1-squash);
+  const flip=(index===3||index===4||index===7) && enemy.velocity.x>0;
+  if (flip) { ctx.save(); ctx.scale(-1,1); x=-x; }
+  ctx.drawImage(sprite,x-w/2,y-size*(bob+.07)-h/2,w,h);
+  if (flip) ctx.restore();
 }
 
 export function iconFor(item) {

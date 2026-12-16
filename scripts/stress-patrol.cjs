@@ -1,0 +1,116 @@
+// Run with the local game on port 8765 and Playwright available to Node.
+// Uses a temporary browser profile. The test hook only exists in this page.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+
+async function benchmark() {
+  const browser = await chromium.launch({executablePath: process.env.PATROL_CHROMIUM || undefined});
+  try {
+    const page = await browser.newPage({viewport:{width:1920,height:1080}});
+    const errors = [];
+    page.on("pageerror",e => errors.push(e.message));
+    const origin = "http://127.0.0.1:8765";
+    await page.route("**/*",async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (url.pathname !== "/src/main.js") return route.continue();
+      const response = await route.fetch();
+      const source = await response.text();
+      const body = source.replace("game.start();","window.benchGame = game;");
+      await route.fulfill({response, body});
+    });
+    await page.goto(origin);
+    await page.waitForFunction(() => window.benchGame);
+    await page.waitForTimeout(800);
+    const result = await page.evaluate(async () => {
+      const g = window.benchGame;
+      const { XPGem } = await import("/src/entities/XPGem.js");
+      const { DamageNumber } = await import("/src/entities/DamageNumber.js");
+      let seed=831;
+      Math.random=() => (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+      g.startRun(true);
+      g.feedback.audio.setMuted(true);
+      g.survivalTime=810;
+      g.camera.snapTo(g.player.position);
+      const {spawner,player,hazardSystem:hazards}=g;
+      spawner.waveDirector.update(g.biomeTime,.1);
+      g.applyWorldTheme(spawner.waveDirector.getCurrentWorld(g.biomeTime));
+      spawner.waveDirector.announcementTime=0;
+      g.biomeTransition.time=0;
+      const boss=spawner.bossDirector.spawnBoss(g);
+      Object.assign(boss.position,{x:-340,y:-84});
+      boss.spawnTime=0;
+      spawner.bossDirector.announcement=null;
+      const particles=g.feedback.particles;
+      for(let j=0;j<239;j++) {
+        const a=j*2.39996, r=.21+.77*Math.sqrt(j/239);
+        const x=Math.cos(a)*933*r, y=Math.sin(a)*530*r;
+        const foe=spawner.spawnEnemy(g,{x,y});
+        foe.spawnTime=0;
+        foe.animTime=j*.32;
+        if(j%3===0) foe.health*=.64;
+        if(j%4===0) foe.hitFlashTime=.1;
+        if(j%2===0) g.xpGems.push(new XPGem(x,y,["small","red","green"][j%3]));
+        if(j%5===1) g.damageNumbers.push(new DamageNumber(x,y,30+j%12,{isCrit:j%6===1}));
+        if(j%7===0) {
+          particles.emitBurst(x,y,"#ffdb97",12,{speed:20,life:3});
+          g.feedback.finishes.trigger(foe,{impact:"dawn",direction:{x:.5,y:.7}},g.feedback.audio);
+        }
+        if(j%5===3) hazards.spawnProjectile(x,y,{x:Math.sin(a),y:Math.cos(a)});
+      }
+      for(let j=0;j<6;j++) hazards.spawnExplosion((j-3)*162,-130,{warnTime:1,trail:true});
+      // Isolate frame time. Prevent modal screens and death ending the test.
+      player.invincibilityTime=600;
+      player.xpToNextLevel=1e8;
+      g.chestDropSystem.tryDrop=()=>false;
+      g.collisionSystem.handleChestCollisions=()=>{};
+      g.input.getMovementVector=()=>({x:Math.cos(g.survivalTime),y:Math.sin(g.survivalTime)});
+      g.render();
+      await new Promise(resolve=>setTimeout(resolve,500));
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      let last=await frame(), minEnemies=Infinity, minParticles=Infinity;
+      const intervals=[], sizes={};
+      for(let i=0;i<400;i++) {
+        if(g.state!=="playing") throw Error("Interrupted by "+g.state);
+        g.update(1/60);
+        while(g.enemies.length<240) {
+          const a=Math.random()*2*Math.PI, r=.4+Math.random()*.6;
+          spawner.spawnEnemy(g,{
+            x:player.position.x+Math.cos(a)*923*r,
+            y:player.position.y+Math.sin(a)*504*r,
+          });
+        }
+        if(hazards.projectiles.length<45) {
+          hazards.spawnProjectile(player.position.x+500,player.position.y+Math.sin(i)*410,{x:-1,y:0},{speed:328});
+        }
+        for(let j=0;j<2;j++) {
+          particles.emitSparkles(player.position.x+640*Math.sin(i*1.77+j),player.position.y+370*Math.cos(i*.84+j),"#9fdcff",6);
+        }
+        g.render();
+        const now=await frame(), ms=now-last;
+        last=now;
+        const width=g.surface.canvas.width;
+        g.surface.sample(ms,true);
+        if(i<90) continue;
+        sizes[width]=(sizes[width]||0)+1;
+        intervals.push(ms);
+        minEnemies=Math.min(minEnemies,g.enemies.length);
+        minParticles=Math.min(minParticles,new Set(particles.particles).size);
+      }
+      intervals.sort((a,b)=>a-b);
+      return {
+        frames:intervals.length, minEnemies, minParticles, framesByWorldWidth:sizes,
+        fps:+(intervals.length*1000/intervals.reduce((a,b)=>a+b)).toFixed(2),
+        p95ms:+intervals[Math.floor(intervals.length*.95)].toFixed(2),
+        over22ms:intervals.filter(ms=>ms>22).length,
+      };
+    });
+    console.log(result);
+    assert.deepEqual(errors,[]);
+    assert.ok(result.minEnemies>=240);
+    assert.ok(result.minParticles>=220);
+  } finally {
+    await browser.close();
+  }
+}
+benchmark().catch(e=>{console.error(e);process.exitCode=1;});

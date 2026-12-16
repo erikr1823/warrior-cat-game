@@ -109,11 +109,18 @@ export class BiomeAmbienceSystem {
 
       if (particle.size > 7 && (particle.tone === "mist" || this.style === STYLES.mist)) {
         const r=particle.size*5;
-        const haze=ctx.createRadialGradient(screenX,screenY,0,screenX,screenY,r);
-        haze.addColorStop(0,"rgba(194,202,224,"+particle.alpha*0.29+")");
-        haze.addColorStop(1,"rgba(179,192,217,0)");
-        ctx.fillStyle=haze;
-        ctx.fillRect(screenX-r,screenY-r,2*r,2*r);
+        if (!this.haze) {
+          this.haze=document.createElement("canvas");
+          this.haze.width=this.haze.height=128;
+          const brush=this.haze.getContext("2d");
+          const haze=brush.createRadialGradient(64,64,0,64,64,64);
+          haze.addColorStop(0,"#c2cae0");
+          haze.addColorStop(1,"#b3c0d900");
+          brush.fillStyle=haze;brush.fillRect(0,0,128,128);
+        }
+        ctx.globalAlpha=particle.alpha*.29;
+        ctx.drawImage(this.haze,screenX-r,screenY-r,2*r,2*r);
+        ctx.globalAlpha=1;
         continue;
       }
       let color = this.style.color;

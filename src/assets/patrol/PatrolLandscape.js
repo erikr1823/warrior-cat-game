@@ -1,3 +1,4 @@
+import { visibleSites, paintSite } from "./Landmarks.js";
 import { paintVergeWhenReady, verge } from "./Trail.js";
 import { ground, stamp } from "./PatrolArt.js";
 import { hashTile, mulberry32 } from "../WorldTiles.js";
@@ -5,14 +6,14 @@ import { hashTile, mulberry32 } from "../WorldTiles.js";
 // [ground quadrant, tint, landmarks, understory]. Indices 0-8 woodland, 9-17 ruins.
 const regions = {
   summerForest: [0, "#0c393523", [0,0,6], [3,3,3,4]],
-  moonlitForest: [0, "#121446a6", [1,1,7], [4,4,5]],
+  moonlitForest: [0, "#101543b7", [1,1,7], [4,4,5]],
   ancientCrypt: [1, "#100e25a0", [11,10,14], [13,9]],
-  graveyard: [0, "#180f22a8", [10,9,9], [9,3,4]],
+  graveyard: [0, "#102332ae", [10,9,9], [9,3,4]],
   cursedRuins: [2, "#30091755", [12,13,12], [12,13]],
-  royalArchive: [1, "#25102883", [15,15,17], [17,13]],
-  plagueVault: [1, "#061d14a6", [16,11,14], [16,4]],
+  royalArchive: [1, "#52263286", [15,15,17], [17,13]],
+  plagueVault: [1, "#183e19ae", [16,11,14], [16,4]],
   frostBarrow: [3, "#1329535a", [2,2,8], [5,5,7]],
-  boneCrypt: [1, "#271e1e82", [14,10,13], [9,14]],
+  boneCrypt: [1, "#4c0e20ac", [14,10,13], [9,14]],
   fallenParade: [2, "#270e2185", [13,9,10], [12,14]],
 };
 
@@ -35,18 +36,24 @@ const sites = {
 };
 const radiance = { 4:"#6ce9ff", 5:"#96ceff", 7:"#44fcef", 11:"#23eec2",
   12:"#fe6425", 13:"#ff922c", 16:"#91fa38", 17:"#b252ff" };
+const lights=new Map();
 function glow(ctx,prop) {
-  const color = radiance[prop.id];
+  const color=radiance[prop.id];
   if (!color) return;
-  const r=prop.size*0.86;
-  const pool=ctx.createRadialGradient(0,-16,0,0,-16,r);
-  pool.addColorStop(0,color+"61");
-  pool.addColorStop(1,color+"00");
-  ctx.save();
+  let tile=lights.get(color);
+  if (!tile) {
+    tile=document.createElement("canvas");
+    tile.width=tile.height=192;
+    const brush=tile.getContext("2d");
+    const pool=brush.createRadialGradient(96,96,0,96,96,96);
+    pool.addColorStop(0,color+"61");pool.addColorStop(1,color+"00");
+    brush.fillStyle=pool;brush.fillRect(0,0,192,192);
+    lights.set(color,tile);
+  }
+  const r=prop.size*.86;
   ctx.globalCompositeOperation="screen";
-  ctx.fillStyle=pool;
-  ctx.fillRect(-r,-16-r,r*2,r*2);
-  ctx.restore();
+  ctx.drawImage(tile,-r,-16-r,r*2,r*2);
+  ctx.globalCompositeOperation="source-over";
 }
 function floorPattern(ctx, quadrant, tint) {
   const tile = document.createElement("canvas");
@@ -123,9 +130,11 @@ export class PatrolLandscape {
     ctx.imageSmoothingEnabled = true;
     ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(-x,-y);
-    ctx.fillStyle = this.floor;
-    ctx.fillRect(x-2, y-2, right-x+4, bottom-y+4);
-    // Cache transparent ground detail independently of the sorted canopy.
+    // Keep the patterned ground and its trail in one opaque tile. Snap the
+    // shared edges in device pixels so adjacent tiles never show a gap.
+    const transform=ctx.getTransform();
+    const edgeX=u=>(Math.round(u*transform.a+transform.e)-transform.e)/transform.a;
+    const edgeY=v=>(Math.round(v*transform.d+transform.f)-transform.f)/transform.d;
     for (let j=Math.floor(y/CELL); j<=bottom/CELL; j++) {
       for (let i=Math.floor(x/CELL); i<=right/CELL; i++) {
         const key=i+","+j;
@@ -133,13 +142,23 @@ export class PatrolLandscape {
         if (!tile) {
           tile=document.createElement("canvas");
           tile.width=tile.height=CELL;
-          paintVergeWhenReady(tile.getContext("2d"),i*CELL,j*CELL,CELL,id);
+          const brush=tile.getContext("2d",{alpha:false});
+          brush.save();
+          brush.translate(-i*CELL,-j*CELL);
+          brush.fillStyle=this.floor;
+          brush.fillRect(i*CELL,j*CELL,CELL,CELL);
+          brush.restore();
+          paintVergeWhenReady(brush,i*CELL,j*CELL,CELL,id);
           if(this.verges.size>=32) this.verges.delete(this.verges.keys().next().value);
           this.verges.set(key,tile);
         }
-        ctx.drawImage(tile,i*CELL,j*CELL);
+        const a=edgeX(i*CELL),b=edgeY(j*CELL);
+        ctx.drawImage(tile,a,b,edgeX((i+1)*CELL)-a,edgeY((j+1)*CELL)-b);
       }
     }
+    const landmarks=visibleSites(id,x-220,y-220,right+220,bottom+220);
+    const now=performance.now()/1000;
+    for (const site of landmarks) paintSite(ctx,site,this.claimed,now,id);
     const list = this.visible;
     list.length = 0;
     for (let j = Math.floor((y-110)/CELL); j <= (bottom+420)/CELL; j++) {
@@ -148,6 +167,8 @@ export class PatrolLandscape {
           prop.x = i*CELL + prop.px;
           prop.y = j*CELL + prop.py;
           const r = prop.size/2;
+          if (landmarks.some(site=>Math.abs(site.x-prop.x)<site.size*.46+r*.78 &&
+            Math.abs(site.y-prop.y+r*.82)<site.size*.46+r*.86)) continue;
           if (prop.x+r >= x && prop.x-r <= right && prop.y+30 >= y && prop.y-2*r <= bottom) list.push(prop);
         }
       }

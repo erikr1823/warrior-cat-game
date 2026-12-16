@@ -1,3 +1,4 @@
+import { masteryFor, masteryRank } from "./HeroMastery.js";
 import { wrappedDirectionBetween, wrappedDistanceBetween } from "../core/WorldWrap.js";
 import { damageEnemy } from "./EnemyDamage.js";
 import { triggerBowDraw } from "../assets/ArcherVisuals.js";
@@ -9,33 +10,59 @@ export class HeroSkills {
   duration = 5;
   effects = [];
   dashing = false;
+  dashCount = 0;
+  echoTime = 0;
+  mastery = 1;
 
   update(game, dt) {
+    this.mastery=masteryRank(masteryFor(game)?.xp??0);
+    this.duration=this.mastery>=4?4.2:5;
+    if (this.echoTime>0) {
+      this.echoTime-=dt;
+      if (this.echoTime<=0) this.cast(game,true,"echo");
+    }
     this.remaining = Math.max(0, this.remaining - dt);
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const fx = this.effects[i];
       fx.age += dt;
       if (fx.age >= fx.life) this.effects.splice(i, 1);
     }
-    if (this.dashing && game.player.dashDuration <= 0) this.cast(game, false);
+    if (this.dashing && game.player.dashDuration<=0) {
+      this.cast(game,false);
+      if (this.mastery>=5 && ++this.dashCount%3===0) this.cast(game,true,"dash");
+    }
     this.dashing = game.player.dashDuration > 0;
   }
 
-  cast(game, special) {
+  cast(game, special, bonus=null) {
     const player = game.player;
-    if (player.isDead || (special && this.remaining > 0)) return;
+    if (player.isDead || (special && !bonus && this.remaining > 0)) return;
+    const record=masteryFor(game);
+    const path=record && masteryRank(record.xp)>=2 ? record.path : -1;
+    const echo=bonus==="echo";
     const origin = player.position;
     const guardian = player.characterId === "odin";
     const tier = Math.min(3, Math.floor(player.level / 5));
     const rank = Math.min(8, Math.max(1, ...Array.from(game.weaponSystem.weapons.values(), w => w.level)));
     const strength = 1 + 0.035 * (player.level - 1) + 0.05 * (rank - 1);
-    if (special) this.remaining = this.duration;
+    if (special && !bonus) this.remaining = this.duration;
 
     if (guardian) {
-      const radius = special ? 274 + tier * 28 : 146 + tier * 10;
+      const radius = special ? 274 + tier * 28 : 146 + tier * 10 + (this.mastery>=3?50:0);
       this.effects.push({ origin: {...origin}, radius, age: 0, life: special ? 0.48 : 0.26, special });
-      if (special) {
-        player.invincibilityTime = Math.max(player.invincibilityTime, 0.65);
+      if (special && !echo) {
+        if(path===0) {
+          const shots=game.hazardSystem.projectiles;
+          let kept=0;
+          for (const shot of shots) {
+            if(Math.hypot(shot.x-origin.x,shot.y-origin.y)<=radius) {
+              game.feedback.spawnBurst(shot.x,shot.y,"#ffe6a3",4);
+            } else shots[kept++]=shot;
+          }
+          shots.length=kept;
+        }
+        if(path===1 && !bonus)this.echoTime=.45;
+        player.invincibilityTime = Math.max(player.invincibilityTime,path===0?1.1:.65);
         game.feedback.audio.play("oath");
         game.startScreenShake(4, 0.15);
       }
@@ -46,8 +73,8 @@ export class HeroSkills {
         const foe = game.enemies[i];
         if (foe.isDead || wrappedDistanceBetween(origin, foe.position) > radius + foe.collisionRadius) continue;
         const dir = wrappedDirectionBetween(origin, foe.position);
-        const power = (special ? 65 : 19) * strength * (foe.isBoss ? 1.5 : 1);
-        damageEnemy(game, foe, power, dir);
+        const power = (echo ? 39 : special ? 65 : 19) * strength * (foe.isBoss ? 1.5 : 1);
+        damageEnemy(game, foe, power, dir,"ember");
         if (special && !foe.isDead && !foe.isBoss) {
           foe.knockbackVelocity.x += dir.x * 360;
           foe.knockbackVelocity.y += dir.y * 360;
@@ -68,16 +95,17 @@ export class HeroSkills {
     if (!target && !special) return;
     const dir = target ? wrappedDirectionBetween(origin, target.position) : player.aimDirection;
     const center = Math.atan2(dir.y, dir.x);
-    const wings = special ? 3 + tier : (tier >= 2 ? 1 : 0);
+    const wings = special ? 3 + tier : (tier >= 2 ? 1 : 0) + (this.mastery>=3?1:0);
     triggerBowDraw(player, dir);
     if (special) game.feedback.audio.play("volley");
-    for (let i = -wings; i <= wings; i++) {
-      const angle = center + i * 0.145;
+    const reverse=special && path===1;
+    for (let i=-wings; i<=wings+(reverse?5:0); i++) {
+      const angle = i>wings ? center+Math.PI+(i-wings-3)*.25 : center+i*(special && path===0 ? .069 : .145);
       game.projectiles.push(game.projectilePool.acquire(origin.x, origin.y,
         { x: Math.cos(angle), y: Math.sin(angle) }, {
           speed: 1080, radius: 15, maxDistance: 1220,
           damage: Math.round((special ? 30 : 18) * strength),
-          pierce: special ? 5 + tier : 2, visualStyle: "spectral",
+          pierce: special ? 5 + tier + (path===0?2:0) : 2, visualStyle: "spectral",
         }));
     }
   }

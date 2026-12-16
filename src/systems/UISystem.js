@@ -1,4 +1,4 @@
-import { drawEncounter, drawTreasure, drawMarketNotice, drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
+import { drawPatrolReport, drawEncounter, drawTreasure, drawMarketNotice, drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
 import { clamp, formatTime } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
@@ -148,6 +148,8 @@ export class UISystem {
   }
 
   draw({
+    nightmare, challengeTarget,
+    worldWidth,
     title,
     fps,
     playerPosition,
@@ -158,11 +160,10 @@ export class UISystem {
     survivalTime,
     enemyCount,
     playerLevel,
-    playerXP,
+    xpFlash, xpTint, playerXP,
     playerXPToNextLevel,
     weapons = [],
     passives = [],
-    evolutionHints = [],
     coins = 0,
     wave = null,
     waveAnnouncement = null,
@@ -182,8 +183,6 @@ export class UISystem {
     showPauseButton = true,
     showPerfStats = false,
     balanceDebug = null,
-    buildFamilyRows = [],
-    evolutionProgress = [],
     questTracker = null,
   }) {
     const ctx = this.context;
@@ -193,7 +192,7 @@ export class UISystem {
     ctx.save();
     ctx.textBaseline = "top";
 
-    drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, worldSimulationHud);
+    drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, worldSimulationHud, nightmare, challengeTarget);
     this.hudLayout.eventY = boss ? 156 : 78;
     this.drawCompactStatsPanel({ killCount, coins });
     this.drawQuestTracker(questTracker);
@@ -203,7 +202,7 @@ export class UISystem {
       playerHealth,
       playerMaxHealth,
       playerLevel,
-      playerXP,
+      xpFlash,xpTint,playerXP,
       playerXPToNextLevel,
       dashCooldownProgress,
       manualShotCooldownProgress,
@@ -230,7 +229,7 @@ export class UISystem {
     this.drawAudioControls(muted, volume);
     if (showPerfStats) {
       this.drawPerfStats({
-        fps,
+        fps, worldWidth,
         enemyCount,
         projectileCount,
         particleCount,
@@ -515,7 +514,7 @@ export class UISystem {
     }
   }
 
-  drawPerfStats({ fps, enemyCount, projectileCount, particleCount, pickupCount }) {
+  drawPerfStats({ fps, worldWidth, enemyCount, projectileCount, particleCount, pickupCount }) {
     const ctx = this.context;
     const card = this.playerStatusCard;
     const panelX = card.x;
@@ -532,10 +531,11 @@ export class UISystem {
 
     ctx.font = UITheme.fonts.debug;
     ctx.fillStyle = UITheme.colors.debug;
-    ctx.fillText("DEBUG", panelX + 10, panelY + 8);
+    ctx.textAlign = "left";
+    ctx.fillText("PERFORMANCE", panelX + 10, panelY + 8);
     ctx.fillStyle = UITheme.colors.textMuted;
     let rowY = panelY + 8 + line;
-    ctx.fillText(`FPS ${Math.round(fps)}`, panelX + 10, rowY);
+    ctx.fillText(`FPS ${Math.round(fps)}    ·    ${worldWidth} × ${worldWidth * 9 / 16}`, panelX + 10, rowY);
     rowY += line;
     ctx.fillText(`Enemies ${enemyCount}`, panelX + 10, rowY);
     rowY += line;
@@ -982,171 +982,8 @@ export class UISystem {
     drawTreasure(this, bundle, animation, GameConfig.chests.animation, input);
   }
 
-  consumeGameOverShopClick(input) {
-    if (!this.gameOverShopButton || !input.consumeClick()) {
-      return false;
-    }
-
-    return input.isMouseOver(this.gameOverShopButton);
-  }
-
-  consumeGameOverRestartClick(input) {
-    if (!this.gameOverRestartButton || !input.consumeClick()) {
-      return false;
-    }
-
-    return input.isMouseOver(this.gameOverRestartButton);
-  }
-
-  consumeGameOverSubmitClick(input) {
-    if (!this.gameOverSubmitButton || !input.consumeClick()) {
-      return false;
-    }
-
-    return input.isMouseOver(this.gameOverSubmitButton);
-  }
-
-  consumeGameOverMainMenuClick(input) {
-    if (!this.gameOverMainMenuButton || !input.consumeClick()) {
-      return false;
-    }
-
-    return input.isMouseOver(this.gameOverMainMenuButton);
-  }
-
-  drawGameOver(summary, leaderboard = {}) {
-    if (!summary) {
-      return;
-    }
-
-    const ctx = this.context;
-    const panelX = this.width / 2 - 520;
-    const panelY = 72;
-    const panelWidth = 1040;
-    const panelHeight = 920;
-    const centerX = this.width / 2;
-
-    ctx.save();
-    ctx.fillStyle = UITheme.colors.overlay;
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    drawPanel(ctx, panelX, panelY, panelWidth, panelHeight, {
-      fillStyle: UITheme.colors.panelBg,
-      borderColor: UITheme.colors.border,
-      borderWidth: 3,
-    });
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.font = UITheme.fonts.title;
-    drawTextShadow(ctx, "PATROL ENDED", centerX, panelY + 24, {
-      fillStyle: UITheme.colors.textPrimary,
-      align: "center",
-    });
-
-    const leftX = panelX + 56;
-    const rightX = panelX + panelWidth / 2 + 20;
-    let rowY = panelY + 108;
-
-    ctx.textAlign = "left";
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillStyle = UITheme.colors.accentBright;
-    ctx.fillText("Run Results", leftX, rowY);
-    rowY += 30;
-
-    const resultLines = [
-      ["Run Time", formatTime(summary.survivalTime)],
-      ["Floor Reached", summary.floorReached ?? "—"],
-      ["Enemies Killed", summary.killCount],
-      ["Elites Killed", summary.eliteKills ?? 0],
-      ["Bosses Defeated", summary.bossDefeatedCount],
-      ["Damage Dealt", summary.damageDealt ?? 0],
-      ["Damage Taken", summary.damageTaken ?? 0],
-      ["Gold Collected", summary.coinsEarned],
-      ["Chests Opened", summary.chestsOpened ?? 0],
-      ["Quests Completed", summary.questsCompleted ?? 0],
-      ["Clan Encounters", summary.clanEncountersCompleted ?? 0],
-      ["Spirit Shards Earned", summary.spiritShardsEarned ?? summary.metaRewards?.spiritShards ?? 0],
-      ["Ancient Bones Earned", summary.ancientBonesEarned ?? summary.metaRewards?.ancientBones ?? 0],
-      ["Reputation Earned", summary.reputationEarnedTotal ?? 0],
-    ];
-
-    ctx.font = UITheme.fonts.bodySmall;
-
-    for (const [label, value] of resultLines) {
-      ctx.fillStyle = UITheme.colors.textMuted;
-      ctx.fillText(label, leftX, rowY);
-      ctx.fillStyle = UITheme.colors.textPrimary;
-      ctx.fillText(String(value), leftX + 220, rowY);
-      rowY += 24;
-    }
-
-    rowY += 8;
-    ctx.fillStyle = UITheme.colors.accent;
-    ctx.fillText(`Total ${GameIdentity.memoryCoinLabel}: ${summary.totalCoins}`, leftX, rowY);
-    rowY += 36;
-
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.font = UITheme.fonts.subheading;
-    ctx.fillText("Evolutions Unlocked", leftX, rowY);
-    rowY += 28;
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.fillStyle = UITheme.colors.textSecondary;
-
-    if ((summary.evolutions ?? []).length === 0) {
-      ctx.fillText("None this run", leftX, rowY);
-    } else {
-      for (const evolutionName of summary.evolutions) {
-        ctx.fillText(`• ${evolutionName}`, leftX, rowY);
-        rowY += 22;
-      }
-    }
-
-    // --- Right column: leaderboard ---
-    this.drawLeaderboardColumn(rightX, panelY + 108, panelX + panelWidth - 40, leaderboard);
-
-    const buttonY = panelY + panelHeight - 100;
-    const buttonWidth = 280;
-    const buttonGap = 20;
-    const buttonRowWidth = buttonWidth * 3 + buttonGap * 2;
-    const buttonStartX = centerX - buttonRowWidth / 2;
-
-    const denButton = {
-      x: buttonStartX,
-      y: buttonY,
-      width: buttonWidth,
-      height: 68,
-      label: "WARRIOR'S DEN",
-    };
-    const restartButton = {
-      x: buttonStartX + buttonWidth + buttonGap,
-      y: buttonY,
-      width: buttonWidth,
-      height: 68,
-      label: "START NEW RUN",
-    };
-    const mainMenuButton = {
-      x: buttonStartX + (buttonWidth + buttonGap) * 2,
-      y: buttonY,
-      width: buttonWidth,
-      height: 68,
-      label: "MAIN MENU",
-    };
-
-    this.gameOverDenButton = denButton;
-    this.gameOverRestartButton = restartButton;
-    this.gameOverMainMenuButton = mainMenuButton;
-    this.gameOverShopButton = null;
-
-    this.drawSummaryActionButton(denButton, true);
-    this.drawSummaryActionButton(restartButton, false);
-    this.drawSummaryActionButton(mainMenuButton, false);
-
-    ctx.fillStyle = UITheme.colors.accent;
-    ctx.font = UITheme.fonts.bodySmall;
-    ctx.textAlign = "center";
-    ctx.fillText("Submit your score, then continue or return to the title screen", centerX, panelY + panelHeight - 26);
-    ctx.restore();
+  drawGameOver(summary, leaderboard, input) {
+    if (summary) drawPatrolReport(this, summary, leaderboard, input);
   }
 
   drawLeaderboardColumn(x, y, rightEdge, leaderboard) {
@@ -1273,21 +1110,6 @@ export class UISystem {
     });
   }
 
-  drawSummaryLine(x, y, text, color = UITheme.colors.textSecondary) {
-    const ctx = this.context;
-    ctx.textAlign = "left";
-    ctx.fillStyle = color;
-    ctx.font = UITheme.fonts.body;
-    ctx.fillText(text, x, y);
-  }
-
-  drawSummaryActionButton(button, danger = false) {
-    drawThemeButton(this.context, button, {
-      hovered: false,
-      danger,
-      fontStyle: UITheme.fonts.button,
-    });
-  }
 }
 
 function getUpgradeRankText(choice) {

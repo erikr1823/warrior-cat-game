@@ -49,6 +49,8 @@ export function movePickupTowardPlayer(entity, deltaTime, player, game, options 
     speed *= 1 + (1 - Math.min(1, distance / radius)) * 0.35;
   }
 
+  // A fast magnet must land on its target, even during a slow frame.
+  if (deltaTime > 0) speed = Math.min(speed, distance/deltaTime);
   entity.velocity = entity.velocity ?? { x: 0, y: 0 };
   entity.velocity.x = direction.x * speed;
   entity.velocity.y = direction.y * speed;

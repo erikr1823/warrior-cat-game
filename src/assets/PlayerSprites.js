@@ -2,6 +2,16 @@ import { heroFrame } from "./patrol/HeroAtlas.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getSpriteCache } from "./ProceduralSprites.js";
 
+// Share loaded hero sheets and their cut frames across restarts. Start both
+// downloads in the menu, so switching heroes doesn't flash the placeholder.
+const paintedSheets = new Map();
+for (const config of Object.values(GameConfig.player.spriteSets)) {
+  if (!config.painted) continue;
+  const sheet = new Image();
+  sheet.src = config.sheet;
+  paintedSheets.set(config.sheet, sheet);
+}
+
 function resolveSpriteSetKey(spriteSetKey) {
   const fallback =
     GameConfig.player.defaultSpriteSet ?? GameConfig.player.activeSpriteSet ?? "puzas";
@@ -15,13 +25,10 @@ function resolveSpriteSetKey(spriteSetKey) {
 }
 
 function loadSheetSpriteSet(spriteSetKey, spriteConfig, procedural) {
-  const sheet = new Image();
-  sheet.src = spriteConfig.sheet;
-
-  const preview = new Image();
-  if (spriteConfig.preview) {
-    preview.src = spriteConfig.preview;
-  }
+  const sheet = paintedSheets.get(spriteConfig.sheet) ?? new Image();
+  if (!sheet.src) sheet.src = spriteConfig.sheet;
+  const preview = spriteConfig.preview===spriteConfig.sheet ? sheet : new Image();
+  if (spriteConfig.preview && preview!==sheet) preview.src=spriteConfig.preview;
 
   function sheetReady() {
     return Boolean(sheet.complete && sheet.naturalWidth > 0);

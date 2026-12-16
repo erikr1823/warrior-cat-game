@@ -10,6 +10,7 @@ export class MagnetSystem {
   reset() {
     this.pickups = [];
     this.burstTimeRemaining = 0;
+    this.burstChest = null;
     this.collectingSoundCooldown = 0;
     this.modifiers = {
       pullSpeedMultiplier: 1,
@@ -115,6 +116,19 @@ export class MagnetSystem {
   }
 
   activateBurst(game) {
+    game.trailLoot?.recall(game);
+    // Hundreds of old chests can exist in an endless patrol. Recall one
+    // nearby reward instead of queuing a menu for every chest on the map.
+    this.burstChest=null;
+    let nearest=1300;
+    for (const chest of game.chests) {
+      if (chest.isDead) continue;
+      const d=Math.hypot(chest.position.x-game.player.position.x,chest.position.y-game.player.position.y);
+      if (d<nearest) {
+        this.burstChest=chest;
+        nearest=d;
+      }
+    }
     this.burstTimeRemaining = this.getBurstDuration();
     this.collectingSoundCooldown = 0;
 
@@ -131,7 +145,7 @@ export class MagnetSystem {
     const targets = [
       { kind: "xp", array: game.xpGems },
       { kind: "coin", array: game.coinPickups },
-      { kind: "chest", array: game.chests },
+      { kind: "chest", array: this.burstChest ? [this.burstChest] : [] },
     ];
 
     for (const entry of game.magnetSystemExtraCollectibles ?? []) {

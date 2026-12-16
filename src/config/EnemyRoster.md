@@ -29,11 +29,22 @@ Run `npm run setup:enemies` after updating the download folder.
 | `knightUndead` | Directional walk sheet |
 | `greenDragon` | Single sprite (flip for left) |
 
-## BOSS
+## Guardians
 
-| ID | Role | Notes |
-|----|------|-------|
-| `skeletonCaptain` | Timed boss | Enlarged slime visual. Every 120s from 2:00. |
+Each patrol biome has one guardian in `BiomeBosses.js`. See `GuardianBehavior.js` for phase patterns and `BossDirector.js` for timing. The old `skeletonCaptain` is no longer the timed patrol boss.
+
+| Biome | Guardian | How to dodge |
+| --- | --- | --- |
+| Castle Courtyard | Ironmane | Step across the charge lane before its bright line fills. |
+| Summer Forest | Briarhart | Cross the root wall early. Watch for a staggered second row. |
+| Moonlit Forest | Vesper | Weave through alternating fans of feathers. |
+| Ancient Crypt | Akhru | Move diagonally out of the five seals. |
+| Graveyard Grounds | Mourning Wing | Find the opening in the line of spirits. |
+| Cursed Ruins | Caldera | Leave the fault sideways before the eruption travels along it. |
+| Royal Archive | Lexara | Walk between the crossed volleys and turn with the pattern. |
+| Plague Vault | Blighttail | Escape the expanding spore pattern and sidestep the bolts. |
+| Frost Barrow | Rimehide | Leave through the break in the ice ring before the center explodes. |
+| Bone Crypt | Ossaryn | Follow a gap between the three arms of the spiral. |
 
 ## LEGACY / DO NOT SPAWN
 

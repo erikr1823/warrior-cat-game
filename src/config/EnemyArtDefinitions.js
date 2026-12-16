@@ -315,5 +315,5 @@ export function getEnemySheetPath(packId, enemyType) {
 
 export function getEnemySheetMeta(packId, enemyType) {
   const pack = getEnemyArtPack(packId);
-  return pack.sheets?.[enemyType] ?? null;
+  return pack.sheets?.[enemyType] ?? pack.sheets?.[pack.mapping[enemyType]] ?? null;
 }

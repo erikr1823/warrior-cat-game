@@ -38,7 +38,7 @@ export const MERCHANT_OFFER_POOL = [
   {
     id: "magnet",
     name: "Recall Magnet",
-    description: "Instantly pull all loot on the field.",
+    description: "Recall XP, coins and the nearest chest in range.",
     rarity: "rare",
     icon: "🧲",
     baseCost: 36,

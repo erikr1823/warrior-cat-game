@@ -79,6 +79,7 @@ export class Player {
       if (deltaTime <= 0) return;
     }
 
+    if (this.drainCooldown>0) this.drainCooldown-=deltaTime;
     this.traitSpeedBoostTime = Math.max(0, this.traitSpeedBoostTime - deltaTime);
     let speedMultiplier = this.traitSpeedBoostTime > 0 ? 1.3 : 1;
 
@@ -182,6 +183,7 @@ export class Player {
 
     this.dashDirection = direction;
     this.dashDuration = dashConfig.duration;
+    this.dashRewarded = false;
     this.dashCooldown = dashConfig.cooldown * (this.dashCooldownScale ?? 1);
     this.invincibilityTime = Math.max(this.invincibilityTime, dashConfig.duration + (dashConfig.invincibilityExtra ?? 0));
     this.updateFacing(direction);

@@ -1,16 +1,14 @@
+import { guardianByWorld } from "../config/BiomeBosses.js";
+import { patrolImage } from "../assets/patrol/PatrolImages.js";
+import { drawMagnetCard } from "../assets/patrol/RecallMagnet.js";
 import { formatTime } from "../core/MathUtils.js";
 import { iconFor, stamp } from "../assets/patrol/PatrolArt.js";
 import { drawWrappedText } from "../config/UITheme.js";
 import { BOSS_PHASE_MARKERS } from "../config/BossPhaseDefinitions.js";
 import { routeFor } from "../config/Arsenal.js";
 
-const painting = new Image();
-painting.src = new URL("../assets/patrol/arsenal.png", import.meta.url).href;
-const branches = ["steel","sorcery"].map(name => {
-  const image = new Image();
-  image.src = new URL("../assets/patrol/"+name+".png", import.meta.url).href;
-  return image;
-});
+const painting = patrolImage("arsenal");
+const branches = ["steel", "sorcery"].map(patrolImage);
 const gold = "#f4cc84", ivory = "#fff4d7", muted = "#beb7ba";
 const font = (size, serif=false) => serif ? "bold "+size+"px Georgia" : "600 "+size+"px Arial";
 
@@ -55,9 +53,18 @@ function icon(ctx, index, x, y, size) {
   if (img) ctx.drawImage(img,x,y,size,size);
 }
 
-export function drawPatrolHeader(ctx,width,wave,time,boss,weather) {
+export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,target) {
   const x=width/2;
   ctx.save();
+  if (nightmare) {
+    if (target != null) {
+      const won = Math.floor(time) > target;
+      plate(ctx,x-592,14,171,52,won ? "#93deaf" : gold);
+      label(ctx,won ? "Target beaten" : "Beat " + formatTime(target),x-506,41,20,won ? "#93deaf" : gold,"center",false,151);
+    }
+    plate(ctx,x-410,14,179,52,"#f07664","#491421");
+    label(ctx,"NIGHTMARE",x-321,41,20,"#ffb797","center",true,157);
+  }
   plate(ctx,x-222,14,444,52);
   label(ctx, (wave?.waveName ?? wave?.worldName ?? "Patrol").toUpperCase(),x-55,41,21,gold,"center",true,284);
   label(ctx,formatTime(time),x+155,41,28);
@@ -68,8 +75,13 @@ export function drawPatrolHeader(ctx,width,wave,time,boss,weather) {
   }
   if (boss) {
     const y=78;
-    plate(ctx,x-326,y,652,66,"#e89367");
-    label(ctx,boss.name.toUpperCase(),x-308,y+21,20,"#ffbd8b","left",true,340);
+    const tint=boss.guardian?.color??"#e89367";
+    plate(ctx,x-326,y,652,66,tint);
+    if (boss.guardian && boss.windup>0) {
+      plate(ctx,x-178,y+70,356,43,tint);
+      label(ctx,boss.guardian.move.toUpperCase(),x,y+91,21,tint,"center",true,328);
+    }
+    label(ctx,boss.name.toUpperCase(),x-308,y+21,20,tint,"left",true,340);
     label(ctx,"PHASE "+(boss.bossPhase ?? 1),x+68,y+21,15,muted);
     label(ctx,Math.ceil(boss.health)+" / "+boss.maxHealth,x+308,y+21,18,ivory,"right");
     meter(ctx,x-308,y+40,616,12,boss.health/boss.maxHealth,"#c42d49","#ff936c");
@@ -96,7 +108,15 @@ export function drawVitals(ctx,ui,data) {
   label(ctx,"LV "+level,x-215,y+26,19,gold);
   meter(ctx,x-167,y+15,320,23,hp/max,"#b82946","#ff8973");
   label(ctx,Math.ceil(hp)+" / "+max,x-7,y+27,17);
-  meter(ctx,x-167,y+50,320,7,xp/goal,"#4087fc","#70d5ff");
+  meter(ctx,x-167,y+48,320,10,xp/goal,"#225bdd","#63ebff");
+  if(data.xpFlash>0) {
+    ctx.save();
+    const glow=data.xpFlash/.19, width=320*Math.min(1,xp/goal), px=x-167+width;
+    ctx.globalAlpha=glow;ctx.fillStyle=data.xpTint;
+    ctx.fillRect(x-167,y+48,width,10);
+    ctx.fillStyle="#fff";ctx.fillRect(px-2,y+45,4,16);
+    ctx.restore();
+  }
   label(ctx,xp+" / "+goal+" XP",x-167,y+73,15,muted,"left");
   label(ctx,"Click   ·   Aim",x+153,y+73,15,muted,"right");
   meter(ctx,x+57,y+85,96,3,aim,"#ffe297","#ffe297");
@@ -104,7 +124,7 @@ export function drawVitals(ctx,ui,data) {
   const ready = !hero?.remaining;
   plate(ctx,skill.x,skill.y,224,80,ready ? gold : "#695d59",ready ? "#402536" : "#201c28");
   icon(ctx,odin?6:7,x+188,y+16,60);
-  label(ctx,odin?"Iron Oath":"Starfall",x+320,y+33,22,ivory,"center",true);
+  label(ctx,(odin?"Iron Oath":"Starfall")+(hero?.mastery>1?" "+["","I","II","III","IV","V"][hero.mastery]:""),x+320,y+33,22,ivory,"center",true,146);
   label(ctx,ready?"E   ·   READY":hero.remaining.toFixed(1)+" s",x+320,y+60,16,gold);
   ctx.restore();
 }
@@ -245,10 +265,8 @@ export function drawBranchIcon(ctx,route,side,x,y,size) {
   ctx.restore();
 }
 
-const treasure = new Image();
-treasure.src = new URL("../assets/patrol/treasures.webp",import.meta.url).href;
-const market = new Image();
-market.src = new URL("../assets/patrol/village.webp",import.meta.url).href;
+const treasure = patrolImage("treasures");
+const market = patrolImage("village");
 
 // The same image, bevel, key badge and type sizes carry across all patrol choices.
 function treasureIndex(item) {
@@ -271,7 +289,10 @@ function treasureIndex(item) {
   return 1;
 }
 
-function lootArt(ctx,item,x,y,w,h,index) {
+export function lootArt(ctx,item,x,y,w,h,index) {
+  if (index==null && /magnet/i.test([item.id,item.passiveId,item.name,item.type].join(' '))) {
+    return drawMagnetCard(ctx,x,y,w,h);
+  }
   if (treasure.naturalWidth) {
     const n=index ?? treasureIndex(item);
     const sw=treasure.naturalWidth/3, sh=treasure.naturalHeight/3;
@@ -424,5 +445,103 @@ export function drawTreasure(ui,bundle,animation,config,input) {
       action(ctx,ui.chestContinueButton,(i+1<rewards.length?"Take & reveal next":"Collect reward")+"   ·   Space",input,true);
     }
   } else label(ctx,shake?"Opening the chest…":"Treasure found",cx,cy+115,43,ivory,"center",true);
+  ctx.restore();
+}
+
+function reportButton(ctx, input, x, y, w, text, primary = false) {
+  const button = {x, y, width: w, height: 76};
+  const hover = input.isMouseOver(button);
+  const fill = primary ? (hover ? "#b93634" : "#8a2130") : (hover ? "#45303b" : "#211925");
+  plate(ctx,x,y,w,76,hover ? ivory : primary ? gold : "#89604e",fill);
+  if (primary) plate(ctx,x+6,y+6,w-12,64,"#ef935375","#0000",7);
+  label(ctx,text,x+w/2,y+38,28,hover || primary ? ivory : gold,"center",true,w-28);
+  return button;
+}
+
+function nightmareRecord(ui, summary, input) {
+  const ctx = ui.context, x = 1348;
+  const guardian = guardianByWorld[summary.worldId];
+  if (guardian) {
+    const art = stamp(guardian.index < 6 ? "wardens" : "lords", guardian.index % 6, 160);
+    if (art) ctx.drawImage(art,x-80,337,160,160);
+  }
+  const record = summary.nightmareBest;
+  const won = summary.target != null && Math.floor(summary.survivalTime) > summary.target;
+  const headline = summary.newBest ? "New personal best" : "Nightmare best";
+  label(ctx,headline,x,528,30,"#ff9984","center",true);
+  label(ctx,record ? formatTime(record.seconds) : "--",x,593,62,ivory,"center",true);
+  if (record) {
+    label(ctx,record.kills.toLocaleString()+" kills     /     "+record.guardians+" guardians",x,649,21,muted);
+  }
+  const caption = summary.target == null ? "Includes 50% extra Spirit Shards"
+    : (won ? "Challenge won" : "Time to beat") + "    /    " + formatTime(summary.target);
+  label(ctx,caption,x,696,22,summary.target != null && won ? "#93deaf" : gold);
+  const copied = summary.copiedUntil > performance.now();
+  ui.challengeButton = reportButton(ctx,input,x-219,732,438,
+    copied ? "Link copied" : "Copy challenge link");
+}
+
+export function drawPatrolReport(ui, summary, leaderboard, input) {
+  const ctx = ui.context, cx = ui.width / 2;
+  const night = summary.nightmare;
+  const accent = night ? "#ff9886" : gold;
+  ctx.save();
+  ctx.fillStyle = "#06040dbd";
+  ctx.fillRect(0,0,ui.width,ui.height);
+  const backdrop = ctx.createLinearGradient(0,62,0,998);
+  backdrop.addColorStop(0,night ? "#431723" : "#382531");
+  backdrop.addColorStop(.31,"#171320");
+  backdrop.addColorStop(1,"#0d0a13");
+  plate(ctx,270,59,1380,954,"#daa751",backdrop,24);
+  plate(ctx,279,68,1362,936,"#ac785160","#0000",19);
+  label(ctx,night ? "Nightmare ended" : "Patrol ended",cx,136,59,ivory,"center",true);
+
+  const totals = [
+    ["Survived",formatTime(summary.survivalTime)], ["Floor",summary.floorReached],
+    ["Vanquished",summary.killCount], ["Guardians",summary.bossDefeatedCount],
+    ["Hero mastery","+"+(summary.masteryEarned ?? 0)],
+  ];
+  plate(ctx,320,200,1280,112,"#67423c","#09071099");
+  totals.forEach(([title,value],i) => {
+    const x = 448 + 256*i;
+    if (i) { ctx.fillStyle = "#734444"; ctx.fillRect(x-128,221,2,70); }
+    label(ctx,title,x,232,22,accent);
+    label(ctx,(value ?? 0).toLocaleString(),x,276,40,ivory,"center",true,235);
+  });
+
+  const details = [
+    ["Spirit Shards",summary.spiritShardsEarned], ["Ancient Bones",summary.ancientBonesEarned],
+    ["Coins found",summary.coinsEarned], ["Memory Coins",summary.totalCoins],
+    ["Elites defeated",summary.eliteKills], ["Chests opened",summary.chestsOpened],
+    ["Damage dealt",summary.damageDealt], ["Damage taken",summary.damageTaken],
+    ["Quests finished",summary.questsCompleted], ["Reputation",summary.reputationEarnedTotal],
+    ["Encounters",summary.clanEncountersCompleted], ["Hero level",summary.finalLevel],
+  ];
+  label(ctx,"Patrol rewards & stats",328,367,31,gold,"left",true);
+  details.forEach(([name, value],i) => {
+    const x = 328 + (i%2)*365, y = 427 + Math.floor(i/2)*56;
+    label(ctx,name,x,y,22,muted,"left");
+    label(ctx,(value ?? 0).toLocaleString(),x+320,y,24,i<2 ? gold : ivory,"right",false,125);
+    ctx.fillStyle = "#73576666";
+    ctx.fillRect(x,y+25,320,1);
+  });
+  const evolved = summary.evolutions?.length > 0;
+  label(ctx,evolved ? "Evolutions" : "Loadout",328,767,24,gold,"left",true);
+  const powers = evolved ? summary.evolutions : summary.weapons;
+  label(ctx,powers?.join("   /   ") || "None",328,805,22,ivory,"left",false,699);
+
+  ctx.fillStyle = "#94714c77";
+  ctx.fillRect(1060,354,2,456);
+  ui.challengeButton = null;
+  ui.gameOverSubmitButton = null;
+  if (night) nightmareRecord(ui,summary,input);
+  else ui.drawLeaderboardColumn(1100,346,1600,leaderboard);
+
+  ui.gameOverDenButton = reportButton(ctx,input,320,853,410,"Warrior\u2019s Den");
+  ui.gameOverRestartButton = reportButton(ctx,input,755,853,410,night ? "Retry Nightmare" : "New patrol",true);
+  ui.gameOverMainMenuButton = reportButton(ctx,input,1190,853,410,"Main menu");
+  const hint = night ? "Records stay on this device. Challenge links share only your time."
+    : "Only submitted scores appear on the global leaderboard.";
+  label(ctx,hint,cx,967,20,muted);
   ctx.restore();
 }

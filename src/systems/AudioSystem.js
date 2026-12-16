@@ -13,6 +13,7 @@ export class AudioSystem {
     this.muted = false;
     this.masterVolume = 1;
     this.shootCooldown = 0;
+    this.hitDelay = this.xpDelay = this.dropDelay = 0;
     this.tracks = new Map();
     this.failed = new Set();
     this.lastMix = performance.now();
@@ -112,10 +113,23 @@ export class AudioSystem {
   }
 
   update(deltaTime) {
+    this.hitDelay = Math.max(0,this.hitDelay-deltaTime);
+    this.xpDelay = Math.max(0,this.xpDelay-deltaTime);
+    this.dropDelay = Math.max(0,this.dropDelay-deltaTime);
     this.shootCooldown = Math.max(0, this.shootCooldown - deltaTime);
   }
 
-  play(type) {
+  play(type, options = {}) {
+    if (type === 'enemyHit') {
+      if (this.hitDelay) return;
+      this.hitDelay=.055;
+    } else if (type === 'xpPickup') {
+      if (this.xpDelay) return;
+      this.xpDelay=.065;
+    } else if (type === 'enemyDeath') {
+      if (this.dropDelay) return;
+      this.dropDelay=.04;
+    }
     if (this.muted || this.masterVolume <= 0) {
       return;
     }
@@ -127,7 +141,14 @@ export class AudioSystem {
       oath: () => this.playSweep(185, 46, 0.38, "triangle", 0.19),
       volley: () => this.playArpeggio([659, 988, 1318], 0.055, 0.055),
       enemyHit: () => this.playTone(280, 0.05, "square", 0.04),
-      enemyDeath: () => this.playSweep(520, 180, 0.12, "sawtooth", 0.06),
+      enemyDeath: () => {
+        const {impact,heavy,chain,isCrit}=options;
+        const pitch=({blade:740,storm:1046,ember:330,dawn:659})[impact]??494;
+        const step=[1,1.125,1.25,1.5][Math.min(3,Math.floor((chain||0)/5))];
+        this.playSweep(heavy?210:168,heavy?42:67,heavy ? .21:.12,"triangle",heavy ? .18:.108);
+        this.playTone(pitch*step,isCrit ? .14:.085,impact==="ember"?"triangle":"sine",isCrit ? .051:.031);
+      },
+      streak: () => this.playArpeggio([659,830,988],.056,.039),
       xpPickup: () => this.playTone(920, 0.07, "sine", 0.05),
       levelUp: () => this.playArpeggio([523, 659, 784], 0.08, 0.06),
       chestOpen: () => this.playSweep(220, 440, 0.18, "triangle", 0.07),

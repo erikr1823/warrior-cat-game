@@ -210,7 +210,7 @@ export class SubBiomeSystem {
   }
 
   spawnCombatWave(game, combatConfig, waveIndex = 0) {
-    const wave = getWaveForTime(game.survivalTime);
+    const wave = getWaveForTime(game.biomeTime);
     const world = getWorldForWave(wave);
     const waveDirector = game.spawner.getWaveDirector();
     const count = combatConfig.count ?? combatConfig.eliteCount ?? 3;
@@ -337,7 +337,7 @@ export class SubBiomeSystem {
       if (distance <= pickupRadius + herb.radius) {
         herb.collected = true;
         this.herbsCollected += 1;
-        applyPlayerHeal(game, herb.heal ?? 0.06);
+        applyPlayerHeal(game, game.player.maxHealth * (herb.heal ?? 0.06));
         game.feedback.spawnBurst(herb.x, herb.y, "#7ecf8a", 8);
       }
     }
@@ -400,7 +400,7 @@ export class SubBiomeSystem {
 
     this.portalActive = true;
     this.phase = "portal";
-    this.objectiveText = this.definition?.objectiveComplete ?? "Enter the return portal";
+    this.objectiveText = "Return through the portal at the center";
     this.bannerTimer = 3.5;
 
     if (!this.rewardGranted) {
@@ -530,6 +530,7 @@ export class SubBiomeSystem {
   }
 
   getHerbPickups() {
+    if (this.portalActive) return [];
     return this.herbs.filter((herb) => !herb.collected);
   }
 

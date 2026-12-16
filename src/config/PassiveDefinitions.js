@@ -121,7 +121,7 @@ export const PASSIVE_DEFINITIONS = [
     id: "lifeSteal",
     name: "Life Steal",
     color: "#ff7ab8",
-    description: "Rank 1: kills restore a sliver of HP. Higher ranks drain more life.",
+    description: "Heal on a kill once every 0.55s. Higher ranks drain more life.",
     isInfinite: true,
     scalingType: "buildRelic",
     buildFamilies: ["blood"],

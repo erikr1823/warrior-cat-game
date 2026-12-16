@@ -4,7 +4,7 @@
 
 Run `npm start` from this directory and open [the local game](http://localhost:8765/). Hard refresh any older tab with Ctrl+F5. Use the same browser and local address as your previous save.
 
-In Warrior’s Den, click a weapon or spell and a hero. These choices are saved between patrols. Press Enter to begin. Move with WASD or the arrows, dash with Space, click to aim a shot and use E or the bottom-right ability for a hero skill. Odin's Iron Oath protects him and knocks back a crowd. Bruce's Starfall fires a piercing fan. Dashes also end with a smaller attack.
+In Warrior’s Den, select Loadout to choose a hero and a weapon or spell. These choices are saved between patrols. Press Enter to begin. Move with WASD or the arrows, dash with Space, click to aim a shot and use E or the bottom-right ability for a hero skill. Odin's Iron Oath protects him and knocks back a crowd. Bruce's Starfall fires a piercing fan. Dashes also end with a smaller attack.
 
 On level-up, click a card or use 1, 2 or 3. Once per biome, hover over a card and press R or click the button below it to hold that card and replace the other two. You still choose one card afterward. Taking another weapon before your branch queues the pending choice for a later draft.
 
@@ -33,9 +33,9 @@ A matching relic takes effect as soon as both items are equipped. With the weapo
 
 ## Patrol update
 
-- The Den opens with character and power selection. Use the upgrade link to inspect both branches and the evolution. Camp opens the management pages. Use Patrol in the left column to get back to your loadout.
-- The six new WebP sheets were generated for Warrior Pets. `HeroAtlas.js` anchors the walking frames to the paws. The source rectangles and display sizes of the fort and village are in `EnvironmentAssets.js`. `CourtyardLayout.js` defines the streets, buildings and collision footprints together. `Trail.js` blends the road edges and scatters vegetation across chunk boundaries.
-- The courtyard now has five types of surrounding district. Buildings, walls and fountains block movement there. Other biomes use decorative scenery and open trails. At ten minutes, five earlier biomes rotate every two minutes.
+- The Den opens at the hearth. Loadout shows the two branches and evolution for each starter. Choose Manage Camp to browse the other buildings.
+- The hero and environment WebP sheets were generated for Warrior Pets. `HeroAtlas.js` anchors the walking frames to the paws. The source rectangles and display sizes of the fort and village are in `EnvironmentAssets.js`. `CourtyardLayout.js` defines the streets, buildings and collision footprints together. `Trail.js` blends the road edges and scatters vegetation across chunk boundaries.
+- The courtyard now has five types of surrounding district. Buildings, walls and fountains block movement there. Other biomes have open trails, landmark footprints and passable shallows. At ten minutes, five earlier biomes rotate every two minutes.
 - `PatrolUI.js` shares the same card art and layout across level-ups, merchant offers, shrine blessings, clan choices and rescues. Walk to the labeled trading stall to shop. Select an item with the mouse or number keys. Space or Enter closes the shop, leaves a shrine, or collects the current chest reward.
 - Test the path north through the gate, the streets around the outposts, both flanks, saved hero selection, double purchases, shrine consequences, and multi-reward chests. Check the music override at the first boss and the return to the current biome after victory.
 
@@ -56,3 +56,124 @@ These recordings are listed as CC0 on OpenGameArt. They were normalized, convert
 | Frost Barrow | winter.mp3 | [Bells of Winter](https://opengameart.org/content/fantasy-song-pack-volume-1) | troubadour |
 | Bone Crypt | depths.mp3 | [Heavy Dungeon](https://opengameart.org/content/heavy-dungeon) | MintoDog |
 | Boss encounters | boss.mp3 | [Hard Boss Battle 1](https://opengameart.org/content/hard-boss-battle-1) | MintoDog |
+
+## Hearth update
+
+Open **Loadout** to select the pet and starting power. The Den remembers those choices. Press Enter from the Den to start immediately. Manage Camp opens Training Hollow. Use the sidebar to reach the Journal, Trophy Hall and other buildings. Escape returns to the Den from a panel.
+
+- Combat uses a two-second streak window. The counter appears at five kills. A limited pool draws flares, crescents, fire and lightning. Streaks have no damage multiplier. Life Steal heals at most once every 0.55 seconds and the Bell’s defensive effects share a 1.65-second recovery.
+- The first endless cycle starts on floor 11. Packs close in from different sides, with faster wings and a gap. Beginning at 10 minutes 33 seconds, a red circle occasionally appears ahead of the pet. The gold arc fills over 1 to 1.32 seconds. Turn, stop short or dash out. A second and third circle join at 15 and 25 minutes. Marks do not follow the pet.
+- Enemies far outside the camera retire without a reward. Distant bosses return from beyond the leading edge with their remaining health. Inactive loot is stored in map cells in memory for the current run. Returning restores the drops. Magnets recall coins and XP plus the closest chest within 1,300 units. Other chests stay available where they dropped.
+- Follow the gold glints at bridges, cottages, springs and abbey ruins. The first cache per region visit grants 12 coins. Shallow water is passable. Buildings, ledges and abbey piers have collision. The roads and sites use shared world coordinates.
+- Run the smoke checks in a fresh browser profile. Visit all camp buildings, buy one upgrade, reload and check the rank. Try both heroes, the eight branches and each side arena. Check the transition after the tenth guardian, warning signs, the escape portal, long-distance travel and magnetic pickup. For heavy scenes measure frame intervals separately from accelerated simulation time.
+
+### Original artwork
+
+The built-in imagegen tool generated the [Den background](src/assets/patrol/hearth.webp) and [transparent landmark atlas](src/assets/patrol/landmarks.webp) for Warrior Pets. The game uses compressed WebP copies.
+
+<details>
+<summary>Generation prompts</summary>
+
+**Den**
+
+Create an original hand-painted dark fantasy game environment background illustration for the interior home hub of Warrior Pets. WIDE cinematic 16:9 landscape, detailed, finish like premium illustrated fantasy game key art, graceful bold ink silhouettes and warm hand-brushed gouache highlights, rich dark indigo and crimson shadows, amber firelight and deep cold teal twilight. Very inviting but grand. A single continuous medieval vaulted timber and stone great hall seen from inside at eye level. FOCUS COMPOSITION: upper left third a giant orange fire blazing in a stone fireplace, iron anvil beside it, neatly racked armor, wrought iron fixtures. Dead center in far wall a huge open Gothic arched double doorway to luminous blue mountains, a river winding to a distant castle under moonlight. Right third a wooden staircase next to a magical study, bookcases and a lectern with radiant cyan open book, potions. Hanging burgundy banners embroidered with small gilded pawprint sigils. In the lower MIDDLE foreground at 52% image height, two clearly visible friendly heroic animals sitting together by a round crimson patterned rug on flagstones, looking gently toward viewer, both naturally quadruped: on left an athletic BLACK PIT BULL with folded ears and thin white stripe up his forehead, broad white chest, antique gold breastplate, crimson scarf/cape, on right a smaller brown striped tabby cat with white bib and white paws in green ranger hood with gold trim. Both surrounded by warm orange rimlight. Their faces sit halfway up the picture, their paws no lower than 70% down, together occupy central third of canvas. Keep bottom quarter shadowy with just rug and stone floor for interface. Beautiful directional lighting, clean readable composition, lavish architectural detail without clutter. NO writing, typography, border, HUD or labels, no humans.
+
+**Landmarks**
+
+A production-ready game environment sprite atlas, exactly square with 4 clearly separated transparent alpha sprites in an invisible two by two grid. Four original scenic landmarks, top-down three-quarter view for a painterly action RPG with orthographic perspective, same light from upper left, crisp edges, detailed broad hand-painted brushwork, jewel tones and deep occlusion shadows. EACH fills its own square quadrant with empty clear margin all around. Every asset complete and self-contained. No frames, grid, lettering, UI, people or creatures. Top left: a shallow oval pond of sparkling deep turquoise clear water with a short wide weathered wood bridge leading vertically from south to north over its center (we see the path on top), a rim of moss stones, reeds, white lily pads. Top right: an ancient thick oak stump with a round door, round lantern-lit windows, wooden roof, a mossy treehouse cottage with a few mushrooms, nestled into the roots. Bottom left: a short mossy ledge with a beautiful blue mini waterfall dropping into a clear, small, contained rocky pool surrounded by ferns and boulders. Bottom right: small fantasy ruined stone abbey with a broken Gothic arch, violet stained glass rosette, stairs, twin lanterns, purple ivy and low walls. Outside each asset completely transparent, no glow outside the outline. Each sprite fully contained, identical size and generous spacing between quadrants.
+
+</details>
+
+## Normal and Nightmare
+
+Select a mode in the Den, then begin the patrol. Normal is the default on page load. Restart repeats the mode of the last run. The mode selector also applies when starting from Loadout or Hero Mastery.
+
+- Nightmare increases regular spawn pressure by 85% before the crowd limit. Reinforcements arrive from multiple directions and the first purple rift opens after a warning at four seconds. Regular foes start with 48% more health, 23% more speed and 65% more damage before rounding. Red pursuit marks start at 24 seconds.
+- Guardians arrive ten seconds earlier, have 60% more health, move 24% faster and deal 50% more damage. They rest less between attacks. Attack warnings still give the same time to react.
+- Nightmare awards 50% extra Spirit Shards on the results screen, rounded down. The personal best is stored locally by seconds survived, with kills as the tiebreaker. Nightmare runs use their own results panel and stay off the shared leaderboard. Hero mastery, guardian seals and camp progression are shared.
+- **Perfect dash** through a hostile projectile or a detonating circle to pull XP within 520 units and remove 1.25 seconds from the remaining hero cooldown. Only one reward can trigger per dash. The red horseshoe magnet recalls XP and coins from across the map plus the closest chest in range.
+
+## Challenge a friend
+
+[Open the Nightmare Den](https://warrior-cat-game.vercel.app/?mode=nightmare) or select Nightmare from the regular Den. On the results screen, **Copy challenge link** creates a URL with the mode and the whole seconds survived on that attempt. Share it to set a target. The other player must last at least one full second longer. This is a friendly challenge with editable times and independent spawns. It does not submit scores or transfer saves.
+
+To check locally, run `node scripts/nightmare-challenge.cjs` with the same browser setup as the stress test below. It uses a simulated clipboard inside the test page.
+
+## Performance checks
+
+Press **F3** during a patrol to see measured frame rate, battlefield resolution and live object counts. The HUD and input coordinates stay at 1920 × 1080. The world canvas targets 60 FPS and can range from 768 × 432 to 1920 × 1080. Repeated late frames lower the world resolution, then sustained smooth play allows it to recover. Enemy budgets, effect lifetimes and the particle pool are independent of this adjustment.
+
+To repeat the synthetic test, start the local game on port 8765 and run `node scripts/stress-patrol.cjs` with Playwright and Chromium available to Node. Set `PATROL_CHROMIUM` if using an existing browser executable. The script runs an isolated headless session at a 1920 × 1080 viewport. It starts in Moonlit Forest on Nightmare, initializes 120 crystals, keeps at least 240 enemy entries and 220 distinct active particles, and prevents death and choice menus from interrupting the sample. It runs the actual update and render functions, warms up for 90 frames and measures the next 310 animation frame intervals. Compare p95, frames above 22 ms and resolution together with the average. Results depend on the display, browser and hardware.
+
+## Guardian patrols and Hero Mastery
+
+Open **Hero Mastery** in the Den to choose the next pet, review seals or change paths. The paths are free to swap between patrols. Each pet has an independent record. Existing saves start the new track at rank 1. Regular kills award 1 mastery, elites 4 and guardians 75. Defeat a guardian to light its seal for the active pet. Rank gains take effect during the patrol. The first path is active by default at rank 2. The results show how much mastery the patrol earned.
+
+| Rank | Total mastery | Odin | Bruce |
+| --- | ---: | --- | --- |
+| 2 | 120 | Bastion clears nearby hostile shots and grants 1.1 seconds of protection. Aftershock repeats Iron Oath at 60% damage after 0.45 seconds. | Deadeye narrows Starfall and adds two pierces. Nightfall adds five arrows behind Bruce. |
+| 3 | 700 | A wider dash shockwave | Two more arrows on a dash with a target |
+| 4 | 3,200 | Iron Oath recharges in 4.2 seconds | Starfall recharges in 4.2 seconds |
+| 5 | 11,000 | Every third dash casts Iron Oath for free | Every third dash casts Starfall for free |
+
+Each of the first ten floors lasts at least a minute. The guardian arrives 29 seconds in on Normal or 19 seconds in on Nightmare. When the floor runs out, the biome waits for the guardian to fall. Survival time keeps counting. The endless rotation then revisits five regions in two-minute stages, with the guardian arriving 49 seconds into each one on Normal or 39 seconds in on Nightmare.
+
+| Biome | Guardian | How to dodge |
+| --- | --- | --- |
+| Castle Courtyard | Ironmane | Step across the charge lane before its bright line fills. |
+| Summer Forest | Briarhart | Cross the root wall early. Watch for a staggered second row. |
+| Moonlit Forest | Vesper | Weave through alternating fans of feathers. |
+| Ancient Crypt | Akhru | Move diagonally out of the five seals. |
+| Graveyard Grounds | Mourning Wing | Find the opening in the line of spirits. |
+| Cursed Ruins | Caldera | Leave the fault sideways before the eruption travels along it. |
+| Royal Archive | Lexara | Walk between the crossed volleys and turn with the pattern. |
+| Plague Vault | Blighttail | Escape the expanding spore pattern and sidestep the bolts. |
+| Frost Barrow | Rimehide | Leave through the break in the ice ring before the center explodes. |
+| Bone Crypt | Ossaryn | Follow a gap between the three arms of the spiral. |
+
+Purple rifts warn of reinforcements for 1.15 seconds. The first pair advances faster. A rift skips enemies that would appear too close to the player or inside a structure. The standard spawn budget is 216. Splits and special encounters can briefly exceed it.
+
+Defeated enemies break into fading fragments. A busy frame uses fewer fragments on additional kills. Blue, green and red XP crystals have distinct sizes, a glint and a trail while moving. The XP bar flashes on pickup. Fire and poison finishing blows also grant full kill rewards.
+
+### Local regression checks
+
+- With an older save, visit Hero Mastery, earn 120 points, change paths, switch pets and reload. Confirm each pet kept its own progress. Check rank 5 by dashing three times while the skill is cooling down.
+- Keep Ironmane alive past 1:00. Defeat him and check for one reward, one seal and a transition to Summer Forest. Repeat a killing blow using burn or poison. Make sure the second effect cannot reward the kill twice.
+- Try a dense pack, then pull all three crystal colors in with a magnet. Check XP totals and the HUD flash after a multi-level pickup. Track frame intervals separately from accelerated testing.
+
+### Guardian art
+
+The built-in imagegen tool created the original illustrations. The game loads the following transparent WebP atlases locally. The first six guardians use the first sheet and the remaining four use the second. The third adds six structures to the landscape. The last two slots on the second sheet are spare art.
+
+[wardens.webp](src/assets/patrol/wardens.webp)
+
+<details>
+<summary>Generation prompt for wardens</summary>
+
+```text
+Production 2D fantasy action RPG game asset sprite sheet, WIDE landscape 3:2 aspect ratio. Exactly SIX separate full-body original monster bosses on transparent background arranged perfectly in a strict invisible grid of THREE columns and TWO rows of identical square cells. Center EACH character at the middle of their own square, same height throughout. Keep each ENTIRE silhouette including extremities inside the inner 84% of its cell with ample transparent gutters between rows and columns for cropping. NO overlap, no text, no frames or grid lines, no shadows or ground planes or bases, no props outside the figures, no extra characters. Bold, fierce, beautiful designs for a top-down action roguelite. Painterly high-end 2D dark fantasy ink illustration with controlled sharp black contour lines, deep cool shadows, cel-painted bold planes of vibrant jewel tones, crisp golden and icy rim light, strong readable shapes and great silhouette even at thumbnail scale. All seen from a three-quarter slightly overhead elevated view facing toward camera, poised for action, semi-stylized chunky proportions. Each distinct character has two bright glowing eyes and a single luminous color accent. Top left: the massive Gatekeeper, a bipedal black iron armored lion knight with a crimson cape, antique gold lion helm, enormous gauntlets and a sweeping mane. Top middle: a quadruped towering ancient elk made of living oak, green leaf crown, intricate branching antlers with dangling golden lanterns, lime eyes. Top right: a giant mystical lavender blue horned owl with crescent-moon crest and starry cobalt wings raised. Bottom left: a hooded mummified jackal king, midnight blue linen bands, turquoise soul fire, ancient gold mantle. Bottom middle: a fearsome skeletal raven with curled wings perched on ghostly wisps of sea-green spectral mist, bone beak and tiny silver crown. Bottom right: lumbering obsidian and molten magma stone golem with glowing red-orange cracks and enormous fists.
+```
+
+</details>
+
+[lords.webp](src/assets/patrol/lords.webp)
+
+<details>
+<summary>Generation prompt for lords</summary>
+
+```text
+Production 2D fantasy action RPG game asset sprite sheet, WIDE landscape 3:2 aspect ratio. Exactly SIX separate full-body original monster bosses on transparent background arranged perfectly in a strict invisible grid of THREE columns and TWO rows of identical square cells. Center EACH character at the middle of their own square, same height throughout. Keep each ENTIRE silhouette including extremities inside the inner 84% of its cell with ample transparent gutters between rows and columns for cropping. NO overlap, no text, no frames or grid lines, no shadows or ground planes or bases, no props outside the figures, no extra characters. Bold, fierce, beautiful designs for a top-down action roguelite. Painterly high-end 2D dark fantasy ink illustration with controlled sharp black contour lines, deep cool shadows, cel-painted bold planes of vibrant jewel tones, crisp golden and icy rim light, strong readable shapes and great silhouette even at thumbnail scale. All seen from a three-quarter slightly overhead elevated view facing toward camera, poised for action, semi-stylized chunky proportions. Each distinct character has two bright glowing eyes and a single luminous color accent. Top left: a soaring regal arcane sphinx with paws, deep cobalt and gold wings, a radiant open spellbook levitating close in front of its chest. Top middle: monstrous plague rat alchemist with neon lime bubbling flasks strapped to its back and a tattered purple cloak. Top right: hulking ice bear with frost-covered deep blue fur, enormous cyan ice shards growing from its back. Bottom left: towering undead skeletal dragon with compact furled wings, glowing crimson eyes, black spikes and a curling bone tail. Bottom middle: a mossy tusked boar charging, green eyes, bronze armor. Bottom right: hovering animated suit of ancient purple steel armor full of violet energy, torn dark purple cloak.
+```
+
+</details>
+
+[sanctums.webp](src/assets/patrol/sanctums.webp)
+
+<details>
+<summary>Generation prompt for sanctums</summary>
+
+```text
+A landscape 3:2 production sprite atlas of SIX hand painted 2D game architectural props seen from above at the same slightly elevated three-quarter top-down orthographic view, for an original lush gothic fantasy game. Transparent background. EXACTLY THREE columns across and TWO rows down in six equal invisible square cells. Each prop is isolated and centered in the middle of its own cell, base and roof shown, fully within the inner 83 percent with transparent margin. Each prop includes a small irregular floor footprint that blends into the ground. No labels, no writing, no frames, no grid, no characters, no flat backgrounds. Crisp detailed painterly ink silhouettes, sculptural shapes, warm light and cool deep shadows, detailed decorative stonework, plants, fantasy details and luminous accents. Top left: ancient woodland stone arch draped with ferns and pale pink blossoms, two warm lanterns. Top center: ornate blue marble lunar oracle pool with a big slender golden crescent moon sculpture and glowing lavender water. Top right: weathered crypt mausoleum, dark gothic stone peaked roof, wrought iron double doors, carved skull keystone, teal lanterns. Bottom left: shattered black stone gothic belltower with large cracked bronze bell suspended over glowing orange cinders, rubble and embers. Bottom center: gorgeous royal library alcove with arched mahogany bookcases, a beautiful brass armillary sphere, stained glass and tiny candles. Bottom right: alchemist's poison refinery, huge bronze and iron vat of bubbling luminous lime green liquid, pipes, smaller copper tanks, glass bottles on dark cobble foundation.
+```
+
+</details>

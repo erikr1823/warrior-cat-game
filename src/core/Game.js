@@ -1,3 +1,8 @@
+import { copyChallenge, readChallenge } from "../systems/NightmareChallenge.js";
+import { PatrolSurface } from "./PatrolSurface.js";
+import { visitSite } from "../assets/patrol/Landmarks.js";
+import { TrailLoot } from "../systems/pickups/TrailLoot.js";
+import { CoinPickup } from "../entities/CoinPickup.js";
 import { Camera } from "./Camera.js";
 import { Input } from "./Input.js";
 import { isOffScreen } from "./MathUtils.js";
@@ -43,7 +48,7 @@ import { LeaderboardSystem } from "../systems/LeaderboardSystem.js";
 import { applyGodModeToPlayer } from "../debug/GodMode.js";
 import { isDebugEnabled } from "../debug/debugEnabled.js";
 import { getTimeForLateGameBiomeIndex, getTimeForNextLateGameBiome } from "../config/LateGameBiomeDefinitions.js";
-import { preloadEnemyArt } from "../assets/EnemyVisuals.js";
+import { warmPatrolImages } from "../assets/patrol/PatrolImages.js";
 import { getWaveForTime } from "../config/WaveDefinitions.js";
 import { getWorldForWave } from "../config/WorldDefinitions.js";
 import { applyMerchantOffer } from "../config/MerchantOfferDefinitions.js";
@@ -86,9 +91,11 @@ export class Game {
     this.height = GameConfig.resolution.height;
     this.canvas.width = this.width;
     this.canvas.height = this.height;
+    this.surface = new PatrolSurface(canvas);
     this.lastTime = 0;
     this.fps = 0;
-    this.frameSmoothing = 0.9;
+    this.frameCount = 0;
+    this.frameSeconds = 0;
     this.running = false;
     this.state = "menu";
 
@@ -139,6 +146,7 @@ export class Game {
     this.debugEnabled = isDebugEnabled();
     this.debugChat = new DebugChatSystem(this.context, this.width, this.height, this.debugEnabled);
     this.godMode = false;
+    this.nightmare = false;
     this.timeScale = 1;
     this.hitStopTime = 0;
     this.feedback = new FeedbackSystem(this);
@@ -150,11 +158,15 @@ export class Game {
     this.nameCaptureHandler = null;
     this.menu.leaderboard = this.leaderboard;
     this.resetRun();
+    const challenge = readChallenge(window.location.search);
+    this.challengeTarget = challenge?.target ?? null;
+    if (challenge) {
+      this.warriorsDen.nightmare = true;
+      this.enterDen();
+    }
   }
 
   async initialize() {
-    preloadEnemyArt();
-    this.leaderboard.prefetch();
     await this.worldMap.load();
   }
 
@@ -170,9 +182,11 @@ export class Game {
     }
 
     try {
-      const deltaTime = Math.min((currentTime - this.lastTime) / 1000, 0.1);
+      const elapsed = Math.max(0, currentTime - this.lastTime);
       this.lastTime = currentTime;
-      this.updateFPS(deltaTime);
+      this.surface.sample(elapsed, this.state === "playing" || this.state === "subBiome");
+      this.updateFPS(elapsed / 1000);
+      const deltaTime = Math.min(elapsed / 1000, 0.1);
       this.handleAudioControls();
 
       if (this.state === "menu") {
@@ -229,12 +243,14 @@ export class Game {
   updateMenu() {
     this.feedback.ensureAudio();
 
-    if (this.menu.update(this.input)) {
-      this.feedback.ensureAudio();
-      this.warriorsDen.reset();
-      this.warriorsDenReturnTo = "menu";
-      this.state = "warriorsDen";
-    }
+    if (this.menu.update(this.input)) this.enterDen();
+  }
+
+  enterDen() {
+    warmPatrolImages();
+    this.warriorsDen.reset();
+    this.warriorsDenReturnTo = "menu";
+    this.state = "warriorsDen";
   }
 
   updateWarriorsDen(deltaTime) {
@@ -244,13 +260,14 @@ export class Game {
     const action = this.warriorsDen.update(deltaTime, this.input, this);
 
     if (action === "startRun") {
-      this.startRun();
+      this.startRun(this.warriorsDen.nightmare);
       return;
     }
 
     if (action === "back") {
       if (this.warriorsDenReturnTo === "gameOver") {
         this.state = "gameOver";
+        if (this.leaderboardView.configured && !this.leaderboardView.submitted) this.startNameCapture();
       } else if (this.warriorsDenReturnTo === "shop") {
         this.state = "shop";
       } else {
@@ -279,29 +296,30 @@ export class Game {
     this.updateScreenShake(deltaTime);
     this.feedback.update(deltaTime);
 
-    if (!this.input.consumeClick()) {
+    const ui = this.ui;
+
+    if (ui.challengeButton && this.input.consumeUiClick(ui.challengeButton)) {
+      copyChallenge(this.runSummary);
       return;
     }
 
-    const ui = this.ui;
-
-    if (ui.gameOverSubmitButton && this.input.isMouseOver(ui.gameOverSubmitButton)) {
+    if (ui.gameOverSubmitButton && this.input.consumeUiClick(ui.gameOverSubmitButton)) {
       this.submitLeaderboardScore();
       return;
     }
 
-    if (ui.gameOverRestartButton && this.input.isMouseOver(ui.gameOverRestartButton)) {
+    if (ui.gameOverRestartButton && this.input.consumeUiClick(ui.gameOverRestartButton)) {
       this.stopNameCapture();
       this.startRun();
       return;
     }
 
-    if (ui.gameOverMainMenuButton && this.input.isMouseOver(ui.gameOverMainMenuButton)) {
+    if (ui.gameOverMainMenuButton && this.input.consumeUiClick(ui.gameOverMainMenuButton)) {
       this.returnToMainMenu();
       return;
     }
 
-    if (ui.gameOverDenButton && this.input.isMouseOver(ui.gameOverDenButton)) {
+    if (ui.gameOverDenButton && this.input.consumeUiClick(ui.gameOverDenButton)) {
       this.stopNameCapture();
       this.warriorsDen.reset();
       this.warriorsDenReturnTo = "gameOver";
@@ -866,6 +884,7 @@ export class Game {
     this.buildEvolutionSystem?.update(step, this);
     this.magnetSystem.update(step, this);
     this.hazardSystem.update(step, this);
+    if (this.state === 'gameOver') return;
 
     for (const projectile of this.projectiles) {
       projectile.update(step);
@@ -883,8 +902,10 @@ export class Game {
       xpGem.update(step, this.player, this);
     }
 
-    if (this.xpGems.length > 80 && this.survivalTime >= this.nextGemStackTime) {
-      XPGem.compact(this.xpGems);
+    if (this.survivalTime >= this.nextGemStackTime) {
+      if (GameConfig.world.endless) this.trailLoot.update(this);
+      if (this.xpGems.length > 80) XPGem.compact(this.xpGems);
+      if (this.coinPickups.length > 60) CoinPickup.compact(this.coinPickups);
       this.nextGemStackTime = this.survivalTime + 1;
     }
 
@@ -903,18 +924,20 @@ export class Game {
     this.collisionSystem.prepareFrame(this.enemies);
     this.weaponSystem.update(step, this);
     this.collisionSystem.update(step, this);
+    if (this.state === 'gameOver') return;
     if (this.applyPlayerWorldWrap()) {
       this.camera.follow(this.player.position, step);
     }
     this.removeDeadEntities();
     this.processLevelUps();
 
-    const currentWorld = this.spawner.getWaveDirector().getCurrentWorld(this.survivalTime);
+    const currentWorld = this.spawner.getWaveDirector().getCurrentWorld(this.biomeTime);
 
     if (currentWorld.id !== this.cachedRenderWorldId) {
       this.applyWorldTheme(currentWorld);
     }
 
+    visitSite(this,currentWorld.id);
     this.cachedRenderWorld = currentWorld;
     this.biomeAmbience.update(step, this.camera, currentWorld);
     this.ambientLife.update(step, this);
@@ -935,6 +958,11 @@ export class Game {
 
   resolveCourtyardActors() {
     resolveCourtyardActors(this);
+  }
+
+  // Elapsed survival time keeps advancing during an extended boss fight.
+  get biomeTime() {
+    return Math.max(0,this.survivalTime-(this.spawner?.overtime??0));
   }
 
   applyPlayerWorldWrap() {
@@ -984,20 +1012,21 @@ export class Game {
     }
   }
 
-  drawBiomeTransitionTint() {
+  drawBiomeTransitionTint(ctx) {
     if (this.biomeTransition.time <= 0) {
       return;
     }
 
     const progress = this.biomeTransition.time / this.biomeTransition.duration;
-    this.context.save();
-    this.context.fillStyle = this.biomeTransition.fill;
-    this.context.globalAlpha = progress * 0.38;
-    this.context.fillRect(0, 0, this.width, this.height);
-    this.context.restore();
+    ctx.save();
+    ctx.fillStyle = this.biomeTransition.fill;
+    ctx.globalAlpha = progress * 0.38;
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.restore();
   }
 
   render() {
+    this.surface.show(!["menu","shop","warriorsDen"].includes(this.state));
     this.renderer.clear();
 
     if (this.state === "menu") {
@@ -1036,19 +1065,21 @@ export class Game {
     if (!isGameplayView) {
       return;
     }
+    const world = this.surface.context;
+    this.renderer.context = world;
     this.renderer.setShake(this.screenShake);
     this.renderer.drawBackground(this.camera, this.worldMap, this.cachedRenderWorld, {
       focus: this.player?.position ?? null,
       bossActive: this.bossActive,
       runEventOverlays: this.state === "subBiome" ? [] : this.spawner.getRunDirector().getVisualOverlays(),
       subBiomeOverlay: this.subBiomeSystem.getWorldOverlay(),
+      climate: this.worldSimulation,
     });
-    this.drawBiomeTransitionTint();
-    this.worldSimulation.drawScreenOverlays(this.context, this.width, this.height);
-    this.biomeAmbience.draw(this.context, this.camera);
-    this.ambientLife.draw(this.context, this.camera, this.width, this.height);
-    this.worldSimulation.drawWeatherParticles(this.context, this.camera);
-    this.weaponSystem.hero.draw(this.context, this.camera);
+    this.drawBiomeTransitionTint(world);
+    this.biomeAmbience.draw(world, this.camera);
+    this.ambientLife.draw(world, this.camera, this.width, this.height);
+    this.worldSimulation.drawWeatherParticles(world, this.camera);
+    this.weaponSystem.hero.draw(world, this.camera);
     this.renderer.drawWeaponEffects(this.weaponSystem, this.player, this.camera);
     this.renderer.drawProjectiles(this.projectiles, this.camera);
     this.renderer.drawXPGems(this.xpGems, this.camera);
@@ -1065,8 +1096,10 @@ export class Game {
       this.renderer.drawSubBiomeHerbs(this.subBiomeSystem.getHerbPickups(), this.camera);
       this.renderer.drawSubBiomePortal(this.subBiomeSystem.getPortalMarker(), this.camera);
     }
+    if(!this.subBiomeSystem.stash) this.renderer.drawBreaches(this.spawner.breaches,this.survivalTime,this.camera);
     this.renderer.drawHazards(this.hazardSystem.hazards, this.camera);
     this.renderer.drawEnemies(this.enemies, this.camera);
+    this.renderer.drawTrailWarnings(this.hazardSystem.hazards,this.camera);
     this.renderer.drawEnemyProjectiles(this.hazardSystem.projectiles, this.camera);
     this.renderer.drawPlayer(this.player, this.camera, {
       magnetBurstActive: this.magnetSystem.isBurstActive(),
@@ -1082,20 +1115,25 @@ export class Game {
         this.input.isMouseInCanvas(),
       );
     }
-    this.worldMap.drawForeground(this.context, this.camera, this.player.position);
+    this.worldMap.drawForeground(world, this.camera, this.player.position);
     this.renderer.drawParticles(this.feedback.particles, this.camera);
+    this.feedback.finishes.draw(world,this.camera);
     this.renderer.drawFloatingLabels(this.floatingLabels, this.camera);
     this.renderer.drawDamageNumbers(this.damageNumbers, this.camera);
 
-    this.worldBossSystem.drawScreenTint(this.context, this.width, this.height);
+    this.worldBossSystem.drawScreenTint(world, this.width, this.height);
     this.renderer.resetTransform();
+    this.renderer.context = this.context;
     const boss = this.enemies.find(enemy => enemy.isBoss && !enemy.isDead);
     this.ui.draw({
+      nightmare: this.nightmare,
+      challengeTarget: this.challengeTarget,
       boss,
       hero: this.weaponSystem.hero,
       heroId: this.player.characterId,
       title: GameIdentity.title,
       fps: this.fps,
+      worldWidth: this.surface.canvas.width,
       playerPosition: this.player.position,
       playerHealth: this.player.health,
       playerMaxHealth: this.player.maxHealth,
@@ -1104,6 +1142,7 @@ export class Game {
       enemyCount: this.enemies.length,
       finalLevel: this.finalLevel,
       playerLevel: this.player.level,
+      xpFlash:this.feedback.xpFlash, xpTint:this.feedback.xpTint,
       playerXP: this.player.xp,
       playerXPToNextLevel: this.player.xpToNextLevel,
       weapons: this.weaponSystem.getOwnedWeaponSummary(),
@@ -1111,9 +1150,8 @@ export class Game {
         ...this.passiveSystem.getOwnedPassiveSummary(),
         ...this.buildEvolutionSystem.getEvolvedSummary(),
       ],
-      evolutionHints: this.buildEvolutionSystem.getEvolutionHints(this),
       coins: this.coins,
-      wave: this.spawner.getWaveDirector().getDisplayInfo(this.survivalTime),
+      wave: this.spawner.getWaveDirector().getDisplayInfo(this.biomeTime),
       waveAnnouncement:
         this.spawner.getBossDirector().getAnnouncement() ??
         this.spawner.getWaveDirector().getAnnouncement(),
@@ -1137,10 +1175,11 @@ export class Game {
       pickupCount: this.xpGems.length + this.coinPickups.length + this.magnetSystem.pickups.length,
       showPauseButton: this.state === "playing",
       showPerfStats: this.ui.showPerfStats,
-      buildFamilyRows: this.buildFamilySystem.getPanelRows(this),
-      evolutionProgress: this.buildEvolutionSystem.getTrackedEvolutionProgress(this),
       questTracker: this.questSystem?.getTrackerData(),
     });
+    if (this.state === 'playing' && !this.ui.questExpanded && !this.ui.showPerfStats) {
+      this.feedback.finishes.drawChain(this.context);
+    }
 
     if (this.state === "levelUp") {
       this.ui.drawLevelUp(this.levelUpChoices, this.input, this.upgradeSystem.canRedraw());
@@ -1171,7 +1210,7 @@ export class Game {
     }
 
     if (this.state === "gameOver") {
-      this.ui.drawGameOver(this.runSummary, this.leaderboardView);
+      this.ui.drawGameOver(this.runSummary, this.leaderboardView, this.input);
     }
 
     if (this.state === "paused") {
@@ -1282,7 +1321,9 @@ export class Game {
     this.projectiles = [];
     this.damageNumbers = [];
     this.xpGems = [];
+    this.worldMap.landscape.visitId = null;
     this.nextGemStackTime = 0;
+    this.trailLoot = new TrailLoot();
     this.coinPickups = [];
     this.chests = [];
     this.floatingLabels = [];
@@ -1295,6 +1336,11 @@ export class Game {
     this.godMode = keepGodMode;
     this.timeScale = keepGodMode ? keepTimeScale : 1;
     this.spawner = new Spawner(this.camera);
+    if (this.nightmare) {
+      this.spawner.nextBreach = 4;
+      this.spawner.nextMark = 24;
+      this.spawner.nextPack = 2;
+    }
     this.weaponSystem = new WeaponSystem(this.saveData.startingWeapon);
     this.passiveSystem = new PassiveSystem();
     this.collisionSystem = new CollisionSystem();
@@ -1384,20 +1430,22 @@ export class Game {
     console.groupEnd();
   }
 
-  startRun() {
+  startRun(nightmare = this.nightmare) {
+    warmPatrolImages();
+    this.nightmare = nightmare;
     this.feedback.ensureAudio();
     this.pauseMenu.reset();
     this.resetRun();
 
     if (this.debugStartSurvivalTime > 0) {
       this.survivalTime = this.debugStartSurvivalTime;
-      this.applyWorldTheme(this.spawner.getWaveDirector().getCurrentWorld(this.survivalTime));
+      this.applyWorldTheme(this.spawner.getWaveDirector().getCurrentWorld(this.biomeTime));
     }
 
     this.state = "playing";
     this.worldSimulation.beginRun(this);
     this.spawner.getWaveDirector().announceEntry(
-      this.spawner.getWaveDirector().getCurrentWorld(this.survivalTime),
+      this.spawner.getWaveDirector().getCurrentWorld(this.biomeTime),
     );
   }
 
@@ -1406,8 +1454,12 @@ export class Game {
       return false;
     }
 
+    this.spawner.overtime=0;
+    this.spawner.getBossDirector().reset();
+    this.enemies=this.enemies.filter(e=>!e.guardian);
+    this.hazardSystem.reset();
     this.survivalTime = Math.max(0, seconds);
-    this.applyWorldTheme(this.spawner.getWaveDirector().getCurrentWorld(this.survivalTime));
+    this.applyWorldTheme(this.spawner.getWaveDirector().getCurrentWorld(this.biomeTime));
     this.worldMap.decorationCache?.clear?.();
     return true;
   }
@@ -1486,6 +1538,19 @@ export class Game {
     this.saveData.totalCoins += this.coins;
 
     const { summary, rewards } = this.runResultsSystem.finalize(this);
+    if (this.nightmare) {
+      const best = this.saveData.nightmareBest;
+      const seconds = Math.floor(this.survivalTime);
+      summary.nightmare = true;
+      summary.target = this.challengeTarget;
+      summary.worldId = this.spawner.getWaveDirector().getCurrentWorld(this.biomeTime)?.id;
+      summary.newBest = !this.debugStartSurvivalTime && (!best || seconds > best.seconds ||
+        (seconds === best.seconds && this.killCount > best.kills));
+      if (summary.newBest) {
+        this.saveData.nightmareBest = { seconds, kills:this.killCount, guardians:this.bossDefeatedCount };
+      }
+      summary.nightmareBest = this.saveData.nightmareBest;
+    }
     this.runResultsSystem.applyRewards(this, rewards);
     this.relicCollectionSystem.recordRun(this, summary);
     this.trophyHallSystem.recordRun(this.saveData, summary);
@@ -1500,7 +1565,8 @@ export class Game {
 
     this.feedback.onGameOver();
     this.state = "gameOver";
-    this.beginLeaderboardFlow();
+    if (!this.nightmare) this.beginLeaderboardFlow();
+    else this.leaderboardView = this.createLeaderboardView();
   }
 
   createLeaderboardView() {
@@ -1702,8 +1768,14 @@ export class Game {
       return;
     }
 
-    const currentFPS = 1 / deltaTime;
-    this.fps = this.fps * this.frameSmoothing + currentFPS * (1 - this.frameSmoothing);
+    // Average the actual callback intervals before converting to FPS.
+    if (deltaTime > 1) { this.frameCount = this.frameSeconds = 0; return; }
+    this.frameCount++;
+    this.frameSeconds += deltaTime;
+    if (this.frameSeconds >= .75) {
+      this.fps = this.frameCount / this.frameSeconds;
+      this.frameCount = this.frameSeconds = 0;
+    }
   }
 }
 

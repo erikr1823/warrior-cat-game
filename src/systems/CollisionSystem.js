@@ -26,7 +26,7 @@ export class CollisionSystem {
     this.playerBumpCooldown = Math.max(0, this.playerBumpCooldown - deltaTime);
     this.handleProjectileEnemyCollisions(game);
     this.handlePlayerEnemyCollisions(game);
-    this.handleChestCollisions(game);
+    if (game.state !== "gameOver") this.handleChestCollisions(game);
   }
 
   prepareFrame(enemies) {
@@ -61,7 +61,7 @@ export class CollisionSystem {
           continue;
         }
 
-        damageEnemy(game, enemy, projectile.damage, projectile.direction);
+        damageEnemy(game, enemy, projectile.damage, projectile.direction, "dawn");
         projectile.hitEnemies.add(enemy);
 
         if (projectile.visualStyle === "arrow") {

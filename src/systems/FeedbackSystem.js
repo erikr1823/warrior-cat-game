@@ -1,3 +1,4 @@
+import { FinishEffects } from "./FinishEffects.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { AudioSystem } from "./AudioSystem.js";
 import { ParticleSystem } from "./ParticleSystem.js";
@@ -36,9 +37,11 @@ export class FeedbackSystem {
   constructor(game) {
     this.game = game;
     this.audio = new AudioSystem();
+    this.finishes = new FinishEffects();
     this.particles = new ParticleSystem(GameConfig.feedback.maxParticles ?? 220);
     this.lowHealthPulse = 0;
     this.dustCooldown = 0;
+    this.impactCooldown = 0;
     this.syncSettingsFromSave();
   }
 
@@ -102,6 +105,9 @@ export class FeedbackSystem {
   update(deltaTime) {
     this.audio.update(deltaTime);
     this.particles.update(deltaTime);
+    this.finishes.update(deltaTime);
+    if(this.xpFlash>0)this.xpFlash-=deltaTime;
+    this.impactCooldown = Math.max(0,this.impactCooldown-deltaTime);
     this.dustCooldown = Math.max(0, this.dustCooldown - deltaTime);
 
     const player = this.game.player;
@@ -118,6 +124,9 @@ export class FeedbackSystem {
 
   clearRunEffects() {
     this.particles.clear();
+    this.finishes.clear();
+    this.xpFlash=0;
+    this.impactCooldown = 0;
   }
 
   onShoot() {
@@ -138,27 +147,27 @@ export class FeedbackSystem {
     this.audio.play("enemyHit");
     GameFeelEvents.emit(isCrit ? FeelEvent.Crit : FeelEvent.Hit, { enemy, isCrit, x, y });
 
-    if (isCrit) {
+    if (isCrit && !this.impactCooldown) {
+      this.impactCooldown = 0.32;
       this.game.startScreenShake(
         GameConfig.feel?.critShakeAmount ?? 3,
         GameConfig.feel?.critShakeDuration ?? 0.1,
       );
-      this.game.addHitStop(GameConfig.feel?.hitStopCritDuration ?? 0.055);
-    } else {
-      this.game.addHitStop(GameConfig.feel?.hitStopDuration ?? 0.04);
+      this.game.addHitStop(0.034);
     }
   }
 
-  onEnemyDeath(enemy) {
-    const color = DEATH_COLORS[enemy.type] ?? "#72db77";
-    const count = enemy.isBoss ? 22 : enemy.isElite || enemy.isEliteModified ? 14 : 10;
+  onEnemyDeath(enemy, hit = {}) {
+    const accent = this.finishes.trigger(enemy,hit,this.audio);
+    const color = accent ?? DEATH_COLORS[enemy.type] ?? "#ffe296";
+    const count = enemy.isBoss ? 22 : enemy.isElite || enemy.isEliteModified ? 12 : 6;
 
     this.particles.emitBurst(enemy.position.x, enemy.position.y, color, count, {
       speed: enemy.isBoss ? 210 : enemy.isElite || enemy.isEliteModified ? 175 : 155,
       size: enemy.isBoss ? 7 : 5,
       life: enemy.isBoss ? 0.58 : 0.45,
     });
-    this.particles.emitSparkles(enemy.position.x, enemy.position.y, "#fff4dc", enemy.isBoss ? 12 : 7);
+    this.particles.emitSparkles(enemy.position.x, enemy.position.y, "#fff4dc", enemy.isBoss ? 12 : 3);
 
     if (enemy.isElite || enemy.isEliteModified) {
       this.game.startScreenShake(
@@ -167,7 +176,6 @@ export class FeedbackSystem {
       );
     }
 
-    this.audio.play("enemyDeath");
     GameFeelEvents.emit(FeelEvent.Death, { enemy });
   }
 
@@ -178,13 +186,15 @@ export class FeedbackSystem {
       red: "#ff5c5c",
     };
 
-    this.particles.emitSparkles(x, y, colors[tier] ?? colors.small, tier === "red" ? 12 : 8);
-    this.particles.emitBurst(x, y, colors[tier] ?? colors.small, tier === "red" ? 8 : 5, {
+    this.particles.emitSparkles(x, y, colors[tier] ?? colors.small, tier === "red" ? 9 : 4);
+    this.particles.emitBurst(x, y, colors[tier] ?? colors.small, tier === "red" ? 5 : 2, {
       speed: 95,
       size: 4,
       life: 0.28,
       gravity: 60,
     });
+    this.xpFlash=.19;
+    this.xpTint=colors[tier]??colors.small;
     this.audio.play("xpPickup");
     GameFeelEvents.emit(FeelEvent.Pickup, { x, y, tier });
   }

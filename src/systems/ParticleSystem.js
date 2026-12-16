@@ -3,6 +3,7 @@ export class ParticleSystem {
     this.maxParticles = maxParticles;
     this.particles = [];
     this.pool = [];
+    this.recycleIndex = 0;
     this.screenScratch = { x: 0, y: 0 };
 
     for (let i = 0; i < maxParticles; i += 1) {
@@ -26,28 +27,26 @@ export class ParticleSystem {
     };
   }
 
+  // Free slots are disjoint from the active list. Once full, recycle in a
+  // ring instead of returning slot zero for every subsequent emission.
   acquireParticle() {
-    for (const particle of this.pool) {
-      if (!particle.active) {
-        return particle;
-      }
-    }
-
-    if (this.pool.length < this.maxParticles) {
-      const particle = this.createParticle();
-      this.pool.push(particle);
+    if (this.pool.length) {
+      const particle = this.pool.pop();
+      this.particles.push(particle);
       return particle;
     }
-
-    return this.pool[0];
+    const index = this.recycleIndex;
+    this.recycleIndex = (index + 1) % this.maxParticles;
+    return this.particles[index];
   }
 
   clear() {
-    for (const particle of this.pool) {
+    for (const particle of this.particles) {
       particle.active = false;
+      this.pool.push(particle);
     }
-
     this.particles.length = 0;
+    this.recycleIndex = 0;
   }
 
   emitBurst(x, y, color, count = 8, options = {}) {
@@ -71,10 +70,7 @@ export class ParticleSystem {
       particle.gravity = options.gravity ?? 220;
       particle.drag = options.drag ?? 0.92;
       particle.active = true;
-      this.particles.push(particle);
     }
-
-    this.trimParticles();
   }
 
   emitSparkles(x, y, color, count = 6) {
@@ -94,18 +90,7 @@ export class ParticleSystem {
       particle.gravity = 120;
       particle.drag = 0.9;
       particle.active = true;
-      this.particles.push(particle);
     }
-
-    this.trimParticles();
-  }
-
-  trimParticles() {
-    if (this.particles.length <= this.maxParticles) {
-      return;
-    }
-
-    this.particles.splice(0, this.particles.length - this.maxParticles);
   }
 
   update(deltaTime) {
@@ -116,6 +101,7 @@ export class ParticleSystem {
 
       if (particle.life <= 0) {
         particle.active = false;
+        this.pool.push(particle);
         continue;
       }
 
@@ -138,9 +124,9 @@ export class ParticleSystem {
 
     for (const particle of this.particles) {
       const alpha = Math.max(0, particle.life / particle.maxLife);
-      const screenPosition = camera.worldToScreen(particle);
-      screen.x = screenPosition.x;
-      screen.y = screenPosition.y;
+      screen.x = (particle.x - camera.position.x)*camera.zoom;
+      screen.y = (particle.y - camera.position.y)*camera.zoom;
+      if (screen.x < -18 || screen.y < -18 || screen.x > camera.width+18 || screen.y > camera.height+18) continue;
 
       ctx.globalAlpha = alpha;
       ctx.fillStyle = particle.color;

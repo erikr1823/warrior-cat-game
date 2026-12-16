@@ -367,6 +367,7 @@ export class Input {
 
 function isGameKey(code) {
   return (
+    code === "F3" ||
     code === "KeyA" ||
     code === "KeyD" ||
     code === "KeyW" ||

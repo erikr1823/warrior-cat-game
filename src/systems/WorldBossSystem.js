@@ -1,3 +1,4 @@
+import { FloatingLabel } from "../entities/FloatingLabel.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { randomBetween } from "../core/MathUtils.js";
 import { wrappedDistanceBetween } from "../core/WorldWrap.js";
@@ -265,15 +266,9 @@ export class WorldBossSystem {
       game.feedback?.spawnBurst?.(sign.x, sign.y, boss?.color ?? "#b06cff", 10);
 
       if (signType?.floatingText) {
-        game.floatingLabels.push({
-          text: signType.label,
-          position: { x: sign.x, y: sign.y - 24 },
-          velocity: { x: 0, y: -18 },
-          life: 2.4,
-          maxLife: 2.4,
-          color: boss?.color ?? "#f0d890",
-          font: "600 18px 'Source Sans 3', sans-serif",
-        });
+        game.floatingLabels.push(new FloatingLabel(sign.x,sign.y-24,signType.label,{
+          life:2.4,velocityY:-36,color:boss?.color ?? "#f0d890",
+        }));
       }
     }
   }

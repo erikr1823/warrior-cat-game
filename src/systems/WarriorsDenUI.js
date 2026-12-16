@@ -134,38 +134,15 @@ export function computeDenLayout(width, height, buildingCount = CAMP_BUILDINGS.l
 
 export function computeLeaderLayout(x, y, width, height) {
   const pad = 14;
-  const leftW = Math.round(Math.max(168, Math.min(210, width * 0.15)));
-  const rightW = Math.round(Math.max(148, Math.min(188, width * 0.13)));
-  const gap = 12;
-  const innerH = height - pad * 2;
-  const detailH = Math.min(200, Math.round(innerH * 0.34));
-  const resourceH = 96;
-  const rewardsH = innerH - detailH - gap - resourceH - gap;
-
-  const leftCol = { x: x + pad, y: y + pad, width: leftW, height: innerH };
-  const centerX = leftCol.x + leftW + gap;
-  const centerW = width - pad * 2 - leftW - rightW - gap * 2;
-  const rightCol = {
-    x: centerX + centerW + gap,
-    y: y + pad,
-    width: rightW,
-    height: detailH + gap + Math.min(280, innerH - detailH - gap),
-  };
-  const detailRect = { x: centerX, y: y + pad, width: centerW, height: detailH };
-  const rewardsRect = {
-    x: centerX,
-    y: detailRect.y + detailH + gap,
-    width: centerW + rightW + gap - resourceH - 20,
-    height: Math.max(120, rewardsH),
-  };
-  const resourcesRect = {
-    x: x + width - pad - 200,
-    y: y + height - pad - resourceH,
-    width: 200,
-    height: resourceH,
-  };
-
-  return { pad, leftCol, detailRect, rightCol, rewardsRect, resourcesRect, detailH };
+  const gap=16, leftW=250, rightW=238, detailH=208;
+  const centerX=x+pad+leftW+gap;
+  const centerW=width-pad*2-leftW-rightW-2*gap;
+  const top=y+pad;
+  const leftCol={x:x+pad,y:top,width:leftW,height:546};
+  const rightCol={x:centerX+centerW+gap,y:top,width:rightW,height:546};
+  const detailRect={x:centerX,y:top,width:centerW,height:detailH};
+  const rewardsRect={x:centerX,y:top+detailH+56,width:centerW,height:276};
+  return { leftCol,rightCol,detailRect,rewardsRect };
 }
 
 function starFade(index) {
@@ -977,9 +954,19 @@ export function drawSectionHeader(ctx, x, y, title, subtitle = "") {
 }
 
 export function drawBuildingHeader(ctx, x, y, building) {
-  const rowY = drawSectionHeader(ctx, x, y, `${building.icon} ${building.name}`, building.tagline);
-  drawOrnamentDivider(ctx, x, rowY, 520);
-  return rowY + 12;
+  ctx.textAlign="left";
+  ctx.textBaseline="middle";
+  ctx.font="bold 36px Georgia";
+  ctx.fillStyle="#ffe6b5";
+  ctx.fillText(building.name,x+8,y+22);
+  const left=x+ctx.measureText(building.name).width+44;
+  ctx.font="22px Arial";
+  ctx.fillStyle="#d6baab";
+  ctx.fillText(building.tagline??"",left,y+25,970);
+  ctx.fillStyle="#754a3c";
+  ctx.fillRect(x+4,y+51,1448,1.5);
+  ctx.textBaseline="top";
+  return y+64;
 }
 
 export function drawRankTimeline(ctx, rect, currentRankId, clanColor) {
@@ -994,7 +981,7 @@ export function drawRankTimeline(ctx, rect, currentRankId, clanColor) {
 
   drawSectionHeader(ctx, x + 10, y + 8, "Rank Path");
 
-  const itemH = Math.min(26, (height - 52) / CLAN_RANKS.length);
+  const itemH = Math.min(52, (height - 52) / CLAN_RANKS.length);
   let rowY = y + 44;
 
   for (const rank of CLAN_RANKS) {
@@ -1015,10 +1002,10 @@ export function drawRankTimeline(ctx, rect, currentRankId, clanColor) {
       ctx.restore();
     }
 
-    ctx.font = DenTheme.fonts.timeline;
+    ctx.font = "bold 21px Georgia";
     ctx.fillStyle = active ? DenTheme.colors.goldBright : reached ? DenTheme.colors.textSecondary : DenTheme.colors.locked;
     const marker = active ? "◆" : reached ? "●" : "○";
-    ctx.fillText(`${marker} ${rank.name}`, x + 12, rowY + 6);
+    ctx.fillText(`${marker} ${rank.name}`, x + 12, rowY + 11,width - 23);
     rowY += itemH;
   }
 }

@@ -129,7 +129,7 @@ export class RunDirector {
   }
 
   getFloor(survivalTime) {
-    return getWaveForTime(survivalTime).id;
+    return getWaveForTime(Math.max(0,survivalTime-this.spawner.overtime)).id;
   }
 
   getIntensity(survivalTime) {

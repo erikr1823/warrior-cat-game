@@ -1,14 +1,12 @@
 import { GameConfig } from "../config/GameConfig.js";
 import {
-  ENEMY_ART_PACKS,
-  IMPORTED_ENEMY_SHEETS,
   getEnemyArtPack,
   getImportedEnemySheet,
   getEnemySheetMeta,
   getEnemySheetPath,
   getEnemySpritePath,
 } from "../config/EnemyArtDefinitions.js";
-import { getTinyMonsterDefinition, getAllTinyMonsterIds } from "../config/TinyMonsterDefinitions.js";
+import { getTinyMonsterDefinition } from "../config/TinyMonsterDefinitions.js";
 import { getEnemyFrames as getProceduralEnemyFrames } from "./ProceduralSprites.js";
 
 const imageCache = new Map();
@@ -39,6 +37,7 @@ function loadImage(src, onReady) {
       onReady();
     }
   };
+  image.onerror = refreshEnemyVisualCache;
   image.src = src;
   imageCache.set(src, image);
   return image;
@@ -242,6 +241,7 @@ function resolveImageSet(enemyType, packId) {
     if (imageReady(image)) {
       return buildTinyMonsterWalkSet(image);
     }
+    return buildProceduralSet(enemyType, packId);
   }
 
   const imported = getImportedEnemySheet(enemyType);
@@ -252,6 +252,7 @@ function resolveImageSet(enemyType, packId) {
     if (imageReady(sheet)) {
       return buildSheetSet(packId, sheet, imported);
     }
+    if (!sheet.complete) return buildProceduralSet(enemyType, packId);
   }
 
   const sheetMeta = getEnemySheetMeta(packId, enemyType);
@@ -262,6 +263,7 @@ function resolveImageSet(enemyType, packId) {
     return buildSheetSet(packId, sheet, sheetMeta);
   }
 
+  if (sheetMeta && !sheet.complete) return buildProceduralSet(enemyType, packId);
   const src = getEnemySpritePath(packId, enemyType);
   const image = loadImage(src, refreshEnemyVisualCache);
 
@@ -276,41 +278,13 @@ function resolveImageSet(enemyType, packId) {
   return buildProceduralSet(enemyType, packId);
 }
 
-function isProceduralSet(visualSet) {
-  return visualSet?.usesSheet === false && visualSet?.frames?.[0] instanceof HTMLCanvasElement;
-}
-
-export function preloadEnemyArt() {
-  for (const id of getAllTinyMonsterIds()) {
-    const tiny = getTinyMonsterDefinition(id);
-
-    if (tiny?.spritePath) {
-      loadImage(tiny.spritePath, refreshEnemyVisualCache);
-    }
-  }
-
-  for (const imported of Object.values(IMPORTED_ENEMY_SHEETS)) {
-    loadImage(imported.path, refreshEnemyVisualCache);
-  }
-
-  // Load one declared sheet per type. Static packs use a single PNG.
-  // Other drop-in sprites are requested only when their enemy appears.
-  for (const pack of Object.values(ENEMY_ART_PACKS)) {
-    for (const enemyType of Object.keys(pack.sheets ?? {})) {
-      loadImage(getEnemySheetPath(pack.id, enemyType), refreshEnemyVisualCache);
-    }
-  }
-  for (const type of ["slime", "bat", "brute", "crawler", "elite", "boss"]) {
-    loadImage(getEnemySpritePath(SLIME_ART_PACK, type), refreshEnemyVisualCache);
-  }
-}
-
 export function getEnemyVisualSet(enemyType, packId = "ink") {
   const artPack = getArtPackForEnemy(enemyType, packId);
   const key = cacheKey(artPack, enemyType);
   const cached = frameCache.get(key);
 
-  if (cached && !isProceduralSet(cached)) {
+  // Image load handlers clear this cache when a fallback can be replaced.
+  if (cached) {
     return cached;
   }
 

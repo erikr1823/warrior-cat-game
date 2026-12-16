@@ -12,7 +12,22 @@ export class CoinPickup {
     this.bobPhase = Math.random() * Math.PI * 2;
   }
 
+  static compact(coins) {
+    const piles = new Map();
+    for (const coin of coins) {
+      if (coin.isDead || coin.isMagnetized) continue;
+      const key = Math.floor(coin.position.x / 112) + "," + Math.floor(coin.position.y / 112);
+      const pile = piles.get(key);
+      if (!pile) piles.set(key, coin);
+      else {
+        pile.amount += coin.amount;
+        coin.isDead = true;
+      }
+    }
+  }
+
   update(deltaTime, player, game) {
+    if (this.isDead) return;
     this.bobPhase += deltaTime * 4.2;
     const distance = movePickupTowardPlayer(this, deltaTime, player, game, {
       baseSpeed: GameConfig.coins.magnetSpeed,

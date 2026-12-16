@@ -112,7 +112,6 @@ function getPoisonDamageMultiplier(game) {
 
 export function onBurnTick(game, enemy) {
   const dps = (enemy.burnDps ?? 1) * getBurnDamageMultiplier(game);
-  enemy.health -= dps;
 
   if (!hasBonus(game, "fire_r15_spread")) {
     return dps;

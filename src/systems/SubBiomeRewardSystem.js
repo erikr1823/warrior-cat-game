@@ -33,7 +33,7 @@ export class SubBiomeRewardSystem {
     const summaries = [];
     const center = context.arenaCenter ?? game.player.position;
 
-    applyPlayerHeal(game, 0.5);
+    applyPlayerHeal(game, game.player.maxHealth * 0.5);
     summaries.push("StarClan healing");
     game.metaCurrencySystem.add("spiritShards", 22, game.saveSystem);
     summaries.push("+22 spirit shards");
@@ -82,7 +82,7 @@ export class SubBiomeRewardSystem {
     const unlocked = new Set(game.saveData?.rescuedCats?.unlocked ?? []);
     const alreadyHasCat = unlocked.has(catId);
 
-    applyPlayerHeal(game, 0.25);
+    applyPlayerHeal(game, game.player.maxHealth * 0.25);
     game.clanReputationSystem.addReputation("riverClan", 8, "poi-herbGrove");
     summaries.push("Medicine cat favor");
 

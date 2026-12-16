@@ -105,7 +105,7 @@ export class UpgradeSystem {
     }
 
     this.pool = pool;
-    this.wave = getWaveForTime(game.survivalTime).startTime;
+    this.wave = getWaveForTime(game.biomeTime).startTime;
     const choices = guidedDraft(game, pool, this.focusId, !this.drafted, weightedSample, count);
     this.drafted = true;
     return choices;

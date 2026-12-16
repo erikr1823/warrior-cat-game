@@ -6,8 +6,11 @@ import { applyFreeze, applyPlayerHeal } from "./BuildFamilyEffects.js";
 
 let damageEnemyFn = null;
 
-export function bindBuildEvolutionDamageEnemy(fn) {
+export let applyStatusDamage;
+
+export function bindBuildEvolutionDamageEnemy(fn, statusFn) {
   damageEnemyFn = fn;
+  applyStatusDamage = statusFn;
 }
 
 export function strikeEvolutionDamage(game, enemy, damage) {
@@ -44,7 +47,8 @@ export function onBuildEvolutionKill(game, enemy) {
   const lifeStealRank = getPassiveRank(game, "lifeSteal");
   const shadowRank = hasEvolution(game, "shadowForm") ? getEvolutionRank(game, "shadowForm") : 0;
 
-  if (lifeStealRank > 0) {
+  if (lifeStealRank > 0 && !(game.player.drainCooldown>0)) {
+    game.player.drainCooldown=0.55;
     const heal = Math.max(1, Math.round(1.2 + lifeStealRank * 0.35));
     applyPlayerHeal(game, heal);
   }

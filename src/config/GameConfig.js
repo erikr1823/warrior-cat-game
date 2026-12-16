@@ -1,3 +1,4 @@
+import { guardianById } from "./BiomeBosses.js";
 export const GameConfig = {
   resolution: {
     width: 1920,
@@ -97,6 +98,7 @@ export const GameConfig = {
     },
   },
   enemies: {
+    ...guardianById,
     // Active spawn roster: see src/config/EnemyRoster.md (slime + skeletonCaptain boss only).
     slime: {
       name: "Inkling",
@@ -311,14 +313,14 @@ export const GameConfig = {
     baseInterval: 1.16,
     padding: 170,
     minSpawnDistance: 190,
-    maxEnemies: 110,
+    maxEnemies: 216,
     maxEnemyDelay: 0.35,
     warmupDuration: 30,
     warmupIntervalMultiplier: 1.1,
   },
   bosses: {
-    // Skeleton Captain only — see src/config/EnemyRoster.md and BossDirector.js
-    firstSpawnTime: 120,
+    // Each floor has its own guardian. The activeType below is the legacy fallback.
+    firstSpawnTime: 29,
     spawnInterval: 120,
     spawnChance: 1,
     healthScalePerSpawn: 0.1,
@@ -431,7 +433,7 @@ export const GameConfig = {
       midGameSpawnBoostTime: 60,
       midGameSpawnIntervalMultiplier: 0.9,
       bossDefeatSpawnIntervalReduction: 0.04,
-      bossDefeatHealthBonus: 0.08,
+      bossDefeatHealthBonus: 0.047,
     },
   },
   weapons: {
@@ -782,7 +784,7 @@ export const GameConfig = {
     hitStopCritDuration: 0.055,
     critDamageRatio: 0.28,
     enemySpawnDuration: 0.38,
-    enemyDeathFade: 0.34,
+    enemyDeathFade: 0.41,
     enemyTurnSmoothing: 12,
     playerBreathSpeed: 1.8,
     playerTurnTiltMax: 0.07,
@@ -812,7 +814,7 @@ export const GameConfig = {
     },
   },
   menu: {
-    fallbackImage: "./src/assets/warrior-pets.png",
+    fallbackImage: "./src/assets/warrior-pets.webp",
     video: "./src/assets/menu/warrior-cat-menu-loop.mp4?v=20260630",
     loopCrossfade: 0,
     backgroundCrop: {

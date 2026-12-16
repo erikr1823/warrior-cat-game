@@ -1,3 +1,5 @@
+import { drawMagnet } from "../assets/patrol/RecallMagnet.js";
+import { drawSoulShards, scatterSprite } from "../assets/patrol/SoulShards.js";
 import { drawMarketMarker } from "./PatrolUI.js";
 import { drawPatrolEffects } from "./PatrolEffects.js";
 import { drawSpectralArrow } from "./HeroSkills.js";
@@ -71,11 +73,28 @@ export class Renderer {
     const ctx = this.context;
 
     worldMap.draw(ctx, camera, options.focus ?? null);
-    ctx.save();
-    if (worldMap.paintedRegion) ctx.globalAlpha *= 0.55;
-    this.drawBiomeAtmosphere(ctx, world);
-    ctx.restore();
-    this.drawAmbientVignette(ctx, world);
+    // The fog, ambient tint, region light and vignette are static within a
+    // biome. Rasterize them together once instead of shading every pixel
+    // several times per frame. Dynamic lights and combat tints stay live.
+    // The climate only changes on a phase, season or weather change. Bake
+    // the full-screen tints into the same plate as the biome atmosphere.
+    const climate=options.climate, effects=climate?.effects;
+    const key=[climate?.isEnabled(),effects?.skyTint,effects?.ambientOverlay,
+      effects?.seasonGrassTint,effects?.seasonDecorationTint,effects?.visibility,world?.id,worldMap.paintedRegion,world?.fogColor,world?.characterLight,world?.ambientOverlayColor].join("|");
+    if (this.atmosphereKey!==key) {
+      const plate=this.atmospherePlate??document.createElement("canvas");
+      plate.width=this.width;
+      plate.height=this.height;
+      const brush=plate.getContext("2d");
+      brush.globalAlpha = worldMap.paintedRegion ? 0.55 : 1;
+      this.drawBiomeAtmosphere(brush,world);
+      brush.globalAlpha=1;
+      this.drawAmbientVignette(brush,world);
+      climate?.drawScreenOverlays(brush,this.width,this.height);
+      this.atmosphereKey=key;
+      this.atmospherePlate=plate;
+    }
+    ctx.drawImage(this.atmospherePlate,0,0);
     this.drawCourtyardLights(ctx, camera, worldMap, world);
 
     if (options.bossActive && world?.bossArenaMood) {
@@ -408,14 +427,16 @@ export class Renderer {
     }
   }
 
-  drawGroundShadow(x, y, radiusX, radiusY) {
-    const ctx = this.context;
-    ctx.save();
-    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
-    ctx.beginPath();
-    ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  drawGroundShadow(x,y,rx,ry) {
+    if (!this.shadow) {
+      const tile=document.createElement("canvas");
+      tile.width=120; tile.height=40;
+      const brush=tile.getContext("2d");
+      brush.fillStyle="rgba(0,0,0,.28)";
+      brush.beginPath();brush.ellipse(60,20,59,19,0,0,Math.PI*2);brush.fill();
+      this.shadow=tile;
+    }
+    this.context.drawImage(this.shadow,x-rx,y-ry,rx*2,ry*2);
   }
 
   drawAimIndicator(player, camera, aimDirection, showAim) {
@@ -456,14 +477,14 @@ export class Renderer {
     const screen = this.screenScratch;
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
 
     let cachedBossMood = null;
+    let shattering = 0;
 
     for (const enemy of enemies) {
-      const screenPosition = camera.worldToScreen(enemy.position);
-      screen.x = screenPosition.x;
-      screen.y = screenPosition.y;
+      screen.x = (enemy.position.x-camera.position.x)*camera.zoom;
+      screen.y = (enemy.position.y-camera.position.y)*camera.zoom;
 
       if (
         screen.x < -margin ||
@@ -477,20 +498,54 @@ export class Renderer {
       const size = enemy.renderSize;
       const halfSize = size / 2;
       const art = enemyArt(enemy.type);
-      const sprite = art ? null : enemy.getCurrentSprite();
+      // Keep a single animation frame throughout the breakup.
+      const sprite = art ? null : enemy.isDead ? (enemy.lastFrame ??= enemy.getCurrentSprite()) : enemy.getCurrentSprite();
       const spawnScale = enemy.getSpawnScale();
       const deathAlpha = enemy.getDeathAlpha();
+      if (enemy.isDead && (art || sprite)) {
+        // Keep the same grid for the entire effect, even as a crowd thins.
+        shattering++;
+        enemy.fragmentGrid ??= shattering > 32 ? 3 : 6;
+        scatterSprite(ctx,art?.sprite ?? sprite,enemy,screen.x,screen.y,size*spawnScale,deathAlpha,art?.index);
+        continue;
+      }
       const anticipate = enemy.attackAnticipation > 0 ? 1 + Math.sin((1 - enemy.attackAnticipation) * Math.PI) * 0.08 : 1;
-      const drawScale = spawnScale * anticipate;
+      const drawScale = spawnScale * (.70 + .30 * deathAlpha);
 
       this.drawGroundShadow(screen.x, screen.y + halfSize * 0.35, halfSize * 0.55, halfSize * 0.16);
 
+      // Most foes only need a translated blit. Reserve the transform stack
+      // for spawning, winding up or drawing overlays around an elite.
+      const role=enemy.role && enemy.role!=="chaser" && enemy.roleColor;
+      if (art && !enemy.isBoss && !enemy.isTreasureGoblin && !enemy.isEliteModified && !enemy.attackAnticipation) {
+        paintMonster(ctx,art,enemy,screen.x,screen.y,size*spawnScale);
+        if (role) {
+          ctx.strokeStyle=enemy.roleColor;
+          ctx.lineWidth=4;
+          ctx.beginPath();
+          ctx.ellipse(screen.x,screen.y+halfSize*.66*spawnScale,halfSize*.62*spawnScale,halfSize*.17*spawnScale,0,0,Math.PI);
+          ctx.stroke();
+        }
+        continue;
+      }
       ctx.save();
       ctx.globalAlpha = deathAlpha;
       ctx.translate(screen.x, screen.y);
-      ctx.scale(drawScale, 2 - drawScale);
+      ctx.scale(drawScale * anticipate, drawScale * (2 - anticipate));
       ctx.translate(-screen.x, -screen.y);
 
+      if (enemy.guardian) {
+        ctx.save();
+        ctx.translate(screen.x,screen.y+halfSize*.38);
+        ctx.scale(1,.42);
+        ctx.rotate(enemy.animTime*.66);
+        ctx.globalAlpha=.74;
+        ctx.strokeStyle=enemy.guardian.color;
+        ctx.lineWidth=5;
+        ctx.setLineDash([26,8,4,8]);
+        ctx.beginPath();ctx.arc(0,0,halfSize*.9,0,2*Math.PI);ctx.stroke();
+        ctx.restore();
+      }
       if (art) {
         paintMonster(ctx, art, enemy, screen.x, screen.y, size);
       } else if (sprite?.image) {
@@ -635,9 +690,8 @@ export class Renderer {
         continue;
       }
 
-      const screenPosition = camera.worldToScreen(enemy.position);
-      screen.x = screenPosition.x;
-      screen.y = screenPosition.y;
+      screen.x = (enemy.position.x-camera.position.x)*camera.zoom;
+      screen.y = (enemy.position.y-camera.position.y)*camera.zoom;
 
       if (
         screen.x < -margin ||
@@ -780,7 +834,74 @@ export class Renderer {
     }
   }
 
+  drawBreaches(breaches,time,camera) {
+    const ctx=this.context;
+    for(const mark of breaches){
+      const f=Math.min(1,(time-mark.start)/1.15);
+      const p=camera.worldToScreen(mark);
+      ctx.save();
+      ctx.translate(p.x,p.y);ctx.scale(.55+f*.45,.36+f*.26);
+      ctx.rotate(f*2.7);
+      ctx.strokeStyle="#d688ff";ctx.fillStyle="#220e3ad0";ctx.lineWidth=4;
+      ctx.beginPath();ctx.arc(0,0,99,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.strokeStyle="#fbcbff";ctx.lineWidth=6;ctx.setLineDash([24,15]);
+      ctx.beginPath();ctx.arc(0,0,78,0,Math.PI*2);ctx.stroke();
+      for(let i=0;i<8;i++){
+        ctx.rotate(Math.PI/4);ctx.fillStyle="#da94fc";
+        ctx.beginPath();ctx.moveTo(0,135);ctx.lineTo(-7,96);ctx.lineTo(7,96);ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   // Telegraphed ground hazards: a growing warning ring, then a brief flash.
+  // Put the outline above the enemies as well, so a pack can't hide the cue.
+  drawTrailWarnings(hazards,camera) {
+    const ctx=this.context;
+    for (const mark of hazards) {
+      if (!mark.trail || mark.exploded) continue;
+      const {x,y}=camera.worldToScreen(mark);
+      const r=mark.radius*camera.zoom, t=1-mark.warnTime/mark.warnMax;
+      ctx.save();
+      ctx.translate(x,y);
+      if (mark.guardian) {
+        // The inner glyph belongs to the guardian. The danger rim and
+        // clockwise countdown stay the same in every biome.
+        ctx.save();
+        ctx.rotate(t * .6);
+        ctx.strokeStyle=mark.color;
+        ctx.fillStyle=mark.color;
+        ctx.lineWidth=3;
+        const points=mark.guardian==='rimehide'?6:mark.guardian==='briarhart'?5:4;
+        ctx.globalAlpha=.55+t*.35;
+        for(let i=0;i<points;i++) {
+          ctx.rotate(2*Math.PI/points);
+          ctx.beginPath();
+          ctx.moveTo(0,-r*.13);
+          ctx.lineTo(r*.09,-r*.39);
+          ctx.lineTo(0,-r*.68);
+          ctx.lineTo(-r*.09,-r*.39);
+          ctx.closePath();ctx.stroke();
+          if (mark.guardian==='blighttail') {
+            ctx.beginPath();ctx.arc(r*.23,-r*.23,r*.066,0,Math.PI*2);ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      ctx.strokeStyle="#4b071e";ctx.lineWidth=8;
+      ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
+      ctx.strokeStyle="#ff6b57";ctx.lineWidth=4;ctx.stroke();
+      ctx.strokeStyle="#ffebac";ctx.lineWidth=5;
+      ctx.beginPath();ctx.arc(0,0,r,-Math.PI/2,-Math.PI/2+Math.PI*2*t);ctx.stroke();
+      ctx.fillStyle="#ffe8b1";ctx.rotate(t*Math.PI*.5);
+      for(let i=0;i<4;i++) {
+        ctx.rotate(Math.PI/2);ctx.beginPath();
+        ctx.moveTo(0,-r+19);ctx.lineTo(-7,-r+4);ctx.lineTo(7,-r+4);ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   drawHazards(hazards, camera) {
     if (!hazards || hazards.length === 0) {
       return;
@@ -795,16 +916,23 @@ export class Renderer {
 
       if (kind === "line") {
         const progress = clamp(1 - hazard.warnTime / hazard.warnMax, 0, 1);
-        const length = hazard.length * progress;
+        const length = hazard.length * camera.zoom;
         const endX = screenPosition.x + hazard.dir.x * length;
         const endY = screenPosition.y + hazard.dir.y * length;
         ctx.globalAlpha = 0.35 + progress * 0.45;
         ctx.strokeStyle = hazard.color ?? "#ff5a4a";
-        ctx.lineWidth = hazard.width ?? 12;
+        ctx.lineWidth = (hazard.width ?? 12) * camera.zoom;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(screenPosition.x, screenPosition.y);
         ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.globalAlpha = .95;
+        ctx.strokeStyle = '#fff2c7';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(screenPosition.x,screenPosition.y);
+        ctx.lineTo(screenPosition.x+hazard.dir.x*length*progress,screenPosition.y+hazard.dir.y*length*progress);
         ctx.stroke();
         continue;
       }
@@ -847,22 +975,22 @@ export class Renderer {
 
       if (!hazard.exploded) {
         const progress = clamp(1 - hazard.warnTime / hazard.warnMax, 0, 1);
-        ctx.globalAlpha = 0.25 + progress * 0.35;
+        ctx.globalAlpha = hazard.trail ? .14+progress*.23 : .25+progress*.35;
         ctx.fillStyle = hazard.color ?? "#ff8a4a";
         ctx.beginPath();
-        ctx.arc(screenPosition.x, screenPosition.y, hazard.radius * progress, 0, Math.PI * 2);
+        ctx.arc(screenPosition.x, screenPosition.y, hazard.radius * camera.zoom * progress, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 0.7;
         ctx.lineWidth = 3;
         ctx.strokeStyle = hazard.color ?? "#ff8a4a";
         ctx.beginPath();
-        ctx.arc(screenPosition.x, screenPosition.y, hazard.radius, 0, Math.PI * 2);
+        ctx.arc(screenPosition.x, screenPosition.y, hazard.radius * camera.zoom, 0, Math.PI * 2);
         ctx.stroke();
       } else {
         ctx.globalAlpha = clamp(hazard.flashTime / 0.18, 0, 1) * 0.8;
-        ctx.fillStyle = "#fff3d0";
+        ctx.fillStyle = hazard.trail ? hazard.color : "#fff3d0";
         ctx.beginPath();
-        ctx.arc(screenPosition.x, screenPosition.y, hazard.radius, 0, Math.PI * 2);
+        ctx.arc(screenPosition.x, screenPosition.y, hazard.radius * camera.zoom, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -880,6 +1008,26 @@ export class Renderer {
 
     for (const projectile of projectiles) {
       const screenPosition = camera.worldToScreen(projectile);
+      if (projectile.guardian) {
+        const r=projectile.radius*camera.zoom;
+        ctx.save();
+        ctx.translate(screenPosition.x,screenPosition.y);
+        ctx.rotate(Math.atan2(projectile.vy,projectile.vx));
+        ctx.fillStyle=projectile.color;
+        ctx.strokeStyle='#26101d';
+        ctx.lineWidth=3;
+        ctx.beginPath();ctx.moveTo(r,0);
+        ctx.lineTo(-r*.4,-r);
+        if(projectile.guardian==='vesper'||projectile.guardian==='mourningWing') {
+          ctx.lineTo(-r*2.6,-r*1.16);ctx.lineTo(-r*1.38,-r*.35);
+        }
+        ctx.lineTo(-r*3,0);ctx.lineTo(-r*.4,r);ctx.closePath();
+        ctx.stroke();ctx.fill();
+        ctx.fillStyle='#fffbe0';
+        ctx.beginPath();ctx.ellipse(-r*.26,0,r*.85,r*.4,0,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = projectile.color ?? "#b06cff";
       ctx.strokeStyle = "rgba(0, 0, 0, 0.5)";
       ctx.lineWidth = 2;
@@ -897,25 +1045,8 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawXPGems(xpGems, camera) {
-    const ctx = this.context;
-
-    for (const gem of xpGems) {
-      const screenPosition = camera.worldToScreen(gem.position);
-      if (screenPosition.x < -40 || screenPosition.x > camera.width + 40 ||
-          screenPosition.y < -40 || screenPosition.y > camera.height + 40) continue;
-      const sprite = getPickupSprite("xpGem", gem.tier, Math.floor(gem.animTime) % 2);
-      const size = gem.radius * (gem.extraValues ? 4.7 : 3.9);
-      const y = screenPosition.y + Math.sin(gem.animTime * 1.5) * 3;
-      ctx.save();
-      ctx.globalAlpha = 0.19;
-      ctx.fillStyle = gem.color ?? "#48a7ff";
-      ctx.beginPath();
-      ctx.arc(screenPosition.x, y, size * 0.26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      this.drawCenteredSprite(ctx, sprite, screenPosition.x, y, size);
-    }
+  drawXPGems(xpGems,camera) {
+    drawSoulShards(this.context,xpGems,camera);
   }
 
   drawDamageNumbers(damageNumbers, camera) {
@@ -979,7 +1110,9 @@ export class Renderer {
 
   drawCoinPickups(coinPickups, camera) {
     for (const coin of coinPickups) {
+      if (coin.isDead) continue;
       const screenPosition = camera.worldToScreen(coin.position);
+      if (screenPosition.x < -60 || screenPosition.y < -60 || screenPosition.x > camera.width+60 || screenPosition.y > camera.height+60) continue;
       const bob = Math.sin(coin.bobPhase) * 3;
       const frameIndex = Math.floor(coin.bobPhase / Math.PI) % 2;
       const sprite = getPickupSprite("coin", null, frameIndex);
@@ -998,61 +1131,14 @@ export class Renderer {
     }
   }
 
-  drawMagnetPickups(magnetPickups, camera) {
-    const ctx = this.context;
-
-    for (const magnet of magnetPickups) {
-      if (magnet.isDead) {
-        continue;
-      }
-
-      const screenPosition = camera.worldToScreen(magnet.position);
-      const glow = magnet.getGlowPulse?.() ?? 1;
-      const size = magnet.radius * 4.8;
-
-      this.drawGroundShadow(screenPosition.x, screenPosition.y + size * 0.4, size * 0.34, size * 0.12);
-
-      ctx.save();
-      ctx.fillStyle = "rgba(8, 10, 14, 0.35)";
-      ctx.beginPath();
-      ctx.ellipse(screenPosition.x, screenPosition.y + size * 0.42, size * 0.42, size * 0.14, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.globalAlpha = 0.16 + glow * 0.24;
-      ctx.fillStyle = "#43a9ff";
-      ctx.beginPath();
-      ctx.arc(screenPosition.x, screenPosition.y, size * (0.72 + glow * 0.12), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      ctx.translate(screenPosition.x, screenPosition.y);
-      ctx.rotate(magnet.rotation);
-      ctx.fillStyle = "#d8ecff";
-      ctx.strokeStyle = "#43a9ff";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, size * 0.34, Math.PI * 0.15, Math.PI * 1.05);
-      ctx.stroke();
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(-size * 0.34, size * 0.08);
-      ctx.lineTo(-size * 0.34, size * 0.34);
-      ctx.lineTo(-size * 0.12, size * 0.34);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(size * 0.34, size * 0.08);
-      ctx.lineTo(size * 0.34, size * 0.34);
-      ctx.lineTo(size * 0.12, size * 0.34);
-      ctx.stroke();
-      ctx.fillStyle = "#ff5c5c";
-      ctx.beginPath();
-      ctx.arc(-size * 0.22, -size * 0.08, size * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#61a7ff";
-      ctx.beginPath();
-      ctx.arc(size * 0.22, -size * 0.08, size * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+  drawMagnetPickups(magnets,camera) {
+    for(const magnet of magnets) {
+      if(magnet.isDead) continue;
+      const {x,y}=camera.worldToScreen(magnet.position);
+      if(x< -80 || y< -80 || x>camera.width+80 || y>camera.height+80) continue;
+      const size=magnet.radius*7.4;
+      this.drawGroundShadow(x,y+size*.34,size*.22,size*.055);
+      drawMagnet(this.context,x,y,size,magnet.glowPhase);
     }
   }
 
@@ -1646,21 +1732,21 @@ export class Renderer {
     const intensity = (1 - ratio / threshold) * (0.55 + Math.sin(pulse) * 0.12);
 
     ctx.save();
-    ctx.fillStyle = `rgba(120, 18, 24, ${intensity * 0.28})`;
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const vignette = ctx.createRadialGradient(
-      this.width / 2,
-      this.height / 2,
-      this.height * 0.2,
-      this.width / 2,
-      this.height / 2,
-      this.height * 0.75,
-    );
-    vignette.addColorStop(0, "rgba(255, 60, 60, 0)");
-    vignette.addColorStop(1, `rgba(120, 18, 24, ${intensity * 0.35})`);
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, this.width, this.height);
+    // A small, smooth texture avoids recomputing a full-resolution radial
+    // gradient each frame at low health, precisely when frames matter most.
+    if (!this.danger) {
+      const tile=document.createElement("canvas");
+      tile.width=384;tile.height=216;
+      const brush=tile.getContext("2d");
+      const tint=brush.createRadialGradient(192,108,43,192,108,162);
+      tint.addColorStop(0,"rgba(120,18,24,.28)");
+      tint.addColorStop(1,"rgba(120,18,24,.58)");
+      brush.fillStyle=tint;brush.fillRect(0,0,384,216);
+      this.danger=tile;
+    }
+    ctx.globalAlpha=intensity;
+    ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(this.danger,0,0,this.width,this.height);
     ctx.restore();
   }
 }

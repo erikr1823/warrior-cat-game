@@ -1,3 +1,5 @@
+import { guardianController } from "./GuardianBehavior.js";
+import { createBossController } from "./BossBehavior.js";
 import { distanceBetween, randomBetween, clamp } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getWaveForTime } from "../config/WaveDefinitions.js";
@@ -18,7 +20,14 @@ export class Spawner {
   constructor(camera) {
     this.camera = camera;
     this.spawnTimer = 0;
-    this.nextPack = 7;
+    this.overtime = 0;
+    this.hordeCredit = 0;
+    this.nextBreach=10;
+    this.breaches=[];
+    this.nextPack = 5;
+    this.nextPursuitCheck = 0;
+    this.nextMark = 633;
+    this.markLeft = false;
     this.followUp = null;
     this.spawnPadding = GameConfig.spawn.padding;
     this.minSpawnDistance = GameConfig.spawn.minSpawnDistance;
@@ -29,7 +38,14 @@ export class Spawner {
 
   reset() {
     this.spawnTimer = 0;
+    this.overtime = 0;
+    this.hordeCredit = 0;
+    this.nextBreach=10;
+    this.breaches=[];
     this.nextPack = 7;
+    this.nextPursuitCheck = 0;
+    this.nextMark = 633;
+    this.markLeft = false;
     this.followUp = null;
     this.waveDirector.reset();
     this.bossDirector.reset();
@@ -38,20 +54,34 @@ export class Spawner {
 
   update(deltaTime, game) {
     this.camera = game.camera;
-    this.waveDirector.update(game.survivalTime, deltaTime);
+    // A late kill must never cause a skipped guardian. Only hold the
+    // biome clock, keeping the run clock and combat timers live.
+    const end=this.bossDirector.floorEnd;
+    if (game.biomeTime>=end && game.enemies.some(e=>e.guardian && !e.isDead)) {
+      this.overtime=game.survivalTime-end+.001;
+    }
+    if (GameConfig.world.endless && game.survivalTime >= this.nextPursuitCheck) {
+      this.maintainPursuit(game);
+      this.nextPursuitCheck = game.survivalTime+0.4;
+    }
+    this.waveDirector.update(game.biomeTime, deltaTime);
     this.bossDirector.update(deltaTime, game);
     this.runDirector.update(deltaTime, game);
+    if (game.state === 'playing') this.markTrail(game);
     if (game.survivalTime >= this.nextPack) {
       const horizontal = Math.random() < 0.5;
       this.spawnFlank(game, horizontal);
-      this.nextPack = game.survivalTime + Math.max(12, 17 - game.survivalTime / 90);
-      if (game.survivalTime >= 45 && Math.random() < 0.60) {
-        this.followUp = { at: game.survivalTime + 3.5, horizontal: !horizontal };
+      const pressure = Math.min(1, Math.max(0, (game.survivalTime - 300) / 900));
+      this.nextPack = game.survivalTime + Math.max(10, 13 - game.survivalTime / 100) - pressure * 3;
+      const secondSize = 3 + Math.floor(pressure * 4);
+      if (game.survivalTime >= 45 && Math.random() < 0.60 + pressure*0.28) {
+        this.followUp = { at: game.survivalTime + 3.5 - pressure, horizontal: !horizontal, size: secondSize };
       }
     } else if (this.followUp && game.survivalTime >= this.followUp.at) {
-      if (!game.enemies.some(e => e.isBoss && !e.isDead)) this.spawnFlank(game, this.followUp.horizontal, 3);
+      if (!game.enemies.some(e => e.isBoss && !e.isDead)) this.spawnFlank(game, this.followUp.horizontal, this.followUp.size);
       this.followUp = null;
     }
+    this.updateBreaches(game);
     this.spawnTimer -= deltaTime;
 
     if (this.spawnTimer > 0) {
@@ -65,16 +95,130 @@ export class Spawner {
 
     this.spawnTimer = this.waveDirector.getSpawnInterval(game.survivalTime, game.bossDefeatedCount);
     this.spawnTimer *= game.runEventSpawnIntervalMultiplier ?? 1;
-    this.spawnEnemy(game);
+    // Accumulate fractional pack sizes so the ramp is independent of FPS.
+    const t=game.survivalTime;
+    const ratio=game.enemies.length/GameConfig.spawn.maxEnemies;
+    const pressure=1.65+Math.min(1.05,t/265)+Math.min(.85,t/1250);
+    this.hordeCredit+=pressure*(game.nightmare ? 1.85 : 1)*(ratio>.72 ? .64 : 1);
+    const count=Math.floor(this.hordeCredit);
+    this.hordeCredit-=count;
+    for (let i=0;i<count && game.enemies.length<GameConfig.spawn.maxEnemies;i++) {
+      this.spawnEnemy(game);
+    }
+  }
+
+  // Telegraph close reinforcements. Skip occupied footprints and leave
+  // a safe circle even if the hero moves into the marker before it opens.
+  updateBreaches(game) {
+    const t=game.survivalTime, cap=GameConfig.spawn.maxEnemies;
+    const {position:p,velocity:v}=game.player;
+    if (t>=this.nextBreach) {
+      this.nextBreach=t+(game.nightmare ? 5.2 : Math.max(6.2,10.4-t/145));
+      if(game.enemies.length<cap*.75 && game.biomeTransition.time<=0) {
+        const bearing=Math.hypot(v.x,v.y)>20?Math.atan2(v.y,v.x):t;
+        const count=game.nightmare ? (t<80?2:3) : (t<65?1:t<420?2:3);
+        for(let i=0;i<count;i++){
+          const a=bearing+(i-(count-1)/2)*1.93+Math.sin(t)*.85;
+          const x=p.x+Math.cos(a)*704, y=p.y+Math.sin(a)*490;
+          if(courtyardPositionBlocked(x,y,65,game.worldMap.activeWorldId))continue;
+          this.breaches.push({x,y,start:t,amount:7+Math.min(5,Math.floor(t/125))});
+        }
+      }
+    }
+    for(let i=this.breaches.length-1;i>=0;i--){
+      const b=this.breaches[i];
+      if(t-b.start<1.15)continue;
+      this.breaches.splice(i,1);
+      for(let j=0;j<b.amount && game.enemies.length<cap;j++){
+        const a=j*2.39996, r=37*Math.sqrt(j);
+        const x=b.x+Math.cos(a)*r,y=b.y+Math.sin(a)*r;
+        if(Math.hypot(x-p.x,y-p.y)<223||courtyardPositionBlocked(x,y,46,game.worldMap.activeWorldId))continue;
+        const pursuer=this.spawnEnemy(game,{x,y});
+        // The first pair pull ahead, separating the pack into two waves.
+        if(j<2) pursuer.speed*=1.35;
+      }
+    }
+  }
+
+  // After ten minutes, punish predictable movement. Lock the mark to the
+  // floor for the entire warning so turning, braking or dashing clears it.
+  markTrail(game) {
+    const time=game.survivalTime;
+    if (time<this.nextMark) return;
+    if (game.hazardSystem.hazards.length>=5 || game.biomeTransition.time>0 ||
+        Math.abs(this.bossDirector.nextBossTime-time)<3 ||
+        game.enemies.some(e=>e.isBoss && (e.attackAnticipation>0 || e.phaseTransitionTime>0))) {
+      this.nextMark=time+1.5;
+      return;
+    }
+    const pressure=game.nightmare ? Math.min(1,.24+time/680) : Math.min(1,Math.max(0,(time-600)/1320));
+    const warning=1.32-pressure*.32;
+    const {position,velocity}=game.player;
+    const speed=Math.hypot(velocity.x,velocity.y);
+    const dx=speed?velocity.x/speed:1, dy=speed?velocity.y/speed:0;
+    const lead=Math.min(speed*warning*.88,455);
+    const x=position.x+lead*dx, y=position.y+lead*dy;
+    const radius=117+pressure*28;
+    const side=this.markLeft?-1:1;
+    const mark=(mx,my,delay=0)=>{
+      if(courtyardPositionBlocked(mx,my,18,game.worldMap.activeWorldId)) return;
+      game.hazardSystem.spawnExplosion(mx,my,{
+        radius,damage:Math.round(19+pressure*22),warnTime:warning+delay,color:"#ff4a50",trail:true,
+      });
+    };
+    mark(x,y);
+    if (time>=(game.nightmare?90:900)) mark(x-side*dy*radius*1.72-dx*70,y+side*dx*radius*1.72-dy*70,.17);
+    if (time>=(game.nightmare?240:1500)) mark(x+side*dy*radius*1.72+dx*55,y-side*dx*radius*1.72+dy*55,.28);
+    this.markLeft=!this.markLeft;
+    this.nextMark=time+(game.nightmare ? 9-3*pressure : 18-9*pressure);
+  }
+
+  // Enemies stranded in old sections cannot occupy the spawn budget forever.
+  // Retire them without rewarding a kill. A living boss keeps its HP and phase.
+  maintainPursuit(game) {
+    const {camera,player} = game;
+    const cx = camera.position.x + camera.viewWidth/2;
+    const cy = camera.position.y + camera.viewHeight/2;
+    for (const enemy of game.enemies) {
+      if (enemy.isDead || enemy.isTreasureGoblin) continue;
+      const dx=enemy.position.x-cx, dy=enemy.position.y-cy;
+      const margin = enemy.isBoss ? 440 : 700;
+      if (Math.abs(dx) < camera.viewWidth/2+margin && Math.abs(dy) < camera.viewHeight/2+margin) continue;
+      if (!enemy.isBoss) {
+        enemy.isDead = true;
+        enemy.deathLinger = 0;
+        continue;
+      }
+      const v=player.velocity;
+      const across = Math.abs(v.x)>Math.abs(v.y);
+      const radius=enemy.collisionRadius ?? 62;
+      const side = Math.sign(across ? v.x : v.y) || 1;
+      const x=cx+(across ? side*(camera.viewWidth/2+170) : 0);
+      const y=cy+(across ? 0 : side*(camera.viewHeight/2+170));
+      for (const offset of [0,180,-180,360,-360,540,-540]) {
+        const px=x+(across?0:offset), py=y+(across?offset:0);
+        if (courtyardPositionBlocked(px,py,radius,game.worldMap.activeWorldId)) continue;
+        enemy.position.x=px;
+        enemy.position.y=py;
+        // Never carry a charged attack through a reposition.
+        enemy.controller=enemy.guardian ? guardianController() : createBossController(enemy.type);
+        enemy.windup=0;
+        enemy.velocity.x=enemy.velocity.y=0;
+        enemy.knockbackVelocity.x=enemy.knockbackVelocity.y=0;
+        enemy.attackAnticipation=0;
+        break;
+      }
+    }
   }
 
   // A broken line presses in from one side. Keep an escape gap, skip dense
   // battles, and never clamp the formation back onto the visible playfield.
-  spawnFlank(game, horizontal, size = Math.min(11, 4 + Math.floor(game.survivalTime / 75))) {
-    if (game.enemies.length >= GameConfig.spawn.maxEnemies * 0.65) return;
+  spawnFlank(game, horizontal, size = Math.min(14, 6 + Math.floor(game.survivalTime / 60))) {
+    if (game.enemies.length >= GameConfig.spawn.maxEnemies * 0.72) return;
+    if (game.nightmare) size += 4;
     const camera = game.camera;
     const side = Math.random() < 0.5 ? -1 : 1;
-    const gap = Math.floor(size / 2);
+    const gap = game.survivalTime < 300 ? Math.floor(size / 2) : 2+Math.floor(Math.random()*(size-3));
     const drift = randomBetween(-100, 100);
     for (let i=0; i<=size && game.enemies.length<GameConfig.spawn.maxEnemies; i++) {
       if (i===gap) continue;
@@ -87,29 +231,36 @@ export class Spawner {
       const bounded = clampSpawnToWorld(position);
       if (position.x!==bounded.x || position.y!==bounded.y ||
         courtyardPositionBlocked(position.x, position.y, 42, game.worldMap.activeWorldId)) continue;
-      this.spawnEnemy(game, position);
+      const flanker = this.spawnEnemy(game, position);
+      const rush=Math.min(1,Math.max(0,(game.survivalTime-300)/1080));
+      // The wings converge first. Keep the formation's escape gap open.
+      if (i===0 || i===size || i%3===0) flanker.speed*=1+.36*rush;
     }
   }
 
   spawnEnemy(game, spawnPosition = this.getSpawnPosition(game.player.position, game.camera, game)) {
-    const spawn = pickEnemySpawn(game.survivalTime);
+    const spawn = pickEnemySpawn(game.biomeTime);
     const healthMultiplier = this.waveDirector.getHealthMultiplier(
       game.survivalTime,
       game.bossDefeatedCount,
     );
     const speedMultiplier = this.waveDirector.getSpeedMultiplier(game.survivalTime);
-    const world = getWorldForWave(getWaveForTime(game.survivalTime));
+    const world = getWorldForWave(getWaveForTime(game.biomeTime));
 
     const enemy = new Enemy(spawnPosition.x, spawnPosition.y, spawn.type, {
-      healthMultiplier,
-      speedMultiplier,
+      healthMultiplier: healthMultiplier * (game.nightmare ? 1.48 : 1),
+      speedMultiplier: speedMultiplier * (game.nightmare ? 1.23 : 1),
       enemyPack: world.enemyPack,
       worldId: world.id,
     });
 
     applyEnemyRole(enemy, spawn.role, { floor: spawn.floor, worldId: spawn.worldId });
     this.maybeApplyEliteModifier(enemy, game);
+    const pressure=Math.min(1,Math.max(0,(game.survivalTime-240)/1440));
+    enemy.damage=Math.round(enemy.damage*(1+pressure*.85)*(game.nightmare ? 1.65 : 1));
+    enemy.speed*=1+pressure*.19;
     game.enemies.push(enemy);
+    return enemy;
   }
 
   // Gradually introduces elite behavior modifiers as the run goes on, capped so
@@ -158,7 +309,7 @@ export class Spawner {
     let modifierId = null;
 
     if (isLateGameTime(game.survivalTime)) {
-      const world = getWorldForWave(getWaveForTime(game.survivalTime));
+      const world = getWorldForWave(getWaveForTime(game.biomeTime));
       modifierId = pickBiomePreferredModifier(world.id, game.survivalTime, allowed);
     }
 

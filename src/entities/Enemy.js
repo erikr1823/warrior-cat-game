@@ -43,7 +43,8 @@ export class Enemy {
     this.isElite = type === "elite";
     this.isBoss = Boolean(modifiers.isBoss ?? config.isBoss);
     this.bossIndex = modifiers.bossIndex ?? 1;
-    this.spriteSet = getEnemyVisualSet(visualType, enemyPack);
+    this.visualType = visualType;
+    this.spriteSet = null;
     this.facing = "down";
     this.facingAngle = FACING_ANGLES.down;
     this.targetFacingAngle = this.facingAngle;
@@ -68,6 +69,10 @@ export class Enemy {
   }
 
   getCurrentSprite() {
+    // Only enemies without a painted portrait need their fallback frames.
+    if (!this.spriteSet?.usesSheet) {
+      this.spriteSet = getEnemyVisualSet(this.visualType, this.enemyPack);
+    }
     const spriteSet = this.spriteSet;
 
     if (spriteSet.directional) {

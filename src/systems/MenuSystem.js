@@ -4,10 +4,6 @@ import { formatTime } from "../core/MathUtils.js";
 import { UITheme, drawButton as drawThemeButton, drawPanel, drawTextShadow } from "../config/UITheme.js";
 import { ClanScreenSystem } from "./ClanScreenSystem.js";
 
-function clamp01(value) {
-  return Math.max(0, Math.min(1, value));
-}
-
 export class MenuSystem {
   constructor(context, width, height) {
     this.context = context;
@@ -16,48 +12,16 @@ export class MenuSystem {
     this.background = new Image();
     this.background.src = GameConfig.menu.fallbackImage;
 
-    this.loopCrossfadeActive = false;
+    const cx = width / 2;
     this.startButton = {
-      x: width / 2 - 210,
-      y: 730,
-      width: 420,
-      height: 104,
-      label: "ENTER CAMP",
+      x: cx - 284, y: 734, width: 568, height: 106,
+      label: "ENTER WARRIOR\u2019S DEN",
     };
-    this.denButton = {
-      x: width / 2 - 210,
-      y: 860,
-      width: 420,
-      height: 64,
-      label: "WARRIOR'S DEN",
-    };
-    const bottomBtnW = 310;
-    const bottomBtnH = 52;
-    const bottomGap = 18;
-    const bottomRowW = bottomBtnW * 3 + bottomGap * 2;
-    const bottomStartX = width / 2 - bottomRowW / 2;
-    const bottomY = 948;
-    this.leaderboardButton = {
-      x: bottomStartX,
-      y: bottomY,
-      width: bottomBtnW,
-      height: bottomBtnH,
-      label: "LEADERBOARDS",
-    };
-    this.clansButton = {
-      x: bottomStartX + bottomBtnW + bottomGap,
-      y: bottomY,
-      width: bottomBtnW,
-      height: bottomBtnH,
-      label: "CLANS",
-    };
-    this.creditsButton = {
-      x: bottomStartX + (bottomBtnW + bottomGap) * 2,
-      y: bottomY,
-      width: bottomBtnW,
-      height: bottomBtnH,
-      label: "CREDITS",
-    };
+    const link = (x, width, label) => ({ x: cx + x, y: 876, width, height: 84, label });
+    this.leaderboardButton = link(-360, 300, "LEADERBOARDS");
+    this.clansButton = link(-60, 194, "CLANS");
+    this.creditsButton = link(134, 226, "CREDITS");
+    this.links = [this.leaderboardButton, this.clansButton, this.creditsButton];
     this.backButton = {
       x: width / 2 - 160,
       y: 780,
@@ -72,7 +36,11 @@ export class MenuSystem {
     this.leaderboardEntries = [];
     this.leaderboardStatus = "";
     this.leaderboardLoading = false;
-    this.creditPhotos = {
+    this.creditPhotos = null;
+  }
+
+  loadCredits() {
+    this.creditPhotos ??= {
       erik: this.loadCreditPhoto("./src/assets/credits/erik-rivera.png"),
       bruce: this.loadCreditPhoto("./src/assets/credits/bruce-odin-minnie.png"),
       bailey: this.loadCreditPhoto("./src/assets/credits/bailey.png"),
@@ -120,11 +88,12 @@ export class MenuSystem {
     }
 
     if (input.consumeUiClick(this.creditsButton)) {
+      this.loadCredits();
       this.page = "credits";
       return false;
     }
 
-    if (input.consumeUiClick(this.denButton) || input.consumeUiClick(this.startButton)) {
+    if (input.consumeUiClick(this.startButton)) {
       return true;
     }
 
@@ -172,16 +141,10 @@ export class MenuSystem {
 
   draw(input) {
     const ctx = this.context;
-    const startHovered = input.isMouseOver(this.startButton);
-    const denHovered = input.isMouseOver(this.denButton);
-    const creditsHovered = input.isMouseOver(this.creditsButton);
-    const leaderboardHovered = input.isMouseOver(this.leaderboardButton);
-    const clansHovered = input.isMouseOver(this.clansButton);
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     this.drawMenuBackground();
-    this.drawVignette();
 
     if (this.page === "clans") {
       this.clanScreen.draw(input, this.clanReputationSystem);
@@ -201,12 +164,7 @@ export class MenuSystem {
       return;
     }
 
-    this.drawButton(this.startButton, startHovered);
-    this.drawSecondaryButton(this.denButton, denHovered);
-    this.drawSecondaryButton(this.leaderboardButton, leaderboardHovered);
-    this.drawSecondaryButton(this.clansButton, clansHovered);
-    this.drawSecondaryButton(this.creditsButton, creditsHovered);
-    this.drawHint();
+    this.drawEntrance(input);
     ctx.restore();
   }
 
@@ -444,47 +402,96 @@ export class MenuSystem {
     ctx.fillRect(0, 0, this.width, this.height);
   }
 
-  drawMediaFill(ctx, media) {
-    const sourceWidth = media.videoWidth || media.naturalWidth;
-    const sourceHeight = media.videoHeight || media.naturalHeight;
-
-    if (sourceWidth <= 0 || sourceHeight <= 0) {
-      return;
-    }
-
-    const crop = GameConfig.menu.backgroundCrop;
-    const cropWidth = Math.max(1, sourceWidth - crop.right);
-    const cropHeight = Math.max(1, sourceHeight - crop.bottom);
-
-    ctx.drawImage(media, 0, 0, cropWidth, cropHeight, 0, 0, this.width, this.height);
-  }
-
-  drawVignette() {
+  drawEntrance(input) {
     const ctx = this.context;
-
-    ctx.fillStyle = "rgba(5, 8, 13, 0.1)";
-    ctx.fillRect(0, 0, this.width, this.height);
-    ctx.fillStyle = "rgba(5, 8, 13, 0.35)";
-    ctx.fillRect(0, 900, this.width, 180);
-  }
-
-  drawButton(button, isHovered) {
-    drawThemeButton(this.context, button, {
-      hovered: isHovered,
-      fontStyle: UITheme.fonts.buttonLarge,
-    });
-  }
-
-  drawHint() {
-    const ctx = this.context;
-
+    const button = this.startButton;
+    const hover = input.isMouseOver(button);
+    const cx = this.width / 2, cy = button.y + button.height / 2;
+    const shade = ctx.createLinearGradient(0, 610, 0, this.height);
+    shade.addColorStop(0, "#0c041000");
+    shade.addColorStop(1, "#0a0512d9");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 610, this.width, this.height - 610);
+    ctx.translate(cx, cy);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = UITheme.fonts.body;
-    drawTextShadow(ctx, "WASD / ARROWS TO MOVE   ·   ENTER OR CLICK TO START", this.width / 2, 1018, {
-      fillStyle: UITheme.colors.accentBright,
-      align: "center",
-      baseline: "middle",
-    });
+
+    // A cut-corner enamel plaque picks up the gold and red of the paw crest.
+    const plaque = (inset, fill) => {
+      const w = button.width / 2 - inset, h = button.height / 2 - inset;
+      const bevel = 18 - inset / 2;
+      ctx.beginPath();
+      ctx.moveTo(-w + bevel, -h);
+      ctx.lineTo(w - bevel, -h); ctx.lineTo(w, -h + bevel);
+      ctx.lineTo(w, h - bevel); ctx.lineTo(w - bevel, h);
+      ctx.lineTo(-w + bevel, h); ctx.lineTo(-w, h - bevel);
+      ctx.lineTo(-w, -h + bevel); ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    const gold = ctx.createLinearGradient(0, -51, 0, 51);
+    gold.addColorStop(0, "#fff2ad");
+    gold.addColorStop(.42, "#d88935");
+    gold.addColorStop(.72, "#975020");
+    gold.addColorStop(1, "#f7bb5b");
+    const enamel = ctx.createLinearGradient(0, -50, 0, 50);
+    enamel.addColorStop(0, hover ? "#df4525" : "#9a2530");
+    enamel.addColorStop(.55, hover ? "#ac1721" : "#711121");
+    enamel.addColorStop(1, "#3a0a1c");
+    ctx.shadowBlur = hover ? 28 : 14;
+    ctx.shadowColor = hover ? "#ff822c" : "#08030a";
+    plaque(-3, "#290e13");
+    ctx.shadowBlur = 0;
+    plaque(0, gold);
+    plaque(4, "#340c13");
+    plaque(8, "#e18d45");
+    plaque(9.5, enamel);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      const x = button.width / 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 41, 0); ctx.lineTo(x - 1, -8);
+      ctx.lineTo(x + 99, 0); ctx.lineTo(x - 1, 8);
+      ctx.closePath();
+      ctx.fillStyle = gold;
+      ctx.fill();
+      ctx.translate(x, 0);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-14, -14, 28, 28);
+      ctx.fillStyle = "#631021";
+      ctx.fillRect(-10, -10, 20, 20);
+      ctx.fillStyle = hover ? "#fff5ac" : "#ffba58";
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.restore();
+    }
+    ctx.shadowColor = "#140412";
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = "#fff0c6";
+    ctx.font = 'bold 38px Cinzel, Georgia, serif';
+    ctx.fillText(button.label, 0, 3, button.width - 105);
+    for (const link of this.links) {
+      const x = link.x + link.width / 2 - cx;
+      const y = link.y + link.height / 2 - cy;
+      const active = input.isMouseOver(link);
+      ctx.font = 'bold 27px Cinzel, Georgia, serif';
+      ctx.fillStyle = active ? "#fff7d2" : "#f0d099";
+      ctx.fillText(link.label, x, y, link.width - 32);
+      if (active) ctx.fillRect(x - 28, y + 23, 56, 2);
+      if (link !== this.creditsButton) {
+        ctx.save();
+        ctx.translate(link.x + link.width - cx, y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = "#ce8e46";
+        ctx.fillRect(-5, -5, 10, 10);
+        ctx.restore();
+      }
+    }
+    ctx.font = '600 21px "Source Sans 3", Arial, sans-serif';
+    ctx.fillStyle = "#d2c1b5";
+    const hint = input.isTouchEnabled()
+      ? "Choose your hero and difficulty in the Den"
+      : "ENTER   Start      \u00b7      WASD   Move      \u00b7      SPACE   Dash      \u00b7      E   Hero skill";
+    ctx.fillText(hint, 0, 1014 - cy);
   }
 }

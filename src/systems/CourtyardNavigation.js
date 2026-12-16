@@ -1,7 +1,8 @@
+import { siteBlocks, hasSites } from "../assets/patrol/Landmarks.js";
 import { districtAt } from "../assets/environment/courtyard/CourtyardLayout.js";
 
 export function courtyardBlocksActive(worldId) {
-  return worldId === "castleCourtyard";
+  return worldId === "castleCourtyard" || hasSites(worldId);
 }
 
 function pushFromRect(position, radius, rect) {
@@ -68,6 +69,12 @@ export function resolveCourtyardCircle(position, radius, worldId) {
     return false;
   }
 
+  if (worldId!=="castleCourtyard") {
+    const site=siteBlocks(worldId,position.x,position.y);
+    if (!site?.block) return false;
+    const moved=pushFromRect(position,radius,site.block);
+    return site.pier ? pushFromRect(position,radius,site.pier)||moved : moved;
+  }
   const {blocks} = districtAt(position.x, position.y);
   let moved = false;
 

@@ -49,11 +49,11 @@ export function getLateGameWave(survivalTime) {
   const stageNumber = cycle + 1;
 
   return {
-    id: 100 + cycle,
+    id: 11 + cycle,
     startTime: LATE_GAME_START + cycle * LATE_GAME_BIOME_DURATION,
     endTime: LATE_GAME_START + (cycle + 1) * LATE_GAME_BIOME_DURATION,
     name: world.name,
-    announcement: loopPass > 0 ? `Endgame II — ${world.name}` : `Endgame — ${world.name}`,
+    announcement: loopPass > 0 ? `Endgame ${loopPass+1} — ${world.name}` : `Endgame — ${world.name}`,
     worldId,
     spawnIntervalMultiplier: Math.max(0.3, 0.5 - cycle * 0.022),
     isLateGame: true,

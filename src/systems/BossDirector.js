@@ -1,20 +1,24 @@
 import { GameConfig } from "../config/GameConfig.js";
 import { Enemy } from "../entities/Enemy.js";
-import { createBossController, initBossPhase } from "./BossBehavior.js";
-
-/** Boss type for live spawns — must match GameConfig.bosses.activeType and EnemyRoster.md */
-const ACTIVE_BOSS_TYPE = GameConfig.bosses.activeType ?? "skeletonCaptain";
+import { initBossPhase } from "./BossPhaseSystem.js";
+import { guardianController } from "./GuardianBehavior.js";
+import { guardianByWorld, guardianHealth } from "../config/BiomeBosses.js";
+import { getWaveForTime } from "../config/WaveDefinitions.js";
 
 export class BossDirector {
   constructor(spawner) {
     this.spawner = spawner;
     this.bossSpawnCount = 0;
+    this.encounterFloor = 0;
+    this.floorEnd = Infinity;
     this.nextBossTime = GameConfig.bosses.firstSpawnTime;
     this.announcement = null;
   }
 
   reset() {
     this.bossSpawnCount = 0;
+    this.encounterFloor = 0;
+    this.floorEnd = Infinity;
     this.nextBossTime = GameConfig.bosses.firstSpawnTime;
     this.announcement = null;
   }
@@ -28,66 +32,47 @@ export class BossDirector {
       }
     }
 
-    // Timed spawn: first at 120s, then every 120s. Wait if a boss is still alive.
-    if (game.survivalTime < this.nextBossTime) {
-      return;
-    }
-
-    if (game.enemies.some((enemy) => enemy.isBoss && !enemy.isDead)) {
-      return;
-    }
-
-    if (Math.random() > (GameConfig.bosses.spawnChance ?? 1)) {
-      this.nextBossTime = game.survivalTime + GameConfig.bosses.spawnInterval;
-      return;
-    }
-
+    const wave=getWaveForTime(game.biomeTime);
+    const def=guardianByWorld[wave.worldId];
+    if (!def || wave.id===this.encounterFloor) return;
+    const due=wave.startTime+(wave.isLateGame ? 49 : GameConfig.bosses.firstSpawnTime)-(game.nightmare ? 10 : 0);
+    this.nextBossTime=due+this.spawner.overtime;
+    if (game.biomeTime<due || game.enemies.some(e=>e.isBoss && !e.isDead)) return;
     this.spawnBoss(game);
-    this.nextBossTime = game.survivalTime + GameConfig.bosses.spawnInterval;
   }
 
   spawnBoss(game) {
-    const waveDirector = this.spawner.getWaveDirector();
-    const world = waveDirector.getCurrentWorld(game.survivalTime);
-    const floor = this.spawner.getRunDirector().getFloor(game.survivalTime);
-    let healthMultiplier =
-      waveDirector.getHealthMultiplier(game.survivalTime, game.bossDefeatedCount) *
-      (1 + this.bossSpawnCount * GameConfig.bosses.healthScalePerSpawn);
-    const levelScale = 1 + Math.max(0, game.player.level - 1) * (GameConfig.bosses.levelHealthScale ?? 0.04);
-    const timeScale = 1 + game.survivalTime / (GameConfig.bosses.timeHealthDivisor ?? 600) * (GameConfig.bosses.timeHealthScale ?? 0.15);
-    const floorScale = 1 + Math.max(0, floor - 1) * (GameConfig.bosses.floorHealthScale ?? 0.06);
-    healthMultiplier *= levelScale * timeScale * floorScale;
-    const bossConfig = GameConfig.enemies[ACTIVE_BOSS_TYPE] ?? GameConfig.enemies.slime;
-
-    const spawnPosition = this.spawner.getSpawnPosition(game.player.position, game.camera);
-    this.bossSpawnCount += 1;
-
-    game.enemies.push(
-      new Enemy(spawnPosition.x, spawnPosition.y, ACTIVE_BOSS_TYPE, {
-        healthMultiplier,
-        bossIndex: this.bossSpawnCount,
-        enemyPack: world.enemyPack,
-        worldId: world.id,
-        isBoss: true,
-      }),
-    );
-
-    const boss = game.enemies.at(-1);
-    boss.name = bossConfig.name;
-    boss.controller = createBossController(ACTIVE_BOSS_TYPE);
+    const wave=getWaveForTime(game.biomeTime);
+    const world=this.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
+    const def=guardianByWorld[world.id];
+    if (!def || game.enemies.some(e=>e.isBoss && !e.isDead)) return;
+    this.encounterFloor=wave.id;
+    this.floorEnd=wave.endTime;
+    this.nextBossTime=Infinity;
+    const position=this.spawner.getSpawnPosition(game.player.position,game.camera,game);
+    const boss=new Enemy(position.x,position.y,def.id,{
+      healthMultiplier:guardianHealth(def,wave.id)*(game.nightmare ? 1.6 : 1)/def.maxHealth,
+      bossIndex:++this.bossSpawnCount,enemyPack:world.enemyPack,worldId:world.id,isBoss:true,
+    });
+    const pressure=Math.min(1,Math.max(0,(wave.id-9)/15));
+    boss.damage=Math.round(boss.damage*(1+pressure*.56)*(game.nightmare ? 1.5 : 1));
+    boss.speed*=(1+pressure*.23)*(game.nightmare ? 1.24 : 1);
+    boss.guardian=def;
+    boss.controller=guardianController();
     initBossPhase(boss);
-
+    game.enemies.push(boss);
     game.feedback.onBossSpawn(boss);
     game.questSystem?.onBossSpawned();
-
-    this.announcement = {
-      text: `${bossConfig.name.toUpperCase()} APPROACHES`,
-      time: GameConfig.bosses.announcementDuration,
-      alpha: 1,
+    this.announcement={
+      text:def.name.toUpperCase()+" APPROACHES",subtitle:def.move,
+      time:GameConfig.bosses.announcementDuration,alpha:1,
     };
+    return boss;
   }
 
   onBossDefeated(enemy) {
+    this.floorEnd = Infinity;
+    this.nextBossTime = Infinity;
     this.announcement = {
       text: "BOSS DEFEATED",
       subtitle: enemy.name,

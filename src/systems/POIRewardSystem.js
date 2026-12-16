@@ -140,7 +140,7 @@ export class POIRewardSystem {
         game.metaCurrencySystem.add("spiritShards", reward.amount ?? 0, game.saveSystem);
         return `+${reward.amount} shards`;
       case "heal":
-        applyPlayerHeal(game, reward.amount ?? 0.25);
+        applyPlayerHeal(game, reward.amount >= 1 ? reward.amount : game.player.maxHealth * (reward.amount ?? 0.25));
         return "Healed";
       case "clanReputation":
         game.clanReputationSystem.addReputation(reward.clanId, reward.amount ?? 1, `poi-${reward.clanId}`);
@@ -151,7 +151,7 @@ export class POIRewardSystem {
   }
 
   spawnBattlefieldElites(game, poiInstance, definition) {
-    const wave = getWaveForTime(game.survivalTime);
+    const wave = getWaveForTime(game.biomeTime);
     const world = getWorldForWave(wave);
     const waveDirector = game.spawner.getWaveDirector();
     const count = definition.eliteCount ?? 3;
