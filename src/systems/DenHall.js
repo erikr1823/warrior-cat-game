@@ -177,13 +177,16 @@ function homeLayout(layout) {
 let backdrop, backdropKey;
 function drawHearth(ctx,input,game,layout) {
   const night=game.warriorsDen.nightmare;
-  const key=hearth.naturalWidth+"-"+night;
+  // Dimensions can be available while a WebP is still streaming. Never cache
+  // the unfinished image as the final backdrop for a direct invitation.
+  const ready = hearth.complete && hearth.naturalWidth > 0;
+  const key = ready + "-" + night;
   if (key!==backdropKey) {
     backdrop??=document.createElement("canvas");
     backdrop.width=1920; backdrop.height=1080;
     const brush=backdrop.getContext("2d",{alpha:false});
     brush.fillStyle="#0d0b14";brush.fillRect(0,0,1920,1080);
-    if (hearth.naturalWidth) brush.drawImage(hearth,220,-86,2304,1296);
+    if (ready) brush.drawImage(hearth,220,-86,2304,1296);
     if (night) {
       brush.fillStyle="#a8003650";brush.fillRect(0,0,1920,1080);
     }

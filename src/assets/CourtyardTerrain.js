@@ -126,7 +126,7 @@ export function renderCourtyardChunk(chunkX, chunkY) {
     paintVergeWhenReady(ctx,originX,originY,COURTYARD_CHUNK_SIZE,"castleCourtyard");
     ctx.restore();
   }
-  if (slate.naturalWidth) {
+  if (slate.complete && slate.naturalWidth) {
     paintSlate();
     return canvas;
   }

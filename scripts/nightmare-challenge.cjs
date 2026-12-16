@@ -38,6 +38,15 @@ async function checkChallenge() {
     await page.goto(origin + "/?mode=nightmare&extra=discard");
     await waitFor("warriorsDen");
     assert.equal(await page.evaluate(() => game.warriorsDen.nightmare), true);
+    // Sample the illustration side of the Den, away from the UI. The gold
+    // highlights should have loaded even when the link bypasses the menu.
+    await page.waitForFunction(() => {
+      const ctx = document.querySelector("#game-canvas").getContext("2d");
+      const pixels = ctx.getImageData(1024, 200, 745, 550).data;
+      let highlights = 0;
+      for (let i = 0; i < pixels.length; i += 64) if (pixels[i] > 140) highlights++;
+      return highlights > 100;
+    }, null, {timeout: 8000, polling: 200});
     await page.keyboard.press("Enter");
     await waitFor("playing");
     await end(131.75);

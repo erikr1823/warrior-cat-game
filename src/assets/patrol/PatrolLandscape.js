@@ -117,7 +117,7 @@ export class PatrolLandscape {
 
   draw(ctx, camera, id) {
     const region = regions[id];
-    if (!region || !ground.naturalWidth) return false;
+    if (!region || !ground.complete || !ground.naturalWidth) return false;
     if (this.id !== id) {
       this.floor = floorPattern(ctx, region[0], region[1]);
       this.chunks.clear();

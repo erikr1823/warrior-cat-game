@@ -21,7 +21,7 @@ const cache = new Map();
 // Downsample once. Large crowds should never resample the entire atlas per frame.
 export function stamp(name, cell, side = 160, hue = 0) {
   const source = sheets[name];
-  if (!source.naturalWidth) return null;
+  if (!source.complete || !source.naturalWidth) return null;
   const key = name + "/" + cell + "/" + side + "/" + hue;
   if (cache.has(key)) return cache.get(key);
   const c = cell % 3;

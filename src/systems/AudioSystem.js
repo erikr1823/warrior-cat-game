@@ -59,6 +59,8 @@ export class AudioSystem {
   }
 
   syncMusicState(state, game) {
+    // Wait for the first gesture instead of polling blocked playback on the title.
+    if (navigator.userActivation?.hasBeenActive === false) return;
     const now = performance.now();
     const step = Math.min(0.12, Math.max(0, (now - this.lastMix) / 1000));
     this.lastMix = now;

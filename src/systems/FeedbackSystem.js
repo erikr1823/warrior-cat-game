@@ -92,6 +92,7 @@ export class FeedbackSystem {
   }
 
   ensureAudio() {
+    if (navigator.userActivation?.hasBeenActive === false) return;
     if (!this.audio.isMuted() && this.audio.getVolume() > 0) {
       this.audio.ensureContext();
       this.audio.ensureMusic();
