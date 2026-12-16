@@ -70,12 +70,12 @@ export class BossDirector {
     return boss;
   }
 
-  onBossDefeated(enemy) {
+  onBossDefeated(enemy, restored) {
     this.floorEnd = Infinity;
     this.nextBossTime = Infinity;
     this.announcement = {
-      text: "BOSS DEFEATED",
-      subtitle: enemy.name,
+      text: restored ? restored.name.toUpperCase() + " RESTORED" : "BOSS DEFEATED",
+      subtitle: restored ? enemy.name + " defeated   ·   Visit Town Square" : enemy.name,
       time: GameConfig.bosses.defeatAnnouncementDuration ?? 2.4,
       alpha: 1,
     };

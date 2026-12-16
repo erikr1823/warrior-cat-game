@@ -16,7 +16,7 @@ export class HeroSkills {
 
   update(game, dt) {
     this.mastery=masteryRank(masteryFor(game)?.xp??0);
-    this.duration=this.mastery>=4?4.2:5;
+    this.duration=(this.mastery>=4?4.2:5)*(game.player.townFavor==="vesper" ? .84 : 1);
     if (this.echoTime>0) {
       this.echoTime-=dt;
       if (this.echoTime<=0) this.cast(game,true,"echo");
@@ -45,7 +45,13 @@ export class HeroSkills {
     const tier = Math.min(3, Math.floor(player.level / 5));
     const rank = Math.min(8, Math.max(1, ...Array.from(game.weaponSystem.weapons.values(), w => w.level)));
     const strength = 1 + 0.035 * (player.level - 1) + 0.05 * (rank - 1);
-    if (special && !bonus) this.remaining = this.duration;
+    if (special && !bonus) {
+      this.remaining = this.duration;
+      if (player.townFavor === "moonveil") {
+        player.invincibilityTime = Math.max(player.invincibilityTime, 1.4);
+        game.feedback.spawnBurst(origin.x,origin.y,"#c79fff",12);
+      }
+    }
 
     if (guardian) {
       const radius = special ? 274 + tier * 28 : 146 + tier * 10 + (this.mastery>=3?50:0);

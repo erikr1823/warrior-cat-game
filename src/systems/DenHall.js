@@ -1,3 +1,5 @@
+import { residentArt, drawResidentPortrait } from "../assets/patrol/Residents.js";
+import { favorFor } from "./Kingdom.js";
 import { openingArt } from "../assets/patrol/PatrolImages.js";
 import { petPose, wornPet } from "../assets/patrol/PetSkins.js";
 import { masteryPaths, masteryRank, milestones } from "./HeroMastery.js";
@@ -95,6 +97,7 @@ function portrait(ctx,entry,previews,box,small=false) {
     ctx.restore();
     return;
   }
+  if (residentArt(entry.id)) return drawResidentPortrait(ctx,entry.id,box,small);
   const half=art[entry.id];
   if (sheet.complete && sheet.naturalWidth && half != null) {
     const W=sheet.naturalWidth/2,H=sheet.naturalHeight;
@@ -239,7 +242,8 @@ function drawHearth(ctx,input,game,layout) {
   const save=game.saveData;
   const id=save.selectedCharacter;
   const entry=heroButtons(game).find(b=>b.entry.selected)?.entry;
-  const power=routeFor({weaponId:save.startingWeapon}).base.name;
+  const favor=favorFor(save.kingdom.favor);
+  const power=routeFor({weaponId:save.startingWeapon}).base.name + (favor?"  ·  "+favor.favor:"");
   const rank=masteryRank(save.heroMastery[id]?.xp??0);
   const hot=input.isMouseOver(layout.tabs[0]);
   if (entry) {

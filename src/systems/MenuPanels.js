@@ -10,14 +10,14 @@ export function button(ctx,input,box,label,active=false) {
   text(ctx,label,box.x+box.width/2,box.y+box.height/2,29,active||hot?ivory:gold,"center",true,box.width-32);
 }
 
-export function pageFrame(ctx,input,title,hint) {
+export function pageFrame(ctx,input,title,hint,showFlourishes=true) {
   ctx.fillStyle="#090711ae";
   ctx.fillRect(0,0,1920,1080);
   const wash=ctx.createLinearGradient(0,60,0,990);
   wash.addColorStop(0,"#331926");wash.addColorStop(.32,"#1b1321");wash.addColorStop(1,"#110f1b");
   frame(ctx,rect(140,55,1640,936),wash,"#bb854b",34);
   frame(ctx,rect(150,65,1620,916),"transparent","#604036",28);
-  for(const x of [460,1460]){
+  if(showFlourishes)for(const x of [460,1460]){
     ctx.fillStyle="#855837";ctx.fillRect(x-80,132,160,2);
     ctx.save();ctx.translate(x,133);ctx.rotate(Math.PI/4);
     ctx.fillStyle=gold;ctx.fillRect(-7,-7,14,14);ctx.restore();

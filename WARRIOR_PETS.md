@@ -225,3 +225,67 @@ Use case: stylized-concept. Asset: transparent RGBA game sprite strip, landscape
 ```
 
 </details>
+
+## Rebuild the Kingdom
+
+Open **Visit Town Square** and tap **Kingdom** at the lower right, or press **T** then **K**. Select a landmark to see which guardian guards it. Arrow keys move between projects. Enter toggles the selected favor. At the Night Market press 2 for Moonveil. Tap a restored landmark to inspect its gift directly. The gate sign always starts a patrol.
+
+A guardian’s first defeat restores its landmark immediately in this browser’s save. All playable pets, both difficulties and the Workshop share one town. Repeated victories keep their ordinary rewards. Existing saves inherit the union of Odin and Bruce’s guardian seals on first load. Subsequent debug runs cannot restore buildings. The town does not sync between devices, different site addresses or browser profiles.
+
+You can equip one favor for future patrols. Changing it replaces the previous choice. The royal crown is cosmetic and can be worn alongside any favor. Rescued cats return to town as you find them. The new illustrations appear in the square and Den, with the original movement sprites retained in combat.
+
+| Guardian | Restored site | Gift |
+| --- | --- | --- |
+| Ironmane | Crown Gate | Fleet paws shortens dash cooldown by 10%. |
+| Briarhart | Moonbloom Garden | Second bloom heals 20% once after a nonlethal hit leaves you below 35% HP. |
+| Vesper | Night Market | Quickening cuts skill cooldown by 16%. Moonveil protects you for 1.4 seconds on a manual hero skill. |
+| Akhru | Beacon of Souls | Soul magnet extends pickup range by 20%. |
+| Mourning Wing | Odin’s Monument | Iron heart adds 12 maximum HP. |
+| Caldera | Ember Forge | Heavy blows grants 12% extra damage at a cost of 5% movement speed. |
+| Lexara | Bruce’s Monument | Swift strike adds 7% attack speed. |
+| Blighttail | Apothecary | Sage’s tonic grants 8% extra XP. |
+| Rimehide | Frost Lanterns | Ice runner increases movement speed by 9%. |
+| Ossaryn | Royal Standard | Wear a gold crown in the square and on patrol. |
+
+Run `node scripts/check-kingdom.cjs` against the local server with Playwright. The test uses a new browser profile and intercepts outside traffic. It accelerates actual boss spawns and damage resolution, checks saved progress and old saves, rotates the mobile viewport, and verifies the effects. It does not measure how difficult each fight feels.
+
+## Phone artwork and startup
+
+A coarse pointer selects compact versions of the ten opening images. They use the full-size atlas dimensions, encoded as WebP at quality 75. Update matching `.phone.webp` files if those originals change. The initial patrol waits for the hero, slate, enemies, and the four courtyard prop sheets. Players can cancel a pending launch. Retry requests the original if a compact asset fails. The other biomes and decorative layers stream in the background. Town-only art loads on demand.
+
+Run `node scripts/check-loading.cjs` to hold a wall image, cancel, force a failed response and verify that the full-size fallback starts a Nightmare patrol. Use `node scripts/check-mobile.cjs` to exercise mobile navigation and purchases, including the rare chest that opens after the merchant closes.
+
+<details>
+<summary>Original town artwork prompts</summary>
+
+`src/assets/patrol/kingdom.webp` at 1254 × 1254
+
+```text
+Create an ORIGINAL, professional, high fantasy isometric RPG town sprite atlas. TRANSPARENT PNG square texture, EXACTLY THREE ROWS BY THREE COLUMNS of nine SEPARATE painted game props, all on fully transparent background. Arrange as a perfectly regular invisible grid with centers at 1/6, 3/6, 5/6 on each axis. Each item must fit INSIDE its own square cell with fully TRANSPARENT clear margins all around. No overlap, no shared ground, no lettering, no labels, no borders, no decorative dividers. No flat color or checkerboard background.
+Style: lush meticulously illustrated hand-painted 2.5D videogame sprites for a cozy medieval autumn animal kingdom at blue hour. Directly front view looking down from slightly above (25 degrees down), slightly visible tops. Strong confident dark ink silhouettes. Beautiful cinematic orange torchlight from upper left, rich navy purple shadow, crisp little gold glints, intentional painterly details, medieval oak, chiseled blue violet cobblestone and gold trim. Bold readable shapes even when small. Not cartoon emoji, not flat vector, not photographic, no 3D renders. Each object complete, including small base. No projected shadow or background effects outside the silhouette.
+Row 1, from left to right:
+1. A broken crumbling pile of purple-gray castle wall rubble with snapped wooden scaffolding beams jutting upwards and tattered red cloth, no flames.
+2. A gorgeous magical garden, waist high circular carved-stone planter overflowing with lush luminous turquoise and pink enchanted flowers, surrounded by emerald foliage, short curved vine arch on top.
+3. A cozy midnight traveling wizard shop. A charming purple and midnight blue striped awning with hanging tiny gold stars and a large gold crescent moon on the roof, wooden counter, glowing violet spellbooks, little glass flasks and lamps.
+Row 2, left to right:
+4. Ancient Egyptian-style slender dark lapis obelisk with gold ornamental diamond inlays and a glowing turquoise gemstone on a slate pedestal.
+5. A magnificent commemorative antique golden bronze statue of a broad-faced short-haired floppy-eared heroic pitbull dog in knight armor and cloak, on its own squarish stone plinth, facing right, a sculpture.
+6. A small magical blacksmith's forge of arched dark stone bricks and iron, roaring bright orange fire and a little anvil at the side.
+Row 3, left to right:
+7. Matching golden bronze statue of an alert pointed-eared heroic cat archer, in hooded cloak, on its own squarish stone plinth, facing left, a sculpture.
+8. Alchemist wooden worktable, snug collection of tiny glowing green potions, copper alembic and mortar and pestle with sprigs of herbs.
+9. A tall antique gold lamppost on stone foot, sapphire blue glowing medieval lantern topped with ice crystal, small icicles.
+```
+
+`src/assets/patrol/residents.webp` at 640 × 640
+
+```text
+Original fantasy action RPG NPC game sprite atlas, square transparent PNG. EXACTLY FOUR individual, distinct, anthropomorphic feline villagers on a completely TRANSPARENT BACKGROUND. Perfect 2x2 grid, no dividers, one full body cat centered INSIDE each separate quadrant. These are beautiful polished hand-painted, richly detailed but very clear game sprites intended for a medieval animal town in autumn torchlight, not cards. Exactly the same camera and height for all four characters, soft semi-realistic illustrated storybook art, oversized heads, expressive eyes, compact two-legged proportions around 3 heads high, long furry tails, believable lively feline faces. Facing slightly to the viewer’s RIGHT in three-quarter view with both eyes and both boots visible. Slightly elevated camera looking down 15 degrees. Relaxed standing, grounded. Warm golden highlights from the upper left, crisp rich dark plum contour along their silhouettes, cold reflected blue light from the right, gorgeous tactile leather, cloth and fur. Get the anatomy and the small readable shapes right.
+Top left: Reedwhisker, a sweet pale red and white fluffy ginger tabby cat river scout with a bright teal blue scarf and blue short cape, navy leather boots, one paw holding a small brass spyglass at his belt, a little reed tucked behind his ear.
+Top right: Nightshade, a gorgeous jet-black short-haired cat with brilliant yellow eyes and a rich deep purple medieval ranger hood, leather pauldrons, boots, embossed golden clasps, paws folded, mysterious and calm.
+Bottom left: Swiftcloud, a lithe white fur cat with gray ear tips, bright blue eyes, saffron yellow windblown cloak and golden headband with a feather, brown traveler jerkin and boots, holding a rolled parchment map.
+Bottom right: Mistleaf, an adorable silver gray striped tabby cat village herbalist with green eyes, wearing a long moss-green hooded tunic trimmed in gold, soft leather boots, carrying a wicker basket of lavender and medicinal herbs with a glowing green potion and tiny pale pink flowers.
+Everything including tails and feet must fit INSIDE its own square tile with CLEAR EMPTY MARGINS on all sides. No shadows underneath, no floor, no external glows, no scene, no background, no words or symbols or captions, absolutely no card borders or grid lines. Alpha transparent off the four characters.
+```
+
+</details>

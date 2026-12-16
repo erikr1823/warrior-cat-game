@@ -1,3 +1,4 @@
+import { drawCrown } from "../assets/patrol/RoyalCrown.js";
 import { drawMagnet } from "../assets/patrol/RecallMagnet.js";
 import { drawSoulShards, scatterSprite } from "../assets/patrol/SoulShards.js";
 import { drawMarketMarker } from "./PatrolUI.js";
@@ -419,6 +420,7 @@ export class Renderer {
         this.context.drawImage(sprite, drawX, drawY, width, height);
       }
 
+      if (player.royalCrown) drawCrown(this.context,screenPosition.x,drawY-3,Math.max(36,width*.27));
       this.context.restore();
     }
 

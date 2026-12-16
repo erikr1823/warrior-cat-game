@@ -1,3 +1,4 @@
+import { applyKingdom } from "../systems/Kingdom.js";
 import { copyChallenge, readChallenge } from "../systems/NightmareChallenge.js";
 import { PatrolSurface } from "./PatrolSurface.js";
 import { visitSite } from "../assets/patrol/Landmarks.js";
@@ -346,6 +347,12 @@ export class Game {
     if (ui.gameOverRestartButton && this.input.consumeUiClick(ui.gameOverRestartButton)) {
       this.stopNameCapture();
       this.requestPatrol();
+      return;
+    }
+
+    if (ui.townReportButton && this.input.consumeUiClick(ui.townReportButton)) {
+      this.returnToMainMenu();
+      this.menu.navigate("town", this);
       return;
     }
 
@@ -1398,6 +1405,7 @@ export class Game {
     this.clanRewardSystem.applyToRun(this);
     this.rescuedCatSystem.applyToRun(this);
     applyCharacterToRun(this);
+    applyKingdom(this);
     syncPlayerStatsFromRunModifiers(this);
     this.logRunStartBonusesIfDebug();
     this.worldMap.applyWorld(getWorldForWave(getWaveForTime(0)));

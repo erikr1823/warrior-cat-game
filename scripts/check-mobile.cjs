@@ -129,19 +129,28 @@ async function run(){
     await box(()=>game.ui.upgradeChoiceCards[0]);await wait("playing");
     await p.evaluate(()=>{game.openChest({position:game.player.position,tier:"common"});});
     await wait("chestReward");
-    for(let n=0;n<8;n++){
-      await p.waitForFunction(()=>game.ui.chestContinueButton || game.state!=="chestReward");
-      if(await p.evaluate(()=>game.state!=="chestReward"))break;
-      await box(()=>game.ui.chestContinueButton);
-    }
+    const collectChest=async()=>{
+      for(let n=0;n<8;n++){
+        await p.waitForFunction(()=>game.ui.chestContinueButton || game.state!=="chestReward");
+        if(await p.evaluate(()=>game.state!=="chestReward"))break;
+        await box(()=>game.ui.chestContinueButton);
+      }
+    };
+    await collectChest();
     await p.evaluate(async()=>{
       const {rollMerchantOffers}=await import("/src/config/MerchantOfferDefinitions.js");
       game.coins=999;
-      game.merchantOffers=rollMerchantOffers(game,3);
+      // A random sealed chest immediately enters another reward screen on exit.
+      // Exercise that exact route and check the purchase actually goes through.
+      game.merchantOffers=rollMerchantOffers(game,6)
+        .sort((a,b)=>Number(b.id==="rareChest")-Number(a.id==="rareChest")).slice(0,3);
       game.state="merchantShop";
     });await frame();
     await box(()=>game.ui.merchantChoiceCards[0]);
-    await box(()=>game.ui.merchantSkipButton);await wait("playing");
+    assert(await p.evaluate(()=>game.merchantOffers[0].purchased && game.coins<999));
+    await box(()=>game.ui.merchantSkipButton);await wait("chestReward");
+    await collectChest();
+    await wait("playing");
     await p.evaluate(async()=>{
       const {rollShrineBlessings}=await import("/src/config/ShrineBlessingDefinitions.js");
       game.shrineBlessings=rollShrineBlessings(3,game.survivalTime);

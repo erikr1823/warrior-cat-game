@@ -1,3 +1,4 @@
+import { normalizeKingdom } from "./Kingdom.js";
 import { normalizeMastery } from "./HeroMastery.js";
 import { STARTER_WEAPON_ID, getAllWeaponIds } from "../config/WeaponDefinitions.js";
 import { META_UPGRADE_DEFINITIONS } from "../config/MetaUpgradeDefinitions.js";
@@ -39,6 +40,7 @@ export function createDefaultSaveData() {
     totalCoins: 0,
     nightmareBest: null,
     heroMastery: normalizeMastery(),
+    kingdom: normalizeKingdom(),
     selectedCharacter: DEFAULT_CHARACTER_ID,
     startingWeapon: STARTER_WEAPON_ID,
     metaUpgrades: createDefaultMetaUpgrades(),
@@ -111,6 +113,7 @@ function normalizeSaveData(saveData) {
     startingWeapon: getAllWeaponIds().includes(saveData?.startingWeapon) ? saveData.startingWeapon : STARTER_WEAPON_ID,
     nightmareBest: normalizeNightmareBest(saveData?.nightmareBest),
     heroMastery: normalizeMastery(saveData?.heroMastery),
+    kingdom: normalizeKingdom(saveData?.kingdom, saveData?.heroMastery),
     selectedCharacter: normalizeSelectedCharacter(saveData?.selectedCharacter, camp.rescuedCats),
     metaUpgrades: {
       ...defaults.metaUpgrades,

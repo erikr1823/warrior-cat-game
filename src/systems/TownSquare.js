@@ -1,3 +1,7 @@
+import { residentArt, drawResident } from "../assets/patrol/Residents.js";
+import { projectFor } from "./Kingdom.js";
+import { drawWelcome, loadTownArt, drawProjects, townProjects, projectAt, kingdomButton } from "./KingdomView.js";
+import { drawCrown } from "../assets/patrol/RoyalCrown.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
 import { baseSheet, petPose, wornPet } from "../assets/patrol/PetSkins.js";
@@ -88,6 +92,10 @@ export class TownSquare {
   visitors=new Visitors();
   time=0;
   enter(game,fresh=false) {
+    this.projectArt=loadTownArt();
+    this.welcome=fresh ? game.saveData.kingdom.unseen[0] : null;
+    this.welcomeTime=0;
+    this.items=townProjects(game.saveData.kingdom);
     if(!this.art) {
       this.keepers=new Image();
       this.keepers.src=new URL("../assets/patrol/keepers.webp",import.meta.url).href;
@@ -99,17 +107,19 @@ export class TownSquare {
     this.hero=resident(id,pos.x,pos.y);
     this.hero.dir=pos.dir||"down";
     this.hero.local=true;
+    this.hero.crown=game.saveData.kingdom.crown;
     this.destination=null;
     const friend=id==="odin"?"bramblepaw":"odin";
     const rescued=game.rescuedCatSystem.getDisplayEntries(game.saveData)
       .filter(c=>c.unlocked && c.id!=="bramblepaw" && c.id!==id);
-    const places=[[1190,868],[760,505],[1135,476],[678,867]];
+    const places={reedwhisker:[1190,865],nightshade:[1165,549],swiftcloud:[678,861],mistleaf:[723,550]};
     this.locals=[
       resident(friend,682,677,140,null,"loadout"),
       resident("bramblepaw",396,760,0,"Market keeper","merchantStall"),
       resident("bramblepaw",1395,555,0,"Clan envoy","clans"),
-      ...rescued.slice(0,places.length).map((cat,i)=>resident(cat.id,...places[i],66,cat.name,"clanMembers")),
+      ...rescued.map(cat=>resident(cat.id,...(places[cat.id]??[1180,828]),0,cat.name,"clanMembers")),
     ];
+    if(game.saveData.kingdom.restored.includes("vesper"))this.locals[2].y=679;
     this.locals[1].keeper=0;
     this.locals[2].keeper=1;
     this.locals[2].dir="left";
@@ -130,12 +140,24 @@ export class TownSquare {
     const hero=this.hero;
     this.visitors.open(hero);
     if(input.wasPauseJustPressed()||input.consumeUiClick(leave))return "main";
+    if(input.consumeUiClick(kingdomButton)||input.wasKeyJustPressed("KeyK"))return "kingdom";
     if(!this.art.complete || !this.art.naturalWidth){
       input.consumeUiClick(ground);
       return null;
     }
     for(const s of stations)if(input.consumeUiClick(s.plaque)||input.consumeUiClick(s.area))return s.id;
     for(const pet of this.locals)if(input.consumeUiClick(this.hit(pet)))return pet.action;
+    const town=game.saveData.kingdom;
+    if(town.restored.includes("ironmane") && input.consumeUiClick(rect(881,0,158,103))){
+      this.inspectId="ironmane";return "kingdom";
+    }
+    if(town.restored.includes("ossaryn") && [730,1190].some(x=>input.consumeUiClick(rect(x-51,138,102,130)))){
+      this.inspectId="ossaryn";return "kingdom";
+    }
+    if(this.projectArt.complete && this.projectArt.naturalWidth){
+      this.inspectId=projectAt(input,this.items);
+      if(this.inspectId)return "kingdom";
+    }
     if(input.wasKeyJustPressed("KeyE") || input.wasActionJustPressed()){
       const near=this.nearby();
       if(near)return near.action||near.id;
@@ -156,9 +178,11 @@ export class TownSquare {
     hero.moving=distance(pos,hero)>.01;
     hero.phase=hero.moving?hero.phase+dt*10:1;
     Object.assign(hero,pos);
+    if(this.welcome && this.projectArt.complete)this.welcomeTime+=dt;
     this.time+=dt;
     this.visitors.update(dt,hero);
     if(this.animated)this.locals.forEach((pet,i)=>{
+      if(pet.action==="clanMembers")pet.dir=hero.x<pet.x?"left":"right";
       if(!pet.wander)return;
       const t=this.time*.63+i*1.95;
       const px=pet.homeX+Math.sin(t)*pet.wander;
@@ -175,7 +199,8 @@ export class TownSquare {
     const id=hero.spriteSetId, config=GameConfig.player.spriteSets[id];
     const skin=pet.local?wornPet(id):null;
     const sheet=skin?.skin || baseSheet(id);
-    if(!skin && !sheet.naturalWidth)return;
+    const paintedResident=residentArt(pet.id);
+    if(!paintedResident && !skin && (!sheet.complete || !sheet.naturalWidth))return;
     const h=pet.local?151:pet.visitor?139:123;
     const step=Math.floor(pet.phase)%4;
     const hover=pet.action && input.isMouseOver(this.hit(pet));
@@ -189,7 +214,11 @@ export class TownSquare {
       ctx.lineWidth=3;ctx.strokeStyle=pet.visitor?"#81dacb":"#ffe59d";ctx.stroke();
     }
     ctx.save();
-    if(pet.keeper!=null && this.keepers.naturalWidth){
+    if(paintedResident){
+      const bob=pet.moving?Math.abs(Math.sin(pet.phase*2))*6:0;
+      const size=h+(this.animated?Math.sin(this.time*2.6+pet.homeX)*1.3:0);
+      drawResident(ctx,pet.id,0,2-bob,size,pet.dir==="left");
+    } else if(pet.keeper!=null && this.keepers.complete && this.keepers.naturalWidth){
       const w=this.keepers.naturalWidth/2;
       ctx.imageSmoothingQuality="high";
       ctx.drawImage(this.keepers,pet.keeper*w,0,w,this.keepers.naturalHeight,-72,-136,144,142);
@@ -201,6 +230,7 @@ export class TownSquare {
       ctx.drawImage(sheet,[0,1,2,1][step]*w,rows[pet.dir]*f,w,f,-h/3,-h,h*2/3,h);
     }
     ctx.restore();
+    if(pet.crown)drawCrown(ctx,0,-h-5,49);
     if(pet.local||pet.visitor||hover) {
       const name=pet.local?(skin?.name||hero.name):pet.name;
       const color=pet.visitor?"#a1eeee":"#ffdf98";
@@ -216,10 +246,13 @@ export class TownSquare {
     if(!this.art?.complete || !this.art.naturalWidth){
       text(ctx,this.art?.complete?"Town artwork unavailable":"Entering town…",960,540,42,"#efc27c","center",true);
       button(ctx,input,leave,"‹  Menu");
+      button(ctx,input,kingdomButton,"Kingdom   ›");
       return;
     }
     ctx.drawImage(this.art,0,0,1920,1080);
     const t=this.animated?this.time:0;
+    drawProjects(ctx,this.items,game.saveData.kingdom,t);
+    if(this.animated)drawWelcome(ctx,this.items,this.welcome,this.welcomeTime);
     const fade=ctx.createLinearGradient(0,910,0,1080);
     fade.addColorStop(0,"#0b071000");fade.addColorStop(1,"#0b0710f8");
     ctx.fillStyle=fade;ctx.fillRect(0,910,1920,170);
@@ -263,7 +296,12 @@ export class TownSquare {
       help="E    "+label+"      /      Esc   Menu";
     }
     frame(ctx,rect(546,991,828,67),"#130e1ce8","#785439");
-    text(ctx,help,960,1025,24,"#ffe4b9","center",false,795);
-    if(this.visitors.peers.size)text(ctx,"Local visitors  "+this.visitors.peers.size,1710,1024,23,"#9ee7d2");
+    const reveal=this.welcome && this.welcomeTime<4;
+    if(reveal)help=projectFor(this.welcome).name+" restored"+(game.saveData.kingdom.unseen.length>1?"   ·   More in Kingdom":"");
+    text(ctx,help,960,1025,reveal?30:24,reveal?"#ffdb78":"#ffe4b9","center",!!reveal,795);
+    const {restored,unseen}=game.saveData.kingdom;
+    const note=unseen.length?"New  ·  Kingdom": "Kingdom";
+    button(ctx,input,kingdomButton,note+"   "+restored.length+"/10   ›",unseen.length>0);
+    if(this.visitors.peers.size)text(ctx,"Local visitors  "+this.visitors.peers.size,371,74,23,"#9ee7d2");
   }
 }

@@ -1,3 +1,4 @@
+import { restoreTown } from "./Kingdom.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { XPGem } from "../entities/XPGem.js";
 import { CoinPickup } from "../entities/CoinPickup.js";
@@ -8,7 +9,8 @@ import { CHEST_DROP_SOURCES } from "../config/ChestDefinitions.js";
 export class BossRewardSystem {
   grantDefeatRewards(game, enemy) {
     game.bossDefeatedCount += 1;
-    game.spawner.getBossDirector().onBossDefeated(enemy, game.survivalTime);
+    const restored = restoreTown(game, enemy);
+    game.spawner.getBossDirector().onBossDefeated(enemy, restored);
 
     const { x, y } = enemy.position;
     this.spawnLootExplosion(game, x, y);

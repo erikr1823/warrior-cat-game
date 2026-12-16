@@ -1,3 +1,4 @@
+import { KingdomPage } from "./KingdomView.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { TownSquare } from "./TownSquare.js";
 import { rect } from "./DenHall.js";
@@ -25,6 +26,7 @@ export class MenuSystem {
     this.townButton=rect(cx-195,626,390,73);
     this.page="main";
     this.town=new TownSquare();
+    this.kingdom=new KingdomPage();
     this.clans=new ClanScreenSystem();
     this.leaderboard=new RecordsPage();
     this.credits=new CreditsPage();
@@ -46,7 +48,7 @@ export class MenuSystem {
     if(this.page==="town"){
       const action=this.town.update(input,game,dt);
       if(!action)return null;
-      if(["main","clans","leaderboard"].includes(action)) {
+      if(["main","clans","leaderboard","kingdom"].includes(action)) {
         this.navigate(action,game);
         return null;
       }
@@ -73,7 +75,7 @@ export class MenuSystem {
     ctx.save();
     ctx.imageSmoothingEnabled=true;
     if(this.page!=="town")this.drawMenuBackground();
-    if(this.page==="main")this.drawEntrance(input);
+    if(this.page==="main")this.drawEntrance(input,game.saveData.kingdom.unseen.length>0);
     else this[this.page].draw(ctx,input,game);
     ctx.restore();
   }
@@ -103,7 +105,7 @@ export class MenuSystem {
     ctx.fillRect(0, 0, this.width, this.height);
   }
 
-  drawEntrance(input) {
+  drawEntrance(input,newTown) {
     const ctx = this.context;
     const button = this.startButton;
     const hover = input.isMouseOver(button);
@@ -115,7 +117,7 @@ export class MenuSystem {
     ctx.fillRect(0, 610, this.width, this.height - 610);
     if(input.fullscreenButton)drawButton(ctx,input,input.fullscreenButton,
       document.fullscreenElement?"Exit full screen":"Full screen");
-    drawButton(ctx,input,this.townButton,"Visit Town Square  ›");
+    drawButton(ctx,input,this.townButton,newTown?"Town Square   ·   New  ›":"Visit Town Square  ›",newTown);
     ctx.translate(cx, cy);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

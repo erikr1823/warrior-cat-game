@@ -570,6 +570,13 @@ export function drawPatrolReport(ui, summary, leaderboard, input) {
     ["Encounters",summary.clanEncountersCompleted], ["Hero level",summary.finalLevel],
   ];
   label(ctx,"Patrol rewards & stats",328,367,31,gold,"left",true);
+  ui.townReportButton = null;
+  if (summary.restorations?.length) {
+    const box = {x:704,y:333,width:310,height:66};
+    ui.townReportButton = box;
+    plate(ctx, box.x,box.y,box.width,box.height, gold, input.isMouseOver(box)?"#84353a":"#512336");
+    label(ctx,"Town  ·  "+summary.restorations.length+" restored   ›",859,366,25,ivory,"center",true,278);
+  }
   details.forEach(([name, value],i) => {
     const x = 328 + (i%2)*365, y = 427 + Math.floor(i/2)*56;
     label(ctx,name,x,y,22,muted,"left");

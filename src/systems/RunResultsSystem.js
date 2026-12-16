@@ -27,6 +27,7 @@ export class RunResultsSystem {
       finalLevel: game.finalLevel ?? game.player.level,
       killCount: game.killCount,
       masteryEarned: tracker.masteryEarned ?? 0,
+      restorations: tracker.restorations ?? [],
       eliteKills: tracker.eliteKills ?? game.questSystem?.stats?.eliteKills ?? 0,
       bossDefeatedCount: game.bossDefeatedCount,
       damageDealt: Math.round(tracker.damageDealt ?? 0),

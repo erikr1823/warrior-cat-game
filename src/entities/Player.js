@@ -1,3 +1,4 @@
+import { bloomAfterHit } from "../systems/Kingdom.js";
 import { normalizeVector } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getRunXpMultiplier, getXpGemValueMultiplier } from "../config/RunBalanceDefinitions.js";
@@ -141,6 +142,7 @@ export class Player {
     }
 
     this.health = Math.max(0, this.health - amount);
+    bloomAfterHit(game, this);
     this.invincibilityTime = this.invincibilityDuration;
     this.registerBump(enemyPosition);
 
