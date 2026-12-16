@@ -4,12 +4,12 @@ import { FloatingLabel } from "../entities/FloatingLabel.js";
 export const milestones=[0,120,700,3200,11000];
 export const masteryPaths={
   odin:[
-    ["Bastion","Iron Oath clears nearby enemy shots and shields Odin for 1.1 seconds."],
-    ["Aftershock","Iron Oath strikes again at Odin’s feet after 0.45 seconds for 60% damage."],
+    ["Bastion","Iron Oath clears nearby enemy shots and shields you for 1.1 seconds."],
+    ["Aftershock","Iron Oath strikes again at your feet after 0.45 seconds for 60% damage."],
   ],
   bramblepaw:[
     ["Deadeye","Focus Starfall into a narrow fan with two extra pierces per arrow."],
-    ["Nightfall","Starfall sends a second fan of five arrows behind Bruce."],
+    ["Nightfall","Starfall sends a second fan of five arrows behind you."],
   ],
 };
 
@@ -48,7 +48,7 @@ export function rewardMastery(game,enemy) {
   if (first) record.seals.push(enemy.type);
   if (oldRank!==rank||enemy.guardian) {
     const {x,y}=game.player.position;
-    const pet=game.player.characterId==="odin"?"Odin":"Bruce";
+    const pet=game.player.spriteSet.name;
     const line=rank!==oldRank?pet+"  ·  Mastery "+rank:
       first?enemy.name+" seal  ·  +75 mastery":"+75 mastery";
     game.floatingLabels.push(new FloatingLabel(x,y-150,line,{color:"#ffe59b",life:2.1,velocityY:-34}));

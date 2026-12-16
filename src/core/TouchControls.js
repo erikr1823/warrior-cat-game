@@ -1,327 +1,119 @@
 import { normalizeVector } from "./MathUtils.js";
 
-const TAP_MOVE_THRESHOLD = 18;
-
+// Coordinates are logical canvas pixels. Movement tolerance is measured in
+// device-independent screen pixels so a thumb can wobble on a small phone.
+const TAP_SLOP=12;
 export class TouchControls {
-  constructor(width, height) {
-    this.width = width;
-    this.height = height;
-    this.enabled =
-      typeof window !== "undefined" &&
-      ("ontouchstart" in window || navigator.maxTouchPoints > 0);
-    this.joystick = {
-      active: false,
-      pointerId: null,
-      originX: 0,
-      originY: 0,
-      knobX: 0,
-      knobY: 0,
-      vector: { x: 0, y: 0 },
-    };
-    this.actionJustPressed = false;
-    this.actionHeld = false;
-    this.pendingTap = null;
-    this.layout = this.buildLayout(width, height);
+  constructor(width,height) {
+    this.enabled=typeof window!=="undefined" && ("ontouchstart" in window || navigator.maxTouchPoints>0);
+    this.state="menu";
+    this.width=width;
+    this.height=height;
+    this.stick=null;
+    this.pointer=null;
+    this.buttons=[
+      {x:width-155,y:height-266,r:105,code:"ShiftLeft",title:"Dash"},
+      {x:width-375,y:height-155,r:102,code:"KeyE",title:"Skill"},
+    ];
   }
-
-  buildLayout(width, height) {
-    return {
-      joystick: {
-        centerX: Math.round(width * 0.12),
-        centerY: height - 190,
-        radius: 118,
-        knobRadius: 46,
-      },
-      action: {
-        centerX: width - 170,
-        centerY: height - 190,
-        radius: 78,
-        label: "ATTACK",
-      },
-    };
+  get playing(){return this.state==="playing"||this.state==="subBiome";}
+  reset(){
+    this.stick=null;
+    this.pointer=null;
+    for(const b of this.buttons)b.id=null;
   }
-
-  shouldShowGameplayControls(state) {
-    return state === "playing";
+  setState(state){
+    if(this.state===state)return;
+    this.reset();
+    this.state=state;
   }
-
-  shouldShowActionButton(state) {
-    return (
-      state === "menu" ||
-      state === "shop" ||
-      state === "playing" ||
-      state === "levelUp" ||
-      state === "chestReward" ||
-      state === "gameOver" ||
-      state === "paused"
-    );
+  getMovementVector(){
+    return this.stick?.vector || {x:0,y:0};
   }
-
-  getMovementVector() {
-    if (!this.joystick.active) {
-      return { x: 0, y: 0 };
+  buttonAt(point){
+    return this.buttons.find(b=>Math.hypot(b.x-point.x,b.y-point.y)<=b.r+13);
+  }
+  start(touch,point,input){
+    const id=touch.identifier;
+    if(this.playing){
+      const button=this.buttonAt(point);
+      if(button){
+        button.id=id;
+        input.justPressedKeys.add(button.code);
+        return;
+      }
+      if(!this.stick && point.x<this.width*.42 && point.y>this.height*.45){
+        this.stick={id,x:point.x,y:point.y,dx:0,dy:0,vector:{x:0,y:0}};
+        return;
+      }
     }
-
-    return { ...this.joystick.vector };
+    // Only the pointer which began this tap can finish it. A joystick or a
+    // second thumb must never overwrite the coordinates of a UI selection.
+    if(this.pointer)return;
+    this.pointer={id,clientX:touch.clientX,clientY:touch.clientY,start:point,lastY:point.y,drag:false};
+    input.pointerHeld=true;
+    if(!this.playing)input.mousePosition=point;
   }
-
-  wasActionJustPressed() {
-    if (!this.actionJustPressed) {
-      return false;
-    }
-
-    this.actionJustPressed = false;
-    return true;
-  }
-
-  isActionHeld() {
-    return this.actionHeld;
-  }
-
-  consumePendingTap() {
-    if (!this.pendingTap) {
-      return null;
-    }
-
-    const tap = this.pendingTap;
-    this.pendingTap = null;
-    return tap;
-  }
-
-  handleTouchStart(event, getCanvasPoint) {
-    if (!this.enabled) {
+  move(touch,point,input){
+    const s=this.stick;
+    if(s && touch.identifier===s.id){
+      const dx=point.x-s.x,dy=point.y-s.y;
+      const dist=Math.hypot(dx,dy);
+      const scale=122/Math.max(122,dist);
+      s.dx=dx*scale;s.dy=dy*scale;
+      s.vector=dist<13?{x:0,y:0}:normalizeVector({x:dx,y:dy});
       return;
     }
-
-    for (const touch of event.changedTouches) {
-      const point = getCanvasPoint(touch);
-      const action = this.layout.action;
-
-      if (this.isWithinCircle(point, action.centerX, action.centerY, action.radius + 12)) {
-        this.actionJustPressed = true;
-        this.actionHeld = true;
-        continue;
-      }
-
-      if (this.isJoystickZone(point)) {
-        this.joystick.active = true;
-        this.joystick.pointerId = touch.identifier;
-        this.joystick.originX = point.x;
-        this.joystick.originY = point.y;
-        this.joystick.knobX = point.x;
-        this.joystick.knobY = point.y;
-        this.joystick.vector = { x: 0, y: 0 };
-        continue;
-      }
-
-      this.pendingTap = {
-        pointerId: touch.identifier,
-        startX: point.x,
-        startY: point.y,
-        x: point.x,
-        y: point.y,
-      };
+    const p=this.pointer;
+    if(!p || touch.identifier!==p.id)return;
+    if(Math.hypot(touch.clientX-p.clientX,touch.clientY-p.clientY)>TAP_SLOP)p.drag=true;
+    if(!this.playing)input.mousePosition=point;
+    if(p.drag && this.state==="warriorsDen" && p.start.x>342 && p.start.y>112){
+      input.wheelDeltaY+=(p.lastY-point.y)/.45;
     }
+    if(p.drag)p.lastY=point.y;
+  }
+  end(touch,point,input,cancelled){
+    const id=touch.identifier;
+    if(this.stick?.id===id)this.stick=null;
+    for(const b of this.buttons)if(b.id===id)b.id=null;
+    const p=this.pointer;
+    if(!p || p.id!==id)return;
+    if(!cancelled)this.move(touch,point,input);
+    this.pointer=null;
+    input.pointerHeld=false;
+    if(cancelled || p.drag)return;
+    input.mousePosition=point;
+    input.registerClick();
   }
 
-  handleTouchMove(event, getCanvasPoint) {
-    if (!this.enabled) {
-      return;
-    }
-
-    for (const touch of event.changedTouches) {
-      const point = getCanvasPoint(touch);
-
-      if (this.joystick.active && touch.identifier === this.joystick.pointerId) {
-        this.updateJoystickKnob(point.x, point.y);
-        continue;
-      }
-
-      if (this.pendingTap?.pointerId === touch.identifier) {
-        this.pendingTap.x = point.x;
-        this.pendingTap.y = point.y;
-      }
-    }
-  }
-
-  handleTouchEnd(event, getCanvasPoint) {
-    if (!this.enabled) {
-      return;
-    }
-
-    for (const touch of event.changedTouches) {
-      if (this.joystick.active && touch.identifier === this.joystick.pointerId) {
-        this.resetJoystick();
-      }
-
-      if (this.pendingTap?.pointerId === touch.identifier) {
-        const point = getCanvasPoint(touch);
-        const moved = Math.hypot(
-          point.x - this.pendingTap.startX,
-          point.y - this.pendingTap.startY,
-        );
-
-        if (moved <= TAP_MOVE_THRESHOLD) {
-          this.pendingTap.x = point.x;
-          this.pendingTap.y = point.y;
-        } else {
-          this.pendingTap = null;
-        }
-      }
-    }
-
-    if (event.touches.length === 0) {
-      this.actionHeld = false;
-    }
-  }
-
-  handleTouchCancel(event) {
-    for (const touch of event.changedTouches) {
-      if (this.joystick.active && touch.identifier === this.joystick.pointerId) {
-        this.resetJoystick();
-      }
-
-      if (this.pendingTap?.pointerId === touch.identifier) {
-        this.pendingTap = null;
-      }
-    }
-
-    if (event.touches.length === 0) {
-      this.actionHeld = false;
-    }
-  }
-
-  isPointOnActionButton(point) {
-    const action = this.layout.action;
-    return this.isWithinCircle(point, action.centerX, action.centerY, action.radius + 12);
-  }
-
-  isPointOnJoystick(point) {
-    if (!this.joystick.active) {
-      return false;
-    }
-
-    return this.isWithinCircle(
-      point,
-      this.joystick.originX,
-      this.joystick.originY,
-      this.layout.joystick.radius + 24,
-    );
-  }
-
-  updateJoystickKnob(x, y) {
-    const { originX, originY } = this.joystick;
-    const maxRadius = this.layout.joystick.radius;
-    const dx = x - originX;
-    const dy = y - originY;
-    const distance = Math.hypot(dx, dy);
-
-    if (distance <= maxRadius || distance === 0) {
-      this.joystick.knobX = x;
-      this.joystick.knobY = y;
-      this.joystick.vector = normalizeVector({ x: dx, y: dy });
-      return;
-    }
-
-    const scale = maxRadius / distance;
-    this.joystick.knobX = originX + dx * scale;
-    this.joystick.knobY = originY + dy * scale;
-    this.joystick.vector = normalizeVector({ x: dx * scale, y: dy * scale });
-  }
-
-  resetJoystick() {
-    this.joystick.active = false;
-    this.joystick.pointerId = null;
-    this.joystick.vector = { x: 0, y: 0 };
-  }
-
-  isJoystickZone(point) {
-    const zoneX = 0;
-    const zoneY = this.height * 0.45;
-    const zoneWidth = this.width * 0.42;
-    const zoneHeight = this.height - zoneY;
-
-    return (
-      point.x >= zoneX &&
-      point.x <= zoneX + zoneWidth &&
-      point.y >= zoneY &&
-      point.y <= zoneY + zoneHeight
-    );
-  }
-
-  isWithinCircle(point, centerX, centerY, radius) {
-    return Math.hypot(point.x - centerX, point.y - centerY) <= radius;
-  }
-
-  draw(ctx, { state, showGameplayControls = false, showActionButton = false }) {
-    if (!this.enabled) {
-      return;
-    }
-
+  draw(ctx,ui) {
+    if(!this.enabled || !this.playing)return;
     ctx.save();
-
-    if (showGameplayControls) {
-      this.drawJoystick(ctx);
+    const circle=(x,y,r,fill,stroke)=>{
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle=fill;ctx.fill();
+      ctx.strokeStyle=stroke;ctx.lineWidth=4;ctx.stroke();
+    };
+    const s=this.stick || {x:226,y:859,dx:0,dy:0};
+    circle(s.x,s.y,132,"#110e2480","#fadca482");
+    circle(s.x+s.dx,s.y+s.dy,57,this.stick?"#ae5645e8":"#644858c0","#ffdc99dc");
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    for(const b of this.buttons){
+      const dash=b.code==="ShiftLeft",pressed=b.id!=null;
+      const ready=dash?ui.dash>=1:!ui.skillTime;
+      const color=dash?"#9cebd7":"#ffce85";
+      circle(b.x,b.y,b.r,pressed?"#964439ed":ready?"#1d1024d9":"#100e1ac2",ready?color:"#968a89");
+      if(dash&&!ready){
+        ctx.beginPath();ctx.arc(b.x,b.y,b.r,-Math.PI/2,Math.PI*2*ui.dash-Math.PI/2);
+        ctx.lineWidth=9;ctx.strokeStyle=color;ctx.stroke();
+      }
+      ctx.fillStyle=ready?color:"#ddd2cc";ctx.font="bold 42px Georgia";
+      ctx.fillText(dash?"»":ui.skillTime?ui.skillTime.toFixed(1):"✦",b.x,b.y-30);
+      ctx.fillStyle="#fff2d7";ctx.font="bold 33px Georgia";
+      ctx.fillText(dash?b.title:ui.skillName,b.x,b.y+23,166);
     }
-
-    if (showActionButton) {
-      this.drawActionButton(ctx, state);
-    }
-
     ctx.restore();
-  }
-
-  drawJoystick(ctx) {
-    const base = this.layout.joystick;
-    const knobX = this.joystick.active ? this.joystick.knobX : base.centerX;
-    const knobY = this.joystick.active ? this.joystick.knobY : base.centerY;
-
-    ctx.globalAlpha = 0.42;
-    ctx.fillStyle = "#0b0e14";
-    ctx.beginPath();
-    ctx.arc(base.centerX, base.centerY, base.radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = "rgba(255, 210, 126, 0.55)";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(base.centerX, base.centerY, base.radius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.globalAlpha = 0.82;
-    ctx.fillStyle = "#2a1e28";
-    ctx.beginPath();
-    ctx.arc(knobX, knobY, base.knobRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "#ffd27e";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.globalAlpha = 1;
-  }
-
-  drawActionButton(ctx, state) {
-    const action = this.layout.action;
-    const pressed = this.actionHeld;
-    const label = state === "playing" ? "ATTACK" : "ACTION";
-
-    ctx.globalAlpha = pressed ? 0.95 : 0.78;
-    ctx.fillStyle = pressed ? "#b94f42" : "#4a7058";
-    ctx.beginPath();
-    ctx.arc(action.centerX, action.centerY, action.radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = pressed ? "#ffe09a" : "#ffd27e";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    ctx.fillStyle = "#fff6d4";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "900 24px 'Courier New', monospace";
-    ctx.fillText(label, action.centerX, action.centerY);
-    ctx.globalAlpha = 1;
   }
 }

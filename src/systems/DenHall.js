@@ -1,3 +1,4 @@
+import { petPose, wornPet } from "../assets/patrol/PetSkins.js";
 import { masteryPaths, masteryRank, milestones } from "./HeroMastery.js";
 import { guardians } from "../config/BiomeBosses.js";
 import { getWorldDefinition } from "../config/WorldDefinitions.js";
@@ -19,7 +20,7 @@ const campSections = [
   ["CLAN", "leadersDen","clanMembers","eldersTree"],
   ["COLLECTION", "relicShrine","discoveryJournal","trophyHall"],
 ];
-const rect = (x,y,width,height) => ({x,y,width,height});
+export const rect = (x,y,width,height) => ({x,y,width,height});
 
 // Coordinates are in the same fixed resolution as the game canvas and pointer.
 export function hallLayout(width,height,tab="overview") {
@@ -48,11 +49,12 @@ export function heroButtons(game) {
   const entries=game.playableCatSystem.getDisplayEntries(game.saveData).filter(e=>e.canSelect);
   const gap=Math.min(273,730/entries.length);
   return entries.map((entry,i)=>({
-    ...rect(403+(i-entries.length/2)*gap+8,885,gap-16,94),entry,
+    ...rect(403+(i-entries.length/2)*gap+8,885,gap-16,94),
+    entry: {...entry,name:wornPet(entry.id)?.name ?? entry.name},
   }));
 }
 
-function text(ctx,value,x,y,size,color=white,align="center",serif=false,max=900) {
+export function text(ctx,value,x,y,size,color=white,align="center",serif=false,max=900) {
   ctx.textAlign=align;
   ctx.textBaseline="middle";
   ctx.fillStyle=color;
@@ -65,7 +67,7 @@ function line(ctx,x,y,w,color="#846345") {
   ctx.fillRect(x,y,w,1.5);
 }
 
-function frame(ctx,box,fill,stroke,r=12) {
+export function frame(ctx,box,fill,stroke,r=12) {
   const {x,y,width:w,height:h}=box;
   ctx.beginPath();
   ctx.moveTo(x+r,y);
@@ -78,6 +80,20 @@ function frame(ctx,box,fill,stroke,r=12) {
 
 function portrait(ctx,entry,previews,box,small=false) {
   const {x,y,width:w,height:h}=box;
+  const pet=wornPet(entry.id);
+  if(pet){
+    const pose=petPose(pet.skin,entry.id,"down",1);
+    ctx.save();
+    ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+    if(small) {
+      ctx.fillStyle="#35212b";ctx.fillRect(x,y,w,h);
+      ctx.drawImage(pose,172,0,176,176,x,y,w,h);
+    } else {
+      ctx.drawImage(pose,x+w/2-h*.79,y+26,h*1.58,h*1.215);
+    }
+    ctx.restore();
+    return;
+  }
   const half=art[entry.id];
   if (sheet.naturalWidth && half != null) {
     const W=sheet.naturalWidth/2,H=sheet.naturalHeight;
@@ -151,7 +167,7 @@ function drawLoadout(ctx,input,layout,selected,details,night) {
   frame(ctx,start,gloss,hot?white:gold,21);
   frame(ctx,rect(start.x+6,start.y+6,678,80),"#0000","#ffcf7866",18);
   text(ctx,night?"Begin Nightmare":"Begin Patrol",1362,start.y+46,38,white,"center",true);
-  text(ctx,"Press Enter to begin",1362,1015,20,soft);
+  if(!input.isTouchEnabled())text(ctx,"Press Enter to begin",1362,1015,20,soft);
 }
 
 const hearth = new Image();
@@ -159,6 +175,7 @@ hearth.src = new URL("../assets/patrol/hearth.webp",import.meta.url).href;
 
 function homeLayout(layout) {
   layout.backButton = rect(94,54,166,65);
+  layout.workshop = rect(454,54,316,65);
   layout.start = rect(108,704,662,102);
   layout.tabs = [
     {...rect(108,322,662,126),id:"loadout",name:"Loadout"},
@@ -212,6 +229,9 @@ function drawHearth(ctx,input,game,layout) {
   }
   ctx.globalAlpha=1;
   text(ctx,"‹   Back",108,86,26,input.isMouseOver(layout.backButton)?white:soft,"left",true);
+  const shopHot=input.isMouseOver(layout.workshop);
+  frame(ctx,layout.workshop,shopHot?"#5c2728":"#211523",shopHot?white:"#b78650");
+  text(ctx,"Pet Workshop   \u203a",612,86,28,shopHot?white:gold,"center",true);
   const accent=night?"#ff847e":gold;
   text(ctx,"Warrior’s Den",104,218,85,white,"left",true,693);
   line(ctx,109,298,661,"#9f774f88");
@@ -260,7 +280,7 @@ function drawHearth(ctx,input,game,layout) {
   frame(ctx,b,enamel,startHot?white:accent,16);
   frame(ctx,rect(b.x+6,b.y+6,b.width-12,b.height-12),"#0000","#ffd18e70",13);
   text(ctx,night?"Begin Nightmare":"Begin Patrol",439,755,40,white,"center",true);
-  text(ctx,"↵",717,753,29,"#ffe5b9");
+  if(!input.isTouchEnabled()) text(ctx,"↵",717,753,29,"#ffe5b9");
   for (const item of layout.tabs.slice(1)) {
     text(ctx,item.name,item.x+item.width/2,884,30,input.isMouseOver(item)?white:gold,"center",true);
   }
@@ -305,9 +325,10 @@ export function drawHall(ctx,input,game,den,currencies) {
     text(ctx,b.name,b.x+(active?35:22),b.y+28,24,active||hot?white:soft,"left",true,232);
   }
   line(ctx,40,892,240);
-  text(ctx,"‹    Warrior’s Den",157,942,25,input.isMouseOver(layout.backButton)?white:gold,"center",true);
+  const previous=den.directPanel===activeTab?(game.menu.page==="clans"?"Clans":"Town Square"):"Warrior’s Den";
+  text(ctx,"‹    "+previous,157,942,25,input.isMouseOver(layout.backButton)?white:gold,"center",true);
   const stats=game.saveData.campStats;
-  text(ctx,(stats?.totalRuns??0)+" patrols    ·    "+(stats?.totalKills??0)+" kills",160,995,17,soft);
+  if(!input.isTouchEnabled()) text(ctx,(stats?.totalRuns??0)+" patrols    ·    "+(stats?.totalKills??0)+" kills",160,995,17,soft);
   const labels=[["Coins",currencies.coins,gold],["Spirit Shards",currencies.spiritShards,"#c5a3ff"],["Ancient Bones",currencies.ancientBones,white]];
   labels.forEach(([label,value,color],i)=>{
     const x=1253+i*250;
@@ -342,7 +363,7 @@ export function drawTrainingCard(ctx,input,entry,box) {
   frame(ctx,btn,hot?"#a13a29":enabled?"#6f2226":"#140e18",enabled?color:"#684749",8);
   text(ctx,entry.isMaxed?"Maxed":entry.cost+" "+currency,btn.x+85,btn.y+22,21,enabled?white:color,"center",false,152);
   ctx.restore();
-  return btn;
+  return input.isTouchEnabled()?{...btn,x:btn.x-28,y:y+25,width:210,height:h-28}:btn;
 }
 
 export function ledgerHeading(ctx,x,y,width,title,note) {
@@ -421,7 +442,7 @@ function drawMastery(ctx,input,game,den) {
   const layout=den.layout;
   const save=game.saveData;
   const id=save.selectedCharacter==="odin"?"odin":"bramblepaw";
-  const dog=id==="odin", name=dog?"Odin":"Bruce";
+  const dog=id==="odin", name=wornPet(id)?.name ?? (dog?"Odin":"Bruce");
   const record=save.heroMastery[id], rank=masteryRank(record.xp);
   const tint=dog?"#f2af57":"#96eccc";
   const hero=heroButtons(game).find(b=>b.entry.id===id);
@@ -432,14 +453,14 @@ function drawMastery(ctx,input,game,den) {
   ctx.fillStyle="#140e19";ctx.fillRect(718,0,1202,1080);
   ctx.fillStyle="#aa8054";ctx.fillRect(716,0,2,1080);
   text(ctx,"H E R O    M A S T E R Y",362,652,23,tint);
-  text(ctx,name,362,722,78,white,"center",true);
+  text(ctx,name,362,722,78,white,"center",true,635);
   text(ctx,(dog?"Iron Oath":"Starfall")+"    ·    Rank "+rank,362,795,32,tint,"center",true);
   for(const b of layout.heroes) {
     const hot=input.isMouseOver(b);
     frame(ctx,b,b.id===id?"#64242b":"#160f1c",b.id===id?gold:hot?white:"#976148");
-    text(ctx,b.id==="odin"?"Odin":"Bruce",b.x+b.width/2,b.y+43,32,white,"center",true);
+    text(ctx,wornPet(b.id)?.name ?? (b.id==="odin"?"Odin":"Bruce"),b.x+b.width/2,b.y+43,32,white,"center",true,b.width-28);
   }
-  text(ctx,"Choose your hero for the next patrol",362,986,22,soft);
+  if(!input.isTouchEnabled())text(ctx,"Choose your hero for the next patrol",362,986,22,soft);
   for(const b of [layout.tabs[0],layout.backButton]) {
     const hot=input.isMouseOver(b);
     frame(ctx,b,hot?"#56232f":"#1d1421",hot?white:"#996c4d");

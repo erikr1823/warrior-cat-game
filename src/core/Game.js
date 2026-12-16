@@ -44,7 +44,7 @@ import { ProjectilePool } from "../systems/ProjectilePool.js";
 import { removeDeadInPlace } from "./EntityCleanup.js";
 import { BiomeAmbienceSystem } from "../systems/BiomeAmbienceSystem.js";
 import { DebugChatSystem } from "../systems/DebugChatSystem.js";
-import { LeaderboardSystem } from "../systems/LeaderboardSystem.js";
+import { LeaderboardSystem, MIN_SURVIVAL_TIME } from "../systems/LeaderboardSystem.js";
 import { applyGodModeToPlayer } from "../debug/GodMode.js";
 import { isDebugEnabled } from "../debug/debugEnabled.js";
 import { getTimeForLateGameBiomeIndex, getTimeForNextLateGameBiome } from "../config/LateGameBiomeDefinitions.js";
@@ -133,10 +133,15 @@ export class Game {
     this.camera = new Camera(this.width, this.height);
     this.renderer = new Renderer(this.context, this.width, this.height);
     this.menu = new MenuSystem(this.context, this.width, this.height);
-    this.menu.clanReputationSystem = this.clanReputationSystem;
     this.shop = new ShopSystem(this.context, this.width, this.height);
     this.pauseMenu = new PauseMenuSystem(this.context, this.width, this.height);
     this.ui = new UISystem(this.context, this.width, this.height);
+    if (this.input.isTouchEnabled()) {
+      this.ui.useTouchLayout();
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) this.openPause();
+      });
+    }
     this.worldMap = new WorldMap();
     this.biomeAmbience = new BiomeAmbienceSystem(this.width, this.height);
     this.biomeTransition = { time: 0, duration: 1, fill: "#141820" };
@@ -144,7 +149,7 @@ export class Game {
     this.cachedRenderWorldId = "";
     this.bossActive = false;
     this.debugEnabled = isDebugEnabled();
-    this.debugChat = new DebugChatSystem(this.context, this.width, this.height, this.debugEnabled);
+    this.debugChat = new DebugChatSystem(this.context, this.width, this.height, this.debugEnabled && !this.input.isTouchEnabled());
     this.godMode = false;
     this.nightmare = false;
     this.timeScale = 1;
@@ -156,7 +161,6 @@ export class Game {
     this.leaderboard = new LeaderboardSystem();
     this.leaderboardView = this.createLeaderboardView();
     this.nameCaptureHandler = null;
-    this.menu.leaderboard = this.leaderboard;
     this.resetRun();
     const challenge = readChallenge(window.location.search);
     this.challengeTarget = challenge?.target ?? null;
@@ -190,7 +194,7 @@ export class Game {
       this.handleAudioControls();
 
       if (this.state === "menu") {
-        this.updateMenu();
+        this.updateMenu(deltaTime);
       } else if (this.state === "shop") {
         this.updateShop();
       } else if (this.state === "warriorsDen") {
@@ -217,6 +221,8 @@ export class Game {
         this.update(deltaTime);
       }
 
+      this.input.syncTouchState(this.state, this.state==="warriorsDen" ? this.warriorsDen.activeTab :
+        this.state==="paused" ? this.pauseMenu.page : this.menu.page);
       this.render();
       this.feedback.syncMusic(this.state);
     } catch (error) {
@@ -231,6 +237,7 @@ export class Game {
   }
 
   handleAudioControls() {
+    if (this.ui.mobile && !["menu","warriorsDen","shop","paused"].includes(this.state)) return;
     this.ui.handleVolumeSlider(this.input, this.feedback.getVolume(), (volume) => {
       this.feedback.setVolume(volume);
     });
@@ -240,10 +247,20 @@ export class Game {
     }
   }
 
-  updateMenu() {
+  updateMenu(deltaTime) {
     this.feedback.ensureAudio();
 
-    if (this.menu.update(this.input)) this.enterDen();
+    const action = this.menu.update(this.input, this, deltaTime);
+    if (!action) return;
+    if (action === "start") {
+      this.startRun(this.warriorsDen.nightmare);
+      return;
+    }
+    this.enterDen();
+    if (action === "den") return;
+    if (action === "leadersDen") this.warriorsDen.selectedLeaderClanId = this.menu.clans.id;
+    this.warriorsDen.directPanel = action;
+    this.warriorsDen.openPanel(action);
   }
 
   enterDen() {
@@ -267,11 +284,13 @@ export class Game {
     if (action === "back") {
       if (this.warriorsDenReturnTo === "gameOver") {
         this.state = "gameOver";
-        if (this.leaderboardView.configured && !this.leaderboardView.submitted) this.startNameCapture();
+        if (this.leaderboardView.online && !this.leaderboardView.loadError && !this.leaderboardView.submitted) this.startNameCapture();
       } else if (this.warriorsDenReturnTo === "shop") {
         this.state = "shop";
       } else {
         this.state = "menu";
+        if (this.menu.page === "town") this.menu.town.enter(this);
+        if (this.menu.page === "clans") this.menu.clans.id = this.warriorsDen.selectedLeaderClanId;
       }
 
       return;
@@ -300,6 +319,18 @@ export class Game {
 
     if (ui.challengeButton && this.input.consumeUiClick(ui.challengeButton)) {
       copyChallenge(this.runSummary);
+      return;
+    }
+
+    if (ui.globalButton && this.input.consumeUiClick(ui.globalButton)) {
+      this.refreshLeaderboard();
+      return;
+    }
+
+    if (ui.nameButton && this.input.consumeUiClick(ui.nameButton)) {
+      const view = this.leaderboardView;
+      const name = window.prompt("Public name (up to 12 characters)", view.name);
+      if (name !== null) view.name = this.leaderboard.sanitizeName(name);
       return;
     }
 
@@ -414,16 +445,17 @@ export class Game {
     }
 
     this.pauseMenu.reset();
-    this.menu.page = "main";
+    this.menu.navigate("main", this);
     this.resetRun();
     this.state = "menu";
   }
 
   openPause() {
-    if (this.state !== "playing" || this.player.isDead) {
+    if ((this.state !== "playing" && this.state !== "subBiome") || this.player.isDead) {
       return false;
     }
 
+    this.pauseReturnTo = this.state;
     this.pauseMenu.reset();
     this.state = "paused";
     return true;
@@ -431,7 +463,7 @@ export class Game {
 
   resumeFromPause() {
     this.pauseMenu.reset();
-    this.state = "playing";
+    this.state = this.pauseReturnTo || "playing";
   }
 
   abandonRun() {
@@ -739,7 +771,7 @@ export class Game {
       this.player.updateFeel(step, this.feedback);
       this.resolveCourtyardActors();
 
-      if (this.input.justPressedKeys.has("KeyE") || this.input.consumeUiClick(this.ui.skillButton)) {
+      if (this.input.justPressedKeys.has("KeyE") || (!this.ui.mobile && this.input.consumeUiClick(this.ui.skillButton))) {
         this.weaponSystem.hero.cast(this, true);
       }
 
@@ -747,9 +779,6 @@ export class Game {
         this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
       }
 
-      if (this.input.consumeTouchAttackPress()) {
-        this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
-      }
 
       this.camera.follow(this.player.position, step);
 
@@ -839,7 +868,7 @@ export class Game {
     updateShrineBlessingTimers(this, step);
     updateClanEncounterModifiers(this, step);
 
-    // Player mechanics: mouse/touch aim, dash (Shift/Space), manual Ink Flick (left click / touch action).
+    // Player mechanics: mouse/touch aim, dash (Shift/Space), manual Ink Flick (click or tap).
     const aim = this.input.getWorldAimDirection(this.player.position, this.camera);
     this.player.aimDirection = aim.direction;
 
@@ -853,17 +882,14 @@ export class Game {
     this.player.updateFeel(step, this.feedback);
     this.resolveCourtyardActors();
 
-    if (this.input.justPressedKeys.has("KeyE") || this.input.consumeUiClick(this.ui.skillButton)) {
-        this.weaponSystem.hero.cast(this, true);
-      }
+    if (this.input.justPressedKeys.has("KeyE") || (!this.ui.mobile && this.input.consumeUiClick(this.ui.skillButton))) {
+      this.weaponSystem.hero.cast(this, true);
+    }
 
-      if (this.input.consumeManualShootClick()) {
+    if (this.input.consumeManualShootClick()) {
       this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
     }
 
-    if (this.input.consumeTouchAttackPress()) {
-      this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
-    }
 
     this.applyPlayerWorldWrap();
     this.camera.follow(this.player.position, step);
@@ -1026,27 +1052,25 @@ export class Game {
   }
 
   render() {
+    if (this.state === "warriorsDen" && this.warriorsDen.workshop?.open) return;
     this.surface.show(!["menu","shop","warriorsDen"].includes(this.state));
     this.renderer.clear();
 
     if (this.state === "menu") {
-      this.menu.draw(this.input);
+      this.menu.draw(this.input, this);
       this.ui.drawAudioControls(this.feedback.isMuted(), this.feedback.getVolume());
-      this.input.drawTouchControls(this.context, this.state);
       return;
     }
 
     if (this.state === "shop") {
       this.shop.draw(this.input, this.saveData, this.metaUpgradeSystem);
       this.ui.drawAudioControls(this.feedback.isMuted(), this.feedback.getVolume());
-      this.input.drawTouchControls(this.context, this.state);
       return;
     }
 
     if (this.state === "warriorsDen") {
       this.warriorsDen.draw(this.input, this);
       this.ui.drawAudioControls(this.feedback.isMuted(), this.feedback.getVolume());
-      this.input.drawTouchControls(this.context, this.state);
       return;
     }
 
@@ -1173,7 +1197,7 @@ export class Game {
       projectileCount: this.projectiles.length,
       particleCount: this.feedback.particles.particles.length,
       pickupCount: this.xpGems.length + this.coinPickups.length + this.magnetSystem.pickups.length,
-      showPauseButton: this.state === "playing",
+      showPauseButton: this.state === "playing" || this.state === "subBiome",
       showPerfStats: this.ui.showPerfStats,
       questTracker: this.questSystem?.getTrackerData(),
     });
@@ -1215,6 +1239,7 @@ export class Game {
 
     if (this.state === "paused") {
       this.pauseMenu.draw(this.input, this, this.shop);
+      if (this.ui.mobile) this.ui.drawAudioControls(this.feedback.isMuted(), this.feedback.getVolume());
     }
 
     this.renderer.drawLowHealthOverlay(
@@ -1226,7 +1251,7 @@ export class Game {
       this.debugChat.draw(this);
     }
     this.drawSubBiomeScreenFade();
-    this.input.drawTouchControls(this.context, this.state);
+    this.input.touch.draw(this.context, this.ui);
   }
 
   drawSubBiomeScreenFade() {
@@ -1334,6 +1359,7 @@ export class Game {
     this.chestAnimation = null;
     this.runSummary = null;
     this.godMode = keepGodMode;
+    this.debugRun = keepGodMode || this.debugStartSurvivalTime > 0;
     this.timeScale = keepGodMode ? keepTimeScale : 1;
     this.spawner = new Spawner(this.camera);
     if (this.nightmare) {
@@ -1381,6 +1407,7 @@ export class Game {
 
     this.godMode = false;
     this.timeScale = 1;
+    this.debugRun = true;
     this.syncGodMode();
     this.player.godMode = false;
     this.player.invincibilityTime = 0;
@@ -1395,6 +1422,7 @@ export class Game {
     }
 
     this.godMode = Boolean(enabled);
+    if (this.godMode || timeScale !== 1) this.debugRun = true;
     this.timeScale = enabled ? timeScale : 1;
     this.syncGodMode();
   }
@@ -1454,6 +1482,7 @@ export class Game {
       return false;
     }
 
+    this.debugRun = true;
     this.spawner.overtime=0;
     this.spawner.getBossDirector().reset();
     this.enemies=this.enemies.filter(e=>!e.guardian);
@@ -1544,7 +1573,7 @@ export class Game {
       summary.nightmare = true;
       summary.target = this.challengeTarget;
       summary.worldId = this.spawner.getWaveDirector().getCurrentWorld(this.biomeTime)?.id;
-      summary.newBest = !this.debugStartSurvivalTime && (!best || seconds > best.seconds ||
+      summary.newBest = !this.debugRun && (!best || seconds > best.seconds ||
         (seconds === best.seconds && this.killCount > best.kills));
       if (summary.newBest) {
         this.saveData.nightmareBest = { seconds, kills:this.killCount, guardians:this.bossDefeatedCount };
@@ -1559,13 +1588,18 @@ export class Game {
 
     this.runSummary = {
       ...summary,
+      debugRun: this.debugRun,
       totalCoins: this.saveData.totalCoins,
       metaRewards: rewards,
     };
 
+    if (!this.debugRun) {
+      const hero = getPlayableCatDefinition(this.saveData.selectedCharacter);
+      this.leaderboard.recordLocal(this.runSummary, hero.name);
+    }
     this.feedback.onGameOver();
     this.state = "gameOver";
-    if (!this.nightmare) this.beginLeaderboardFlow();
+    if (!this.nightmare && !this.debugRun) this.beginLeaderboardFlow();
     else this.leaderboardView = this.createLeaderboardView();
   }
 
@@ -1574,6 +1608,8 @@ export class Game {
 
     return {
       configured: false,
+      online: false,
+      personal: [],
       name: typeof savedName === "string" ? savedName : "",
       status: "",
       statusError: false,
@@ -1588,14 +1624,7 @@ export class Game {
   beginLeaderboardFlow() {
     this.leaderboardView = this.createLeaderboardView();
     this.leaderboardView.configured = this.leaderboard.isConfigured();
-
-    if (!this.leaderboardView.configured) {
-      this.leaderboardView.status = "Leaderboard not configured yet";
-      return;
-    }
-
-    this.startNameCapture();
-    this.refreshLeaderboard();
+    this.leaderboardView.personal = this.leaderboard.localScores(false);
   }
 
   startNameCapture() {
@@ -1647,6 +1676,8 @@ export class Game {
 
   async refreshLeaderboard() {
     const view = this.leaderboardView;
+    if (!view.configured || view.loading || this.nightmare) return;
+    view.online = true;
     view.loading = true;
     view.loadError = false;
 
@@ -1660,22 +1691,24 @@ export class Game {
 
     if (result.ok) {
       view.entries = result.scores;
-    } else if (result.reason !== "not_configured") {
+      if (this.state === "gameOver" && !view.submitted) this.startNameCapture();
+    } else {
       view.loadError = true;
+      this.stopNameCapture();
     }
   }
 
   async submitLeaderboardScore() {
     const view = this.leaderboardView;
 
-    if (!view.configured || view.submitting || view.submitted || !this.runSummary) {
+    if (this.nightmare || this.debugRun || !view.online || view.loadError || view.loading || !view.configured || view.submitting || view.submitted || !this.runSummary) {
       return;
     }
 
     const score = this.leaderboard.buildScoreRow(this.runSummary, view.name);
 
     if (!this.leaderboard.validateScore(score)) {
-      view.status = "Survive at least 10s to submit";
+      view.status = "Survive at least " + MIN_SURVIVAL_TIME + "s to submit";
       view.statusError = true;
       return;
     }
@@ -1704,7 +1737,7 @@ export class Game {
       this.stopNameCapture();
       this.refreshLeaderboard();
     } else {
-      view.status = "Could not submit score";
+      view.status = "Score not posted. Try again later.";
       view.statusError = true;
     }
   }

@@ -1,0 +1,86 @@
+#pet-workshop {
+  --gold:#edc47c; --ivory:#fff0d5; --muted:#d3c1bb;
+  color:var(--ivory); font:16px/1.35 "Source Sans 3",Arial,sans-serif;
+  background:linear-gradient(108deg,#211321 0%,#140e19 55%,#23141c);
+  margin:auto; width:min(1050px,96vw); max-width:96vw; max-height:96dvh;
+  border:1px solid #c39758; border-radius:12px; padding:clamp(15px,2vw,32px);
+  overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;
+  box-shadow:inset 0 0 0 5px #120b13,inset 0 0 0 6px #896243,0 18px 60px #05030e;
+}
+#pet-workshop::backdrop{background:#090611dd}
+#pet-workshop :is(div,section,footer,header,p){touch-action:pan-y}
+#pet-workshop header,#pet-workshop footer,#pet-workshop .row {
+  display:flex;gap:12px;align-items:center;justify-content:space-between
+}
+#pet-workshop header{border-bottom:1px solid #67483e;padding-bottom:14px;margin-bottom:18px}
+#pet-workshop h1{margin:0;font:700 clamp(26px,3vw,40px)/1.1 Georgia,serif}
+#pet-workshop h2{font:700 23px Georgia,serif;margin:0 0 6px}
+#pet-workshop p{font-size:15px;color:var(--muted);margin:6px 0}
+#pet-workshop small,#pet-workshop label {color:var(--gold);font-size:15px;font-weight:600}
+#pet-workshop button,#pet-workshop input[type=text]{
+  border:1px solid #795740;color:var(--ivory);font:700 16px Georgia,serif;
+  background:#261d29;padding:10px 15px;border-radius:6px;min-height:42px;
+  cursor:pointer;touch-action:manipulation
+}
+#pet-workshop button[aria-pressed=true]{background:#4a2730;color:var(--gold);border-color:var(--gold)}
+#pet-workshop button:hover:not(:disabled),#pet-workshop :focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+#pet-workshop button:disabled{opacity:.55;cursor:default}
+#pet-workshop .body{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+#pet-workshop .controls {display:flex;flex-direction:column;gap:12px;min-width:0}
+#pet-workshop .controls .row>* {flex:1}
+#pet-workshop #pet-name{width:100%;background:#0c0a11;cursor:text;margin-top:4px;user-select:text;-webkit-user-select:text}
+#pet-workshop #pet-photo{touch-action:none;background:#120e18;border-radius:8px;outline:1px solid #815544;width:52%;cursor:grab;max-width:245px}
+#pet-workshop #pet-photo:active{cursor:grabbing}
+#pet-workshop .editor{display:flex;align-items:center;gap:16px}
+#pet-workshop .editor div{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+#pet-workshop .editor button{font:600 15px Arial,sans-serif;padding:7px}
+#pet-workshop input[type=range]{width:100%;margin:2px 0;accent-color:#e7ab62;cursor:pointer}
+#pet-workshop .preview{border:1px solid #654739;border-radius:8px;overflow:hidden;background:#110b15;text-align:center;display:flex;flex-direction:column;justify-content:center}
+#pet-workshop #pet-preview{width:100%;aspect-ratio:1.25;display:block}
+#pet-workshop .preview .row{justify-content:center;gap:8px;padding:12px 0}
+#pet-workshop .preview button{font:600 15px Arial,sans-serif;padding:7px 12px;min-height:36px}
+#pet-workshop #pet-colors {display:flex;gap:14px;align-items:center;justify-content:start;flex-wrap:wrap;padding:6px 0}
+#pet-workshop #pet-colors button{width:30px;min-height:30px;border:2px solid #120b15;padding:0;border-radius:50%;outline:1px solid #805b47;background:var(--color)}
+#pet-workshop #pet-colors button[aria-pressed=true]{outline:2px solid var(--ivory);outline-offset:2px}
+#pet-workshop footer{margin-top:16px;padding-top:14px;border-top:1px solid #664538}
+#pet-workshop #pet-save{font-size:19px;background:linear-gradient(#b83439,#6d1128);outline:1px solid #ffc07069;outline-offset:-5px;border:1px solid var(--gold);padding:13px 24px}
+#pet-workshop #pet-save:hover:not(:disabled){filter:brightness(1.22)}
+#pet-workshop #pet-remove{color:#ffc0aa}
+#pet-workshop #pet-info{min-height:20px;color:var(--gold)}
+#pet-workshop #pet-take{display:none}
+@media(pointer:coarse){#pet-workshop #pet-take{display:block}}
+@media(max-width:760px){
+  #pet-workshop .body{grid-template-columns:1fr;gap:14px}
+  #pet-workshop .preview{max-width:100%}
+  #pet-workshop footer{flex-wrap:wrap}
+  #pet-workshop #pet-save{width:100%}
+  #pet-workshop .preview button{padding:7px}
+  #pet-workshop button{font-size:14px;padding:8px}
+  #pet-workshop .editor{gap:10px}
+  #pet-workshop #pet-colors{gap:10px}
+}
+
+@media (min-aspect-ratio: 13/10) and (max-height:760px) {
+  #pet-workshop {width:min(1050px,134vh);max-width:96vw;padding:16px}
+  #pet-workshop header{margin-bottom:10px;padding-bottom:9px}
+  #pet-workshop header h1{font-size:26px}
+  #pet-workshop .body{grid-template-columns:1fr 1fr;gap:15px}
+  #pet-workshop .controls{gap:6px}
+  #pet-workshop #pet-photo{max-width:min(225px,32vh)}
+  #pet-workshop #pet-preview{max-height:49vh;object-fit:contain}
+  #pet-workshop .editor{gap:10px}
+  #pet-workshop .editor div{gap:3px}
+  #pet-workshop button,#pet-workshop input[type=text],#pet-workshop #pet-save{font-size:14px;min-height:30px;padding:6px 9px}
+  #pet-workshop .preview button{padding:5px 7px}
+  #pet-workshop footer{margin-top:7px;padding-top:7px}
+  #pet-workshop p,#pet-workshop label,#pet-workshop small{font-size:13px;margin:3px 0}
+  #pet-workshop #pet-colors{gap:10px}
+}
+@media (max-height:490px) and (orientation:landscape) {
+  #pet-workshop {width:min(1040px,148vw);max-width:148vw;max-height:145dvh;zoom:.65}
+  #pet-workshop #pet-photo{max-width:220px}
+  #pet-workshop #pet-preview{max-height:375px;object-fit:contain}
+  #pet-workshop .preview .row{padding-block:6px}
+  #pet-workshop .editor button{min-height:35px}
+  #pet-workshop .controls{gap:4px}
+}

@@ -17,7 +17,7 @@ export function heroFrame(sheet, config, facing, row, phase) {
   if (!frames.has(sheet)) frames.set(sheet, new Map());
   const cache = frames.get(sheet);
   const col = [0,1,2,1][phase];
-  const key = facing + col;
+  const key = facing + col + "/" + config.frameHeight;
   if (!cache.has(key)) {
     const pose = poses[config.heroId];
     const image = document.createElement("canvas");

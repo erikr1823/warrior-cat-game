@@ -8,7 +8,7 @@ export class PatrolSurface {
     this.hud = hud;
     this.canvas = document.createElement("canvas");
     this.canvas.setAttribute("aria-hidden","true");
-    this.canvas.style.cssText = "grid-area:1 / 1;pointer-events:none;width:min(100vw, 100vh * 16 / 9);height:min(100vh, 100vw * 9 / 16)";
+    this.canvas.style.cssText = "grid-area:1 / 1;pointer-events:none";
     hud.style.gridArea = "1 / 1";
     hud.style.background = "transparent";
     hud.style.imageRendering = "auto";
@@ -21,7 +21,9 @@ export class PatrolSurface {
   }
 
   refreshSize() {
-    const width = this.hud.clientWidth * (window.devicePixelRatio || 1);
+    const dpr = window.devicePixelRatio || 1;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const width = this.hud.clientWidth * (touch ? Math.min(1.5, dpr) : dpr);
     this.limit = widths.findIndex(w => w >= width);
     if (this.limit < 0) this.limit = widths.length-1;
     this.setLevel(this.limit);

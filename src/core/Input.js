@@ -1,3 +1,4 @@
+import { MenuZoom } from "./MenuZoom.js";
 import { normalizeVector } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { TouchControls } from "./TouchControls.js";
@@ -13,7 +14,6 @@ export class Input {
     this.wheelDeltaY = 0;
     this.pointerHeld = false;
     this.lastAimDirection = { x: 1, y: 0 };
-    this.wheelDeltaY = 0;
     this.touch = new TouchControls(GameConfig.resolution.width, GameConfig.resolution.height);
 
     window.addEventListener("keydown", (event) => {
@@ -42,6 +42,10 @@ export class Input {
 
     canvas.addEventListener("mousedown", (event) => {
       this.mousePosition = this.getCanvasPoint(event);
+      if (this.touch.enabled && this.touch.playing) {
+        const b=this.touch.buttonAt(this.mousePosition);
+        if (b) { this.justPressedKeys.add(b.code); return; }
+      }
       this.registerClick();
       this.pointerHeld = true;
     });
@@ -59,74 +63,55 @@ export class Input {
       this.pointerHeld = false;
     });
 
-    canvas.addEventListener(
-      "touchstart",
-      (event) => {
-        this.handleTouchEvent(event);
-        this.touch.handleTouchStart(event, (touch) => this.getCanvasPoint(touch));
-        this.syncPointerFromTouch(event);
-        this.pointerHeld = true;
-      },
-      { passive: false },
-    );
-
-    canvas.addEventListener(
-      "touchmove",
-      (event) => {
-        this.handleTouchEvent(event);
-        this.touch.handleTouchMove(event, (touch) => this.getCanvasPoint(touch));
-        this.syncPointerFromTouch(event);
-      },
-      { passive: false },
-    );
-
-    canvas.addEventListener("touchend", (event) => {
-      this.touch.handleTouchEnd(event, (touch) => this.getCanvasPoint(touch));
-      this.applyTouchTap();
-      this.syncPointerFromTouch(event);
-      this.pointerHeld = event.touches.length > 0;
-    });
-
-    canvas.addEventListener("touchcancel", (event) => {
-      this.touch.handleTouchCancel(event);
-      this.syncPointerFromTouch(event);
-      this.pointerHeld = event.touches.length > 0;
-    });
+    if (this.touch.enabled) {
+      this.zoom = new MenuZoom(canvas);
+      if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+        this.fullscreenButton = {x:32,y:25,width:252,height:86};
+      }
+    }
+    const touchEvent = event => {
+      if (!this.touch.enabled) return;
+      if (event.cancelable) event.preventDefault();
+      if (this.zoom.handle(event,this)) return;
+      for (const t of event.changedTouches) {
+        const point=this.getCanvasPoint(t);
+        if (event.type==="touchstart") this.touch.start(t,point,this);
+        else if (event.type==="touchmove") this.touch.move(t,point,this);
+        else this.touch.end(t,point,this,event.type==="touchcancel");
+      }
+      // Fullscreen requires the original user gesture rather than the next render frame.
+      if (event.type==="touchend" && this.touch.state==="menu" && this.panel==="main" &&
+          this.fullscreenButton && this.consumeUiClick(this.fullscreenButton)) {
+        const change=document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        change.catch(()=>{this.fullscreenButton=null;});
+      }
+    };
+    for (const type of ["touchstart","touchmove","touchend","touchcancel"]) {
+      canvas.addEventListener(type,touchEvent,{passive:false});
+    }
 
     window.addEventListener("blur", () => {
       this.keys.clear();
       this.justPressedKeys.clear();
       this.mouseClicked = false;
       this.pointerHeld = false;
-      this.touch.resetJoystick();
-      this.touch.actionHeld = false;
+      this.touch.reset();
+      this.zoom?.reset();
       this.wheelDeltaY = 0;
     });
   }
 
-  handleTouchEvent(event) {
-    if (this.touch.enabled) {
-      event.preventDefault();
+  syncTouchState(state, panel) {
+    if (!this.touch.enabled) return;
+    if (this.panel!==panel || this.touch.state!==state) {
+      this.zoom.reset();
+      this.panel=panel;
     }
-  }
-
-  syncPointerFromTouch(event) {
-    const touch = event.touches[0] ?? event.changedTouches[0];
-
-    if (touch) {
-      this.mousePosition = this.getCanvasPoint(touch);
-    }
-  }
-
-  applyTouchTap() {
-    const tap = this.touch.consumePendingTap();
-
-    if (!tap) {
-      return;
-    }
-
-    this.mousePosition = { x: tap.x, y: tap.y };
-    this.registerClick();
+    if (this.touch.state===state) return;
+    this.touch.setState(state);
+    this.pointerHeld=false;
+    this.clearClick();
+    this.wheelDeltaY=0;
   }
 
   // A click stays valid for a couple of frames so it is never dropped due to
@@ -138,22 +123,6 @@ export class Input {
 
   isTouchEnabled() {
     return this.touch.enabled;
-  }
-
-  drawTouchControls(context, state) {
-    this.touch.draw(context, {
-      state,
-      showGameplayControls: this.touch.shouldShowGameplayControls(state),
-      showActionButton: this.touch.shouldShowActionButton(state),
-    });
-  }
-
-  shouldBlockTapAt(point) {
-    return (
-      this.touch.isPointOnActionButton(point) ||
-      this.touch.isPointOnJoystick(point) ||
-      (this.touch.shouldShowGameplayControls("playing") && this.touch.isJoystickZone(point))
-    );
   }
 
   getMovementVector() {
@@ -210,18 +179,7 @@ export class Input {
   }
 
   consumeManualShootClick() {
-    // Left click manual shot; blocked over touch UI zones.
-    if (!this.mouseClicked) {
-      return false;
-    }
-
-    if (this.shouldBlockTapAt(this.mousePosition)) {
-      this.mouseClicked = false;
-      return false;
-    }
-
-    this.mouseClicked = false;
-    return true;
+    return this.consumeClick();
   }
 
   getKeyboardMovementVector() {
@@ -248,19 +206,11 @@ export class Input {
   }
 
   isActionPressed() {
-    return this.keys.has("Enter") || this.keys.has("Space") || this.touch.isActionHeld();
+    return this.keys.has("Enter") || this.keys.has("Space");
   }
 
   wasActionJustPressed() {
-    return (
-      this.justPressedKeys.has("Enter") ||
-      this.justPressedKeys.has("Space") ||
-      this.touch.wasActionJustPressed()
-    );
-  }
-
-  consumeTouchAttackPress() {
-    return this.touch.wasActionJustPressed();
+    return this.justPressedKeys.has("Enter") || this.justPressedKeys.has("Space");
   }
 
   isRestartPressed() {
@@ -311,11 +261,6 @@ export class Input {
   consumeClick() {
     const wasClicked = this.mouseClicked;
 
-    if (wasClicked && this.shouldBlockTapAt(this.mousePosition)) {
-      this.clearClick();
-      return false;
-    }
-
     this.clearClick();
     return wasClicked;
   }
@@ -358,6 +303,12 @@ export class Input {
     const clientX = source.clientX ?? 0;
     const clientY = source.clientY ?? 0;
 
+    if (window.matchMedia("(pointer: coarse) and (orientation: portrait)").matches) {
+      return {
+        x: ((clientY - bounds.top) / bounds.height) * this.canvas.width,
+        y: ((bounds.right - clientX) / bounds.width) * this.canvas.height,
+      };
+    }
     return {
       x: ((clientX - bounds.left) / bounds.width) * this.canvas.width,
       y: ((clientY - bounds.top) / bounds.height) * this.canvas.height,

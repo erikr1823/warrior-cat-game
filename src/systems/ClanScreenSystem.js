@@ -1,325 +1,98 @@
-import { CLAN_IDS } from "../config/ClanDefinitions.js";
-import { drawTextShadow } from "../config/UITheme.js";
-import {
-  DenTheme,
-  drawPanel,
-  drawButton,
-  drawSectionHeader,
-  drawOrnamentDivider,
-  drawProgressBar,
-  drawBadge,
-  wrapText,
-  hubFont,
-} from "./WarriorsDenUI.js";
+import { CLAN_IDS, getClanDefinition } from "../config/ClanDefinitions.js";
+import { getRankProgress } from "../config/ClanRankDefinitions.js";
+import { frame, rect, text } from "./DenHall.js";
+import { button, cycle, pageFrame } from "./MenuPanels.js";
+
+const gold="#efc27c", ivory="#fff0d2", soft="#d7c2bd";
+const rows=CLAN_IDS.map((id,i)=>({...rect(202,221+i*145,461,130),id}));
+const visit=rect(1175,849,526,78);
+const guides = {
+  thunderClan:"Defeat a boss to earn 20 reputation.",
+  riverClan:"Visit the Herb Grove or help RiverClan on patrol.",
+  windClan:"Carry messages for the scouts you meet on patrol.",
+  shadowClan:"Defeat a boss to earn 12 reputation.",
+  starClan:"Choose a shrine blessing to earn 10 reputation.",
+};
+
+function crest(ctx,x,y,color,i) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  ctx.moveTo(-37,-38);ctx.lineTo(0,-30);ctx.lineTo(37,-38);
+  ctx.lineTo(34,5);ctx.quadraticCurveTo(32,25,0,43);
+  ctx.quadraticCurveTo(-32,25,-34,5);ctx.closePath();
+  ctx.fillStyle="#160f20";ctx.fill();
+  ctx.fillStyle=color+"30";ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+  ctx.lineCap="round";ctx.lineWidth=4;
+  ctx.beginPath();
+  if(i===1 || i===2) {
+    for(let k=-1;k<=1;k++) {
+      const y=k*11;
+      ctx.moveTo(-19,y);
+      ctx.bezierCurveTo(-6,y-12,5,y+10,17,y-1);
+      if(i===2)ctx.quadraticCurveTo(24,y-9,14,y-7);
+    }
+    ctx.stroke();
+  } else {
+    ctx.fillStyle=color;
+    if(i===0) {
+      ctx.moveTo(12,-24);ctx.lineTo(-18,5);ctx.lineTo(-3,4);
+      ctx.lineTo(-9,25);ctx.lineTo(18,-5);ctx.lineTo(4,-4);
+    } else if(i===3) {
+      ctx.arc(0,0,21,-1.34,1.34,true);
+      ctx.bezierCurveTo(-13,13,-13,-14,5,-20);
+    } else {
+      for(let j=0;j<16;j++) {
+        const r=j%2?8:j%4?16:25;
+        ctx.lineTo(r*Math.cos(j*Math.PI/8),r*Math.sin(j*Math.PI/8));
+      }
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 export class ClanScreenSystem {
-  constructor(context, width, height) {
-    this.context = context;
-    this.width = width;
-    this.height = height;
-    this.selectedClanIndex = 0;
-    this.clanTabButtons = [];
-    this.backButton = null;
-    this.panelRect = null;
+  index=0;
+  get id(){return rows[this.index].id;}
+  set id(value){this.index=Math.max(0,CLAN_IDS.indexOf(value));}
+
+  update(input) {
+    this.index=cycle(input,rows,this.index);
+    return input.consumeUiClick(visit) || input.wasActionJustPressed() ? "leadersDen":null;
   }
-
-  computeLayout() {
-    const margin = Math.round(Math.max(36, Math.min(56, this.width * 0.03)));
-    const panelY = Math.round(Math.max(88, this.height * 0.08));
-    const panelH = Math.min(820, this.height - panelY - 100);
-
-    this.panelRect = {
-      x: margin,
-      y: panelY,
-      width: this.width - margin * 2,
-      height: panelH,
-    };
-
-    const tabGap = 10;
-    const tabWidth = Math.floor((this.panelRect.width - 48 - tabGap * (CLAN_IDS.length - 1)) / CLAN_IDS.length);
-    const tabY = this.panelRect.y + 88;
-    const startX = this.panelRect.x + 24;
-
-    this.clanTabButtons = CLAN_IDS.map((clanId, index) => ({
-      clanId,
-      x: startX + index * (tabWidth + tabGap),
-      y: tabY,
-      width: tabWidth,
-      height: 42,
-    }));
-
-    this.backButton = {
-      x: this.width / 2 - 140,
-      y: this.panelRect.y + this.panelRect.height - 62,
-      width: 280,
-      height: 40,
-      label: "← BACK",
-    };
-  }
-
-  update(input, clanReputationSystem) {
-    this.computeLayout();
-    const backHovered = input.isMouseOver(this.backButton);
-    const clicked = input.consumeClick();
-
-    if (
-      input.wasPauseJustPressed() ||
-      input.wasActionJustPressed() ||
-      (backHovered && clicked)
-    ) {
-      return "back";
-    }
-
-    for (let index = 0; index < this.clanTabButtons.length; index += 1) {
-      const tab = this.clanTabButtons[index];
-
-      if (clicked && input.isMouseOver(tab)) {
-        this.selectedClanIndex = index;
-        return null;
-      }
-    }
-
-    if (input.wasKeyJustPressed("ArrowLeft") || input.wasKeyJustPressed("KeyA")) {
-      this.selectedClanIndex = (this.selectedClanIndex + CLAN_IDS.length - 1) % CLAN_IDS.length;
-    } else if (input.wasKeyJustPressed("ArrowRight") || input.wasKeyJustPressed("KeyD")) {
-      this.selectedClanIndex = (this.selectedClanIndex + 1) % CLAN_IDS.length;
-    }
-
-    void clanReputationSystem;
-    return null;
-  }
-
-  draw(input, clanReputationSystem) {
-    const ctx = this.context;
-    this.computeLayout();
-    const panel = this.panelRect;
-    const centerX = this.width / 2;
-    const clanId = CLAN_IDS[this.selectedClanIndex];
-    const data = clanReputationSystem.getClanPanelData(clanId);
-
-    if (!data) {
-      return;
-    }
-
-    ctx.save();
-    ctx.fillStyle = "rgba(2, 4, 8, 0.82)";
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    drawPanel(ctx, panel, {
-      fillStyle: DenTheme.colors.panelFill,
-      borderColor: data.color,
-      borderWidth: 2,
-      goldCorners: true,
-      doubleBorder: true,
-      innerGlow: true,
-      shadowBlur: 32,
+  draw(ctx,input,game) {
+    pageFrame(ctx,input,"Clans",input.isTouchEnabled()?"Choose a clan to review its rewards.":"↑ ↓   Choose a clan      /      Enter   Visit the Leader’s Den      /      Esc   Back");
+    const rep=id=>game.clanReputationSystem.getReputation(id);
+    rows.forEach((row,i)=>{
+      const {name,color}=getClanDefinition(row.id);
+      const active=this.index===i;
+      frame(ctx,row,active?"#39222f":input.isMouseOver(row)?"#312335":"#1d1826",active?color:"#624638");
+      crest(ctx,264,row.y+64,color,i);
+      text(ctx,name,328,row.y+45,33,active?color:ivory,"left",true,293);
+      text(ctx,getRankProgress(rep(row.id)).current.name,328,row.y+88,24,soft,"left");
     });
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.font = DenTheme.fonts.title;
-    drawTextShadow(ctx, "CLAN REPUTATION", centerX, panel.y + 20, {
-      fillStyle: DenTheme.colors.titleGold,
-      align: "center",
-      shadowColor: DenTheme.colors.shadow,
+    const {name,color}=getClanDefinition(this.id);
+    const tree=game.clanRewardSystem.getClanTree(game.saveData,this.id,rep);
+    const progress=getRankProgress(tree.reputation);
+    text(ctx,name,735,257,45,color,"left",true);
+    text(ctx,tree.reputation+" reputation",1693,260,28,ivory,"right");
+    text(ctx,tree.rank.name,735,330,29,ivory,"left",true);
+    text(ctx,progress.next?progress.remaining+" to "+progress.next.name:"Highest rank reached",1693,330,25,soft,"right");
+    ctx.fillStyle="#463542";ctx.fillRect(735,364,958,12);
+    ctx.fillStyle=color;ctx.fillRect(735,364,958*progress.progress,12);
+    text(ctx,guides[this.id],735,420,26,soft,"left",false,960);
+    text(ctx,"CLAN REWARDS",735,495,22,gold,"left");
+    text(ctx,tree.purchasedCount+" / "+tree.totalCount+" owned",1693,495,23,gold,"right");
+    tree.rewards.forEach((reward,i)=>{
+      const y=558+74*i;
+      ctx.fillStyle=i%2?"#201928":"#2c2030";ctx.fillRect(722,y-34,983,68);
+      text(ctx,reward.name,744,y,26,ivory,"left",true,319);
+      text(ctx,reward.effectLabel,1085,y,23,soft,"left",false,318);
+      const status=reward.purchased?"Owned":!reward.implemented?"Coming soon":!reward.unlocked?
+        reward.requiredReputation+" rep":reward.costLabel;
+      text(ctx,status,1682,y,23,reward.purchased||reward.canBuy?"#9ce0be":reward.unlocked?gold:soft,"right",false,257);
     });
-
-    ctx.font = DenTheme.fonts.subtitle;
-    ctx.fillStyle = DenTheme.colors.textSecondary;
-    ctx.fillText("Standing with the forest clans", centerX, panel.y + 58);
-    drawOrnamentDivider(ctx, centerX - 160, panel.y + 82, 320);
-
-    this.drawClanTabs(ctx, input, clanReputationSystem);
-    this.drawClanDetail(ctx, panel, data);
-    drawButton(ctx, this.backButton, {
-      hovered: input.isMouseOver(this.backButton),
-      outline: true,
-    });
-
-    ctx.font = DenTheme.fonts.hint;
-    ctx.fillStyle = DenTheme.colors.textMuted;
-    ctx.fillText("← → switch clans   ·   ESC to return", centerX, panel.y + panel.height - 22);
-    ctx.textAlign = "left";
-    ctx.restore();
-  }
-
-  drawClanTabs(ctx, input, clanReputationSystem) {
-    for (let index = 0; index < this.clanTabButtons.length; index += 1) {
-      const tab = this.clanTabButtons[index];
-      const clanData = clanReputationSystem.getClanPanelData(tab.clanId);
-      const selected = index === this.selectedClanIndex;
-      const hovered = input.isMouseOver(tab);
-      const lift = selected || hovered ? -1 : 0;
-
-      if (selected) {
-        ctx.save();
-        ctx.shadowColor = DenTheme.colors.orangeGlow;
-        ctx.shadowBlur = 16;
-      }
-
-      drawPanel(ctx, { ...tab, y: tab.y + lift }, {
-        fillStyle: selected ? DenTheme.colors.tabActive : hovered ? DenTheme.colors.tabHover : DenTheme.colors.tabIdle,
-        borderColor: selected ? clanData.color : hovered ? DenTheme.colors.gold : DenTheme.colors.divider,
-        borderWidth: selected ? 2 : 1,
-        radius: 8,
-        innerGlow: selected,
-        shadowBlur: selected ? 14 : 8,
-      });
-
-      if (selected) {
-        ctx.restore();
-        ctx.fillStyle = DenTheme.colors.orange;
-        ctx.fillRect(tab.x + 8, tab.y + lift + tab.height - 3, tab.width - 16, 2);
-      }
-
-      ctx.font = hubFont(18, 400, "body");
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = clanData.color;
-      ctx.fillText(clanData.icon, tab.x + tab.width / 2, tab.y + lift + 14);
-
-      ctx.font = DenTheme.fonts.tab;
-      ctx.fillStyle = selected ? DenTheme.colors.goldBright : DenTheme.colors.textMuted;
-      const shortName = clanData.name.replace("Clan", "").trim();
-      ctx.fillText(shortName, tab.x + tab.width / 2, tab.y + lift + 30);
-    }
-
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-  }
-
-  drawClanDetail(ctx, panel, data) {
-    const contentX = panel.x + 28;
-    const contentW = panel.width - 56;
-    const detailY = panel.y + 148;
-    const emblemSize = 88;
-    const emblemX = contentX + emblemSize / 2 + 8;
-    const emblemY = detailY + emblemSize / 2 + 12;
-    const textX = contentX + emblemSize + 36;
-
-    drawPanel(ctx, {
-      x: contentX,
-      y: detailY,
-      width: contentW,
-      height: panel.height - 228,
-    }, {
-      fillStyle: DenTheme.colors.panelInner,
-      borderColor: DenTheme.colors.divider,
-      borderWidth: 1,
-      radius: 10,
-      goldCorners: true,
-      shadowBlur: 12,
-    });
-
-    drawPanel(ctx, {
-      x: emblemX - emblemSize / 2,
-      y: emblemY - emblemSize / 2,
-      width: emblemSize,
-      height: emblemSize,
-    }, {
-      fillStyle: "rgba(0,0,0,0.4)",
-      borderColor: data.color,
-      borderWidth: 2,
-      radius: 12,
-      shadowBlur: 10,
-      innerGlow: true,
-    });
-
-    ctx.font = hubFont(42, 400, "body");
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = data.color;
-    ctx.fillText(data.icon, emblemX, emblemY + 2);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-
-    ctx.font = DenTheme.fonts.section;
-    drawTextShadow(ctx, data.name, textX, detailY + 20, {
-      fillStyle: data.color,
-      shadowColor: DenTheme.colors.shadow,
-      shadowX: 1,
-      shadowY: 1,
-    });
-
-    ctx.font = DenTheme.fonts.cardBodyStrong;
-    ctx.fillStyle = DenTheme.colors.goldBright;
-    ctx.fillText(data.rank.name, textX, detailY + 48);
-
-    const barX = contentX + 20;
-    const barY = detailY + emblemSize + 28;
-    const barWidth = contentW - 40;
-    const repLabel = data.nextRank
-      ? `${data.reputation} / ${data.nextRankReputation}`
-      : `${data.reputation} — MAX`;
-
-    drawProgressBar(ctx, barX, barY, barWidth, 22, data.rankProgress, {
-      fillColor: data.color,
-      label: "Reputation",
-      labelRight: repLabel,
-    });
-
-    ctx.font = DenTheme.fonts.cardBody;
-    ctx.fillStyle = DenTheme.colors.textSecondary;
-    wrapText(ctx, data.description, barX, barY + 34, barWidth, 18, 3);
-
-    let rowY = barY + 96;
-    rowY = drawSectionHeader(ctx, barX, rowY, "Progress", data.nextRank
-      ? `${data.rankRemaining} rep until ${data.nextRank.name}`
-      : "Highest honor reached");
-
-    rowY = drawSectionHeader(ctx, barX, rowY + 8, "Next Unlock");
-
-    if (data.nextReward) {
-      drawPanel(ctx, { x: barX, y: rowY, width: barWidth, height: 56 }, {
-        fillStyle: DenTheme.colors.parchment,
-        borderColor: DenTheme.colors.panelBorder,
-        radius: 8,
-        shadowBlur: 8,
-      });
-      ctx.font = DenTheme.fonts.cardTitle;
-      ctx.fillStyle = DenTheme.colors.textPrimary;
-      ctx.fillText(data.nextReward.name, barX + 12, rowY + 10);
-      ctx.font = DenTheme.fonts.cardBody;
-      ctx.fillStyle = DenTheme.colors.textSecondary;
-      wrapText(ctx, data.nextReward.description, barX + 12, rowY + 30, barWidth - 24, 17, 1);
-      drawBadge(ctx, barX + barWidth - 92, rowY + 10, data.nextReward.requiredRank, "available");
-      rowY += 68;
-    } else {
-      ctx.font = DenTheme.fonts.cardBody;
-      ctx.fillStyle = DenTheme.colors.textMuted;
-      ctx.fillText("All reward slots unlocked.", barX, rowY);
-      rowY += 28;
-    }
-
-    drawSectionHeader(
-      ctx,
-      barX,
-      rowY,
-      "Unlocked Rewards",
-      `${data.unlockedCount} / ${data.totalRewards} slots open`,
-    );
-    rowY += 40;
-
-    if (data.unlockedRewards.length === 0) {
-      ctx.font = DenTheme.fonts.cardBody;
-      ctx.fillStyle = DenTheme.colors.textMuted;
-      ctx.fillText("None yet — earn reputation to open reward slots.", barX, rowY);
-      return;
-    }
-
-    for (const reward of data.unlockedRewards) {
-      const owned = reward.implemented;
-      drawPanel(ctx, { x: barX, y: rowY, width: barWidth, height: 32 }, {
-        fillStyle: owned ? DenTheme.colors.ownedBg : DenTheme.colors.lockedBg,
-        borderColor: owned ? DenTheme.colors.owned : DenTheme.colors.divider,
-        borderWidth: 1,
-        radius: 6,
-      });
-      ctx.font = DenTheme.fonts.cardBody;
-      ctx.fillStyle = owned ? DenTheme.colors.textPrimary : DenTheme.colors.textMuted;
-      ctx.fillText(`${owned ? "✓" : "◇"} ${reward.name}`, barX + 12, rowY + 8);
-      drawBadge(ctx, barX + barWidth - 78, rowY + 7, owned ? "Ready" : "Soon", owned ? "owned" : "locked");
-      rowY += 38;
-    }
+    button(ctx,input,visit,"Visit the Leader’s Den  ›",true);
   }
 }

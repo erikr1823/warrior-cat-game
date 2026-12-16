@@ -84,6 +84,23 @@ A production-ready game environment sprite atlas, exactly square with 4 clearly 
 
 </details>
 
+## Pet Workshop
+
+From Warrior’s Den, open **Pet Workshop** at the top. Choose Dog or Cat, name the pet and choose a front-facing photo. Tap each eye in the photo, then adjust zoom, tilt and position. The two gold rings should lie over the eyes. Try the four views and Walk before choosing **Save & equip**. On supported phones, **Take photo** uses the system camera picker.
+
+The workshop paints the crop onto the hero’s existing animation sheet. It projects a single cheek onto the profile and mirrors the other side. Ear outlines, armor and anatomy come from the selected hero. Coat shading is estimated from the forehead. A photo with even lighting and a closed or slightly open mouth gives the most reliable result. The back view uses sampled colors. Each hero keeps its own skill, mastery and equipment.
+
+The local browser stores one 360 × 360 crop, name and cloak color per base hero. Original photos, names and crops are excluded from leaderboard submissions and challenge URLs. The original file is never uploaded. Changing browser, clearing site data or opening a different origin changes which pets are available. **Use Odin** or **Use Bruce** keeps the crop and disables the skin. Select **Save & equip** to use it again. **Delete photo** removes that hero’s saved profile after confirmation.
+
+## Manage Camp
+
+- Merchant Stall exchanges 80 Spirit Shards for two Ancient Bones, one bone for 40 shards or 40 shards for 35 Memory Coins.
+- Clan Members shows three helper slots. Assign from the roster and remove with either the slot or the roster card.
+- Elder’s Tree shows live progress and one-time rewards. Friend rank or higher qualifies for the clan quest.
+- Relic Shrine includes the best collected ranks and evolution recipes with their required ranks.
+
+With the local server running, use `node scripts/check-workshop.cjs` to test both pet slots, animation frames, restoration, deletion, the four camp panels and a Nightmare start. It uses the same Playwright setup as the stress test below.
+
 ## Normal and Nightmare
 
 Select a mode in the Den, then begin the patrol. Normal is the default on page load. Restart repeats the mode of the last run. The mode selector also applies when starting from Loadout or Hero Mastery.
@@ -174,6 +191,37 @@ Production 2D fantasy action RPG game asset sprite sheet, WIDE landscape 3:2 asp
 
 ```text
 A landscape 3:2 production sprite atlas of SIX hand painted 2D game architectural props seen from above at the same slightly elevated three-quarter top-down orthographic view, for an original lush gothic fantasy game. Transparent background. EXACTLY THREE columns across and TWO rows down in six equal invisible square cells. Each prop is isolated and centered in the middle of its own cell, base and roof shown, fully within the inner 83 percent with transparent margin. Each prop includes a small irregular floor footprint that blends into the ground. No labels, no writing, no frames, no grid, no characters, no flat backgrounds. Crisp detailed painterly ink silhouettes, sculptural shapes, warm light and cool deep shadows, detailed decorative stonework, plants, fantasy details and luminous accents. Top left: ancient woodland stone arch draped with ferns and pale pink blossoms, two warm lanterns. Top center: ornate blue marble lunar oracle pool with a big slender golden crescent moon sculpture and glowing lavender water. Top right: weathered crypt mausoleum, dark gothic stone peaked roof, wrought iron double doors, carved skull keystone, teal lanterns. Bottom left: shattered black stone gothic belltower with large cracked bronze bell suspended over glowing orange cinders, rubble and embers. Bottom center: gorgeous royal library alcove with arched mahogany bookcases, a beautiful brass armillary sphere, stained glass and tiny candles. Bottom right: alchemist's poison refinery, huge bronze and iron vat of bubbling luminous lime green liquid, pipes, smaller copper tanks, glass bottles on dark cobble foundation.
+```
+
+</details>
+
+## Town Square and mobile controls
+
+Choose **Visit Town Square** or press **T**. You can also go straight to the Den with Enter. In the square, tap a sign or a resident, tap the ground to walk, or use WASD and E. The gate begins a run with the current hero, power and difficulty. The other hero opens your loadout. Rescued friends appear around the square. The market keeper trades supplies and the herald shows all five clan standings.
+
+Opening town in another tab of the same browser profile on the same origin shows a visitor. Only an ephemeral tab ID, base hero, position and direction are broadcast. The channel closes when you leave. Workshop images and names stay private. There is no cross-device presence or co-op.
+
+Play in landscape. If a phone stays in portrait lock, turn it sideways. Use Full screen where supported. In menus, pinch to enlarge and drag to pan. Pinch back to the original size to swipe long camp lists. On patrol, steer on the lower left, tap the field to fire, and use the two right-hand buttons for Dash and your hero’s skill. Pause at the top right for audio controls. Switching apps pauses the patrol on touch devices.
+
+**Leaderboards** saves up to ten Normal and ten Nightmare runs per browser and origin. Ranking uses whole seconds, kills and final level. A preexisting Nightmare best can appear without a recorded level. Runs using time jumps or god mode don't qualify. The shared board uses the existing Supabase table and only accepts Normal runs. The database requires survival time greater than 10 seconds, so 11 is the earliest eligible whole second. Open **View global scores** after a run, enter a public name and choose **Submit** to post. Neither visiting town nor opening personal records posts a score.
+
+With the local dev server and Playwright available, run `node scripts/check-town.cjs` and `node scripts/check-mobile.cjs`. Set `PATROL_CHROMIUM` to choose a Chromium binary. These scripts use new, temporary browser profiles and block external calls. Online reads and submissions are simulated for regression testing.
+
+<details>
+<summary>Original town assets and prompts</summary>
+
+The built-in imagegen tool generated both assets. The browser loads compressed WebP copies.
+
+`src/assets/patrol/town.webp`
+
+```text
+Use case: stylized-concept. Asset: Warrior Pets playable RPG town square background. Create one full bleed, wide 16:9 landscape game map painting viewed from an elevated, orthographic 3/4 top-down RPG camera, facing north. It fills one gameplay screen. No horizon or sky, no vanishing point. A cozy autumn medieval castle village at blue hour. Hand-painted storybook fantasy action game art, precise fine ink contours, rich dark purple shadows and crisp edge lighting, deep wine colored roof tiles, intricate exposed timbers, warm pools of honey lantern light, a few bright scarlet maple trees at the edges. A welcoming home base for animal heroes. The central 60% of the image is a broad, inviting fully OPEN paved square of muted blue slate cobbles, swept bronze leaves near the perimeter, a subtle small worn brass paw-print crest inlaid flush with the ground at the center, navigable in every direction. Quiet values and readable silhouettes to support gameplay sprites. All buildings face the viewer, straight across, doors at ground level. A fortified stone arch gate flanked by two torchlit towers and burgundy paw-print banners stands centered on the upper edge at x=50%, with a path leading out through the gate. Upper left x=21% a cozy warm lit timber lodge with a round gold paw tavern emblem and open doors. Upper right x=79% a clan hall with five different colored long pennants. Lower left edge x=10% a small open marketplace with a striped red and cream awning, fruits and a few crates. Lower right edge x=90% a large wooden quest board with pinned parchment sheets beside an amber lamp under orange autumn foliage. A low wall, barrels and dark bushes at bottom corners. Keep foreground center broad, dark and empty. At this scale a character would be 11% of screen height. Absolutely NO people, no characters or animals, no monsters, no UI, no text, no letters, no numbers, no logo, no watermarks, no frame, no border. No fountain or props in plaza. Polished, atmospheric and detailed, like lovingly painted game environment art.
+```
+
+`src/assets/patrol/keepers.webp`
+
+```text
+Use case: stylized-concept. Asset: transparent RGBA game sprite strip, landscape aspect ratio 2:1. Exactly TWO separate full-body original NPC character sprites, spaced widely, painted in the same scale, fantasy RPG character tokens with finely inked dark outer contour and crisp hand-painted gouache details, warm amber rim light and cool purple shadows. Camera looking slightly down on the short upright animal townsfolk, readable at tiny onscreen size, stout proportions with expressive big heads and small booted feet. Arrange on one horizontal row in two equal square cells: one figure centered exactly at 25% of canvas width, the other at 75%. Both occupy 82 percent of the canvas height with a clear margin top and below their feet. Left character: smiling plump anthropomorphic red fox fruit merchant with fluffy white cheeks and rust ears, red kerchief, tan leather apron over rolled cream sleeves, fluffy red tail, holding a woven basket full of shiny red apples, upright relaxed stance three quarters facing the viewer's RIGHT. Right character: a dignified grey and white snow lynx clan herald with tufted ears, dark indigo velvet cape and cream collar with a round golden paw brooch, small leather satchel, holding a tied roll of parchment, upright still stance three quarters facing the viewer's LEFT. The two characters have distinctly different silhouettes. Blank transparent background, NO background color, no shadows on floor, no floor, no circles or bases, no props outside characters, no text, no FX, no border, no cropping.
 ```
 
 </details>

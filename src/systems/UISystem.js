@@ -1,10 +1,9 @@
 import { drawPatrolReport, drawEncounter, drawTreasure, drawMarketNotice, drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
-import { clamp, formatTime } from "../core/MathUtils.js";
+import { clamp } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
 import {
   UITheme,
-  drawButton as drawThemeButton,
   drawPanel,
   drawProgressBar,
   drawTextShadow,
@@ -114,6 +113,13 @@ export class UISystem {
     this.questPanelHeight = 0;
   }
 
+  useTouchLayout() {
+    this.mobile = true;
+    this.pauseButton = {x:this.width-129,y:12,width:110,height:96};
+    this.muteButton = {x:14,y:this.height-91,width:86,height:77};
+    this.volumeSlider = {x:109,y:this.height-91,width:246,height:77};
+  }
+
   resize(width, height) {
     this.width = width;
     this.height = height;
@@ -128,6 +134,7 @@ export class UISystem {
     this.pauseButton.y = 18;
     this.muteButton.y = height - 58;
     this.volumeSlider.y = height - 58;
+    if (this.mobile) this.useTouchLayout();
   }
 
   handleHudInput(input) {
@@ -192,11 +199,11 @@ export class UISystem {
     ctx.save();
     ctx.textBaseline = "top";
 
-    drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, worldSimulationHud, nightmare, challengeTarget);
+    drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, this.mobile ? null : worldSimulationHud, nightmare, challengeTarget);
     this.hudLayout.eventY = boss ? 156 : 78;
     this.drawCompactStatsPanel({ killCount, coins });
     this.drawQuestTracker(questTracker);
-    drawArsenal(ctx, this.width, weapons, passives);
+    drawArsenal(ctx, this.width, weapons, passives, this.mobile);
     drawVitals(ctx, this, {
       hero, heroId,
       playerHealth,
@@ -226,7 +233,7 @@ export class UISystem {
     if (showPauseButton) {
       this.drawPauseButton();
     }
-    this.drawAudioControls(muted, volume);
+    if (!this.mobile) this.drawAudioControls(muted, volume);
     if (showPerfStats) {
       this.drawPerfStats({
         fps, worldWidth,
@@ -411,7 +418,7 @@ export class UISystem {
     }
 
     const activeCount = tracker.active.length;
-    const collapsedHeight = 50;
+    const collapsedHeight = this.mobile?75:50;
     const rowHeight = HUD_LAYOUT.questRowHeight;
     const expandedHeight = 30 + activeCount * rowHeight + (tracker.finished.length > 0 ? 20 + tracker.finished.length * 14 : 0) + 8;
     const panelHeight = this.questExpanded ? expandedHeight : collapsedHeight;
@@ -588,6 +595,7 @@ export class UISystem {
     ctx.font = UITheme.fonts.hud;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    if (this.mobile) ctx.font = "bold 48px Arial";
     ctx.fillText("☰", button.x + button.width / 2, button.y + button.height / 2 + 1);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
@@ -637,7 +645,7 @@ export class UISystem {
 
     ctx.fillStyle = UITheme.colors.textPrimary;
     ctx.font = UITheme.fonts.label;
-    ctx.fillText("VOL", slider.x + 12, slider.y + 13);
+    ctx.fillText("VOL", slider.x + 12, slider.y + slider.height / 2 - 7);
 
     ctx.strokeStyle = "rgba(255, 222, 161, 0.35)";
     ctx.lineWidth = 4;
@@ -666,6 +674,11 @@ export class UISystem {
 
   handleVolumeSlider(input, currentVolume, onVolumeChange) {
     const onSlider = input.isMouseOver(this.volumeSlider);
+    if (this.mobile && input.consumeUiClick(this.volumeSlider)) {
+      onVolumeChange(this.volumeFromX(input.mousePosition.x));
+      this.volumeDragging = false;
+      return;
+    }
 
     if (input.isPointerHeld()) {
       if (!this.volumeDragging && onSlider) {
@@ -701,6 +714,7 @@ export class UISystem {
     ctx.font = UITheme.fonts.hud;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    if (this.mobile) ctx.font = "34px Arial";
     ctx.fillText(muted ? "🔇" : "🔊", button.x + button.width / 2, button.y + button.height / 2 + 1);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
@@ -835,7 +849,7 @@ export class UISystem {
 
   layoutUpgradeChoiceCards(choices) {
     this.upgradeChoiceCards = draftLayout(this.width, this.height, choices.length);
-    this.redrawButtons = this.upgradeChoiceCards.map(c => ({ x:c.x+48, y:c.y+c.height+14, width:c.width-96, height:48 }));
+    this.redrawButtons = this.upgradeChoiceCards.map(c => ({ x:c.x+48, y:c.y+c.height+14, width:c.width-96, height:this.mobile?80:48 }));
   }
 
   drawWrappedText(text, x, y, maxWidth, lineHeight, maxLines = 8) {
@@ -984,130 +998,6 @@ export class UISystem {
 
   drawGameOver(summary, leaderboard, input) {
     if (summary) drawPatrolReport(this, summary, leaderboard, input);
-  }
-
-  drawLeaderboardColumn(x, y, rightEdge, leaderboard) {
-    const ctx = this.context;
-    const width = rightEdge - x;
-
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.font = UITheme.fonts.heading;
-    ctx.fillText("GLOBAL LEADERBOARD", x, y);
-
-    let rowY = y + 44;
-
-    if (!leaderboard.configured) {
-      this.gameOverSubmitButton = null;
-      ctx.fillStyle = UITheme.colors.textMuted;
-      ctx.font = UITheme.fonts.body;
-      ctx.fillText("Leaderboard not configured yet", x, rowY);
-      return;
-    }
-
-    ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.font = UITheme.fonts.label;
-    ctx.fillText("YOUR NAME", x, rowY);
-    rowY += 26;
-
-    const boxWidth = width - 160;
-    const boxHeight = 44;
-    drawPanel(ctx, x, rowY, boxWidth, boxHeight, {
-      fillStyle: UITheme.colors.buttonShadow,
-      borderColor: leaderboard.submitted ? "rgba(90, 214, 111, 0.6)" : UITheme.colors.borderSoft,
-      borderWidth: 2,
-      cornerAccent: false,
-    });
-
-    ctx.fillStyle = UITheme.colors.textPrimary;
-    ctx.font = UITheme.fonts.body;
-    const caret = Math.floor(Date.now() / 500) % 2 === 0 ? "_" : " ";
-    const nameText = (leaderboard.name ?? "").toUpperCase();
-    ctx.textBaseline = "middle";
-    ctx.fillText(`${nameText}${leaderboard.submitted ? "" : caret}`, x + 12, rowY + boxHeight / 2);
-    ctx.textBaseline = "top";
-
-    const submitButton = {
-      x: x + boxWidth + 12,
-      y: rowY,
-      width: width - boxWidth - 12,
-      height: boxHeight,
-      label: leaderboard.submitted ? "DONE" : "SUBMIT",
-    };
-    this.gameOverSubmitButton = leaderboard.submitted ? null : submitButton;
-
-    if (!leaderboard.submitted) {
-      drawThemeButton(ctx, submitButton, {
-        hovered: true,
-        fontStyle: UITheme.fonts.label,
-      });
-    } else {
-      drawPanel(ctx, submitButton.x, submitButton.y, submitButton.width, submitButton.height, {
-        fillStyle: "#3a5044",
-        borderWidth: 1,
-        cornerAccent: false,
-      });
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = UITheme.fonts.label;
-      ctx.fillStyle = UITheme.colors.accent;
-      ctx.fillText(submitButton.label, submitButton.x + submitButton.width / 2, submitButton.y + submitButton.height / 2);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-    }
-
-    rowY += boxHeight + 8;
-
-    if (leaderboard.status) {
-      ctx.fillStyle = leaderboard.statusError ? UITheme.colors.warning : UITheme.colors.success;
-      ctx.font = UITheme.fonts.bodySmall;
-      ctx.fillText(leaderboard.status, x, rowY);
-    }
-    rowY += 30;
-
-    ctx.strokeStyle = UITheme.colors.borderSoft;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, rowY);
-    ctx.lineTo(rightEdge, rowY);
-    ctx.stroke();
-    rowY += 12;
-
-    const entries = leaderboard.entries ?? [];
-
-    if (leaderboard.loading) {
-      ctx.fillStyle = UITheme.colors.textMuted;
-      ctx.font = UITheme.fonts.body;
-      ctx.fillText("Loading...", x, rowY);
-      return;
-    }
-
-    if (leaderboard.loadError) {
-      ctx.fillStyle = UITheme.colors.warning;
-      ctx.font = UITheme.fonts.body;
-      ctx.fillText("Could not load leaderboard", x, rowY);
-      return;
-    }
-
-    if (entries.length === 0) {
-      ctx.fillStyle = UITheme.colors.textMuted;
-      ctx.font = UITheme.fonts.body;
-      ctx.fillText("No scores yet. Be the first!", x, rowY);
-      return;
-    }
-
-    ctx.font = UITheme.fonts.bodySmall;
-
-    entries.slice(0, 10).forEach((entry, index) => {
-      const rank = `${index + 1}.`.padEnd(3, " ");
-      const name = String(entry.player_name ?? "Player").toUpperCase().slice(0, 12).padEnd(12, " ");
-      const time = formatTime(entry.survival_time ?? 0);
-      const line = `${rank}${name} ${time}  ${entry.kills ?? 0}k  Lv${entry.final_level ?? 1}`;
-      ctx.fillStyle = index === 0 ? UITheme.colors.accent : UITheme.colors.textSecondary;
-      ctx.fillText(line, x, rowY);
-      rowY += 30;
-    });
   }
 
 }

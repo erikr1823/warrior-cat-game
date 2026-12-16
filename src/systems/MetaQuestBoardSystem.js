@@ -3,7 +3,7 @@ import {
   META_QUEST_IDS,
   META_QUEST_PLACEHOLDER_SECTIONS,
 } from "../config/MetaQuestDefinitions.js";
-import { getRankForReputation } from "../config/ClanRankDefinitions.js";
+import { CLAN_RANKS } from "../config/ClanRankDefinitions.js";
 import { CLAN_IDS } from "../config/ClanDefinitions.js";
 
 export class MetaQuestBoardSystem {
@@ -12,10 +12,12 @@ export class MetaQuestBoardSystem {
   }
 
   hasClanRank(saveData, rankId) {
+    const rank = CLAN_RANKS.find(entry => entry.id === rankId);
+    if (!rank) return false;
     for (const clanId of CLAN_IDS) {
       const rep = saveData.clanReputation?.[clanId] ?? 0;
 
-      if (getRankForReputation(rep).id === rankId) {
+      if (rep >= rank.minReputation) {
         return true;
       }
     }
@@ -35,11 +37,11 @@ export class MetaQuestBoardSystem {
     const active = [];
     const completed = [];
 
-    for (const id of META_QUEST_IDS) {
+    for (const [order,id] of META_QUEST_IDS.entries()) {
       const definition = META_QUEST_DEFINITIONS[id];
       const done = definition.check(saveData, helpers);
       const entry = {
-        id,
+        id, order,
         name: definition.name,
         description: definition.description,
         rewardPreview: definition.rewardPreview,
@@ -48,7 +50,7 @@ export class MetaQuestBoardSystem {
         canClaim: done && !claimed.has(id),
       };
 
-      if (done) {
+      if (done || entry.claimed) {
         completed.push(entry);
       } else {
         active.push(entry);

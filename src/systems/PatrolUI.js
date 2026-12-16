@@ -1,3 +1,4 @@
+import { MIN_SURVIVAL_TIME } from "./LeaderboardSystem.js";
 import { guardianByWorld } from "../config/BiomeBosses.js";
 import { patrolImage } from "../assets/patrol/PatrolImages.js";
 import { drawMagnetCard } from "../assets/patrol/RecallMagnet.js";
@@ -100,6 +101,21 @@ export function drawVitals(ctx,ui,data) {
   const skill=ui.skillButton;
   ctx.save();
   ctx.imageSmoothingEnabled=true;
+  if(ui.mobile) {
+    ui.skillTime=hero?.remaining||0;
+    ui.skillName=odin?"Iron Oath":"Starfall";
+    ui.dash=dash;
+    plate(ctx,x-320,y-24,640,122);
+    label(ctx,"LV "+level,x-244,y+14,29,gold);
+    meter(ctx,x-165,y-4,457,33,hp/max,"#b82946","#ff8973");
+    label(ctx,Math.ceil(hp)+" / "+max,x+63,y+12,24);
+    meter(ctx,x-165,y+40,457,14,xp/goal,"#225bdd","#63ebff");
+    label(ctx,xp+" / "+goal+" XP",x-165,y+75,22,muted,"left");
+    label(ctx,"Tap to fire",x+291,y+75,22,muted,"right");
+    meter(ctx,x-286,y+43,84,9,aim,"#ffce76","#ffe297");
+    ctx.restore();
+    return;
+  }
   plate(ctx,x-410,y,820,92);
   icon(ctx,5,x-400,y+17,57);
   label(ctx,"DASH",x-295,y+33,17,gold);
@@ -129,13 +145,13 @@ export function drawVitals(ctx,ui,data) {
   ctx.restore();
 }
 
-export function drawArsenal(ctx,width,weapons,passives) {
+export function drawArsenal(ctx,width,weapons,passives,mobile=false) {
   const x=width-306;
   ctx.save();
   ctx.imageSmoothingEnabled=true;
   for (let i=0;i<weapons.length;i++) {
     const weapon=weapons[i], route=routeFor({weaponId:weapon.id});
-    const y=70+i*57;
+    const y=(mobile?120:70)+i*57;
     const color=route?.color ?? gold;
     plate(ctx,x,y,288,52,"#8c785c","#0e0c19d4",6);
     icon(ctx,route?.art ?? iconFor(weapon),x+6,y+3,46);
@@ -204,11 +220,12 @@ export function drawDraft(ctx,ui,choices,input,category,rank,accent,redraw) {
     if (redraw) {
       const b=ui.redrawButtons[i], hot=input?.isMouseOver(b);
       plate(ctx,b.x,b.y,b.width,b.height,hot?ivory:"#907347",hot?"#512b24":"#241d2a");
-      label(ctx,"Keep this  ·  Redraw others",mid,b.y+24,19,hot?ivory:gold);
+      label(ctx,"Keep this  ·  Redraw others",mid,b.y+b.height/2,ui.mobile?23:19,hot?ivory:gold);
     }
   });
   const keys=choices.map((_,i)=>i+1).join(" / ");
-  label(ctx,"Select with "+keys+"     ·     "+(redraw?"Hover + R to keep a card and redraw once per biome":"Redraw returns next biome"),center,y+412,20,muted);
+  if(ui.mobile)label(ctx,"Tap a card to equip it",center,y+456,25,muted);
+  else label(ctx,"Select with "+keys+"     ·     "+(redraw?"Hover + R to keep a card and redraw once per biome":"Redraw returns next biome"),center,y+412,20,muted);
   ctx.restore();
 }
 
@@ -406,8 +423,8 @@ export function drawEncounter(ui,items,input,options) {
   });
   let skip=null;
   if (leave) {
-    skip={x:cx-200,y:cy+360,width:400,height:68};
-    action(ctx,skip,leave+"   ·   Space",input);
+    skip={x:cx-200,y:cy+360,width:400,height:ui.mobile?88:68};
+    action(ctx,skip,ui.mobile?leave:leave+"   ·   Space",input);
   } else if(items.length) label(ctx,"Choose a response",cx,cy+385,22,gold);
   ctx.restore();
   return {cards,skip};
@@ -441,8 +458,8 @@ export function drawTreasure(ui,bundle,animation,config,input) {
     label(ctx,reward.headline,cx,y+482,26,accent,"center",false,w-70);
     paragraph(ctx,reward.description,cx,y+533,w-100,24,5);
     if(t>=config.revealDelay+0.12) {
-      ui.chestContinueButton={x:cx-230,y:y+695,width:460,height:68};
-      action(ctx,ui.chestContinueButton,(i+1<rewards.length?"Take & reveal next":"Collect reward")+"   ·   Space",input,true);
+      ui.chestContinueButton={x:cx-230,y:y+695,width:460,height:ui.mobile?86:68};
+      action(ctx,ui.chestContinueButton,(i+1<rewards.length?"Take & reveal next":"Collect reward")+(ui.mobile?"":"   ·   Space"),input,true);
     }
   } else label(ctx,shake?"Opening the chest…":"Treasure found",cx,cy+115,43,ivory,"center",true);
   ctx.restore();
@@ -456,6 +473,41 @@ function reportButton(ctx, input, x, y, w, text, primary = false) {
   if (primary) plate(ctx,x+6,y+6,w-12,64,"#ef935375","#0000",7);
   label(ctx,text,x+w/2,y+38,28,hover || primary ? ivory : gold,"center",true,w-28);
   return button;
+}
+
+// The report starts with personal records. Reading the online board and
+// sending a score are two separate actions, both initiated by the player.
+function normalRecord(ui,summary,view,input) {
+  const ctx=ui.context,x=1340;
+  const online=view.online && !view.loadError;
+  label(ctx,online?"Global leaders":"Normal   /   Personal bests",x,375,32,gold,"center",true);
+  const entries=online?view.entries:view.personal;
+  if(view.loading) label(ctx,"Checking global scores…",x,525,26,muted);
+  else if(!entries.length) label(ctx,online?"No submissions yet":"No ranked runs yet",x,525,26,muted);
+  else entries.slice(0,4).forEach((row,i)=>{
+    const y=448+i*50;
+    ctx.fillStyle=i%2?"#221927":"#332332";ctx.fillRect(1090,y-22,500,44);
+    label(ctx,i+1,1115,y,22,gold);
+    label(ctx,row.player_name,1148,y,24,ivory,"left",true,166);
+    label(ctx,formatTime(row.survival_time),1400,y,24,gold,"right");
+    label(ctx,row.kills+" kills",1568,y,22,muted,"right",false,145);
+  });
+  if(view.loading)return;
+  if(!online) {
+    const hint=summary.debugRun?"Test runs are unranked":view.loadError?"Global board offline":!view.configured?
+      "Global board unavailable":summary.survivalTime<MIN_SURVIVAL_TIME?"Survive "+MIN_SURVIVAL_TIME+" seconds to submit a score":"Share this run with other players";
+    label(ctx,hint,x,676,23,view.loadError?"#ffa291":muted);
+    if(view.configured && summary.survivalTime>=MIN_SURVIVAL_TIME)
+      ui.globalButton=reportButton(ctx,input,1113,731,454,view.loadError?"Retry connection":"View global scores");
+    return;
+  }
+  label(ctx,view.status || (ui.mobile?"Tap to edit your public name":"Enter your public name to submit"),x,675,24,view.statusError?"#ffa291":muted);
+  if(view.submitted)return;
+  ui.nameButton={x:1094,y:730,width:276,height:76};
+  plate(ctx,1094,730,276,76,input.isMouseOver(ui.nameButton)?gold:"#886044","#100c16");
+  const caret=Math.floor(performance.now()/500)%2?"":"_";
+  label(ctx,(view.name||"Player")+caret,1232,768,25,ivory,"center",false,250);
+  ui.gameOverSubmitButton=reportButton(ctx,input,1390,730,205,view.submitting?"Sending…":"Submit",true);
 }
 
 function nightmareRecord(ui, summary, input) {
@@ -534,13 +586,15 @@ export function drawPatrolReport(ui, summary, leaderboard, input) {
   ctx.fillRect(1060,354,2,456);
   ui.challengeButton = null;
   ui.gameOverSubmitButton = null;
+  ui.globalButton = null;
+  ui.nameButton = null;
   if (night) nightmareRecord(ui,summary,input);
-  else ui.drawLeaderboardColumn(1100,346,1600,leaderboard);
+  else normalRecord(ui,summary,leaderboard,input);
 
   ui.gameOverDenButton = reportButton(ctx,input,320,853,410,"Warrior\u2019s Den");
   ui.gameOverRestartButton = reportButton(ctx,input,755,853,410,night ? "Retry Nightmare" : "New patrol",true);
   ui.gameOverMainMenuButton = reportButton(ctx,input,1190,853,410,"Main menu");
-  const hint = night ? "Records stay on this device. Challenge links share only your time."
+  const hint = summary.debugRun ? "Test runs do not count toward records." : night ? "Records stay on this device. Challenge links share only your time."
     : "Only submitted scores appear on the global leaderboard.";
   label(ctx,hint,cx,967,20,muted);
   ctx.restore();

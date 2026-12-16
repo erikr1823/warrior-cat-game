@@ -1,15 +1,12 @@
+import { baseSheet, wornPet } from "./patrol/PetSkins.js";
 import { heroFrame } from "./patrol/HeroAtlas.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getSpriteCache } from "./ProceduralSprites.js";
 
 // Share loaded hero sheets and their cut frames across restarts. Start both
 // downloads in the menu, so switching heroes doesn't flash the placeholder.
-const paintedSheets = new Map();
 for (const config of Object.values(GameConfig.player.spriteSets)) {
-  if (!config.painted) continue;
-  const sheet = new Image();
-  sheet.src = config.sheet;
-  paintedSheets.set(config.sheet, sheet);
+  if (config.painted) baseSheet(config.heroId);
 }
 
 function resolveSpriteSetKey(spriteSetKey) {
@@ -25,7 +22,7 @@ function resolveSpriteSetKey(spriteSetKey) {
 }
 
 function loadSheetSpriteSet(spriteSetKey, spriteConfig, procedural) {
-  const sheet = paintedSheets.get(spriteConfig.sheet) ?? new Image();
+  const sheet = spriteConfig.painted ? baseSheet(spriteConfig.heroId) : new Image();
   if (!sheet.src) sheet.src = spriteConfig.sheet;
   const preview = spriteConfig.preview===spriteConfig.sheet ? sheet : new Image();
   if (spriteConfig.preview && preview!==sheet) preview.src=spriteConfig.preview;
@@ -39,7 +36,8 @@ function loadSheetSpriteSet(spriteSetKey, spriteConfig, procedural) {
     const col = frameIndex % spriteConfig.framesPerDirection;
 
     if (spriteConfig.painted) {
-      return heroFrame(sheet, spriteConfig, facing, row, col);
+      const skin = wornPet(spriteConfig.heroId)?.skin;
+      return heroFrame(skin ?? sheet, spriteConfig, facing, row, col);
     }
     return {
       image: sheet,
@@ -52,7 +50,7 @@ function loadSheetSpriteSet(spriteSetKey, spriteConfig, procedural) {
 
   return {
     key: spriteSetKey,
-    name: spriteConfig.name,
+    name: wornPet(spriteConfig.heroId)?.name ?? spriteConfig.name,
     frameCount: spriteConfig.framesPerDirection,
     frameWidth: spriteConfig.frameWidth,
     frameHeight: spriteConfig.frameHeight,

@@ -54,6 +54,7 @@ export class PauseMenuSystem {
       return null;
     }
 
+    this.mobile = input.isTouchEnabled();
     this.mainButtons = this.buildMainButtons();
     const clicked = input.consumeClick();
 
@@ -91,6 +92,7 @@ export class PauseMenuSystem {
       return;
     }
 
+    this.mobile = input.isTouchEnabled();
     this.drawMainMenu(input);
     ctx.restore();
   }
@@ -130,15 +132,15 @@ export class PauseMenuSystem {
 
     ctx.font = UITheme.fonts.bodySmall;
     ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText("ESC / P = resume   ·   click an option", centerX, panelY + panelHeight - 42);
+    if (!input.isTouchEnabled()) ctx.fillText("ESC / P = resume   ·   click an option", centerX, panelY + panelHeight - 42);
   }
 
   buildMainButtons() {
     const centerX = this.width / 2;
     const buttonWidth = 520;
-    const buttonHeight = 62;
+    const buttonHeight = this.mobile?80:62;
     const startY = 350;
-    const gap = 13;
+    const gap = this.mobile?7:13;
     const labels = [
       { id: "resume", label: "RESUME PATROL" },
       { id: "bureau", label: "ARCHIVE BUREAU" },
@@ -313,7 +315,7 @@ export class PauseMenuSystem {
     ctx.textAlign = "center";
     ctx.font = UITheme.fonts.bodySmall;
     ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText("ESC / SPACE = back", centerX, panelY + panelHeight - 28);
+    if (!input.isTouchEnabled()) ctx.fillText("ESC / SPACE = back", centerX, panelY + panelHeight - 28);
   }
 
   buildCharInfo(game) {
