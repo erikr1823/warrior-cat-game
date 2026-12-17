@@ -13,7 +13,7 @@ const palettes={
   royalArchive:["#2d1530","#ffdc90"],plagueVault:["#161e28","#d6f687"],
   frostBarrow:["#112240","#aeeaff"],boneCrypt:["#210f2a","#ff7994"]
 };
-function glow(c,x,y,r,color,opacity){
+export function glow(c,x,y,r,color,opacity){
   let img=lights.get(color);
   if(!img){
     img=document.createElement("canvas");img.width=img.height=128;

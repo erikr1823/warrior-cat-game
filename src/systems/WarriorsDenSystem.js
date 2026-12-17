@@ -171,6 +171,7 @@ export class WarriorsDenSystem {
     }
 
     if (this.activeTab === "overview") {
+      if(input.consumeUiClick(this.layout.spellcraft)||input.wasKeyJustPressed("KeyC"))return "spellcraft";
       if (input.consumeUiClick(this.layout.expedition)) {
         this.openPanel("expedition");
         return "tab";

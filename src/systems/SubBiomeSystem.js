@@ -132,7 +132,12 @@ export class SubBiomeSystem {
     };
   }
 
+  get underground(){
+    return this.definition?.id==="undercroft"&&this.phase!=="fadeOut"&&this.phase!=="fadeInExit";
+  }
+
   enterArena(game) {
+    if(this.definition.id==="undercroft")game.combat.craft.clear();
     const config = this.getConfig();
 
     GameConfig.world.wrapWorld = false;
@@ -247,6 +252,10 @@ export class SubBiomeSystem {
       }
 
       boostEliteStats(enemy, boost);
+      if(this.definition.id==="undercroft"){
+        enemy.worldId="boneCrypt";
+        enemy.renderSize=Math.max(119,enemy.renderSize);
+      }
       enemy.subBiomeTag = SUB_BIOME_TAG;
       enemy.poiCombatTag = this.combatTag;
       game.enemies.push(enemy);
@@ -421,6 +430,14 @@ export class SubBiomeSystem {
       }
       game.feedback.audio.play("sanctuaryBell");
     }
+    if(this.definition.id==="undercroft"){
+      this.portalDelay=.9;
+      this.expired=timedOut;
+      this.rewardGranted=!timedOut;
+      this.swift=!timedOut&&this.elapsed<=15;
+      this.rewardSummary=timedOut?"Time ran out. Return to the surface.":this.definition.rewardSummary;
+      return;
+    }
     if (!this.rewardGranted) {
       this.rewardGranted = true;
       this.rewardSummary = this.rewardSystem.grant(
@@ -458,6 +475,7 @@ export class SubBiomeSystem {
   }
 
   restoreOverworld(game) {
+    if(this.definition?.id==="undercroft")game.combat.craft.clear();
     const stash = this.stash;
 
     if (!stash) {
@@ -492,7 +510,14 @@ export class SubBiomeSystem {
     const summary = this.rewardSummary ?? this.definition?.rewardSummary ?? "Sub-biome cleared";
     const poi = this.poiInstance;
 
-    if (poi && game.poiSystem) {
+    if(poi?.adventure){
+      const ad=game.combat.adventure;
+      if(this.rewardGranted){
+        ad.site.swift=this.swift;
+        ad.finish(game);
+      }else ad.site.done=true;
+      game.player.invincibilityTime=Math.max(1.5,game.player.invincibilityTime);
+    }else if (poi && game.poiSystem) {
       if(this.expired){
         // Retire the marker without crediting a successful journal entry.
         poi.completed=true;poi.despawnTimer=1.2;

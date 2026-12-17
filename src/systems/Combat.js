@@ -1,3 +1,5 @@
+import { Adventure } from "./Adventure.js";
+import { Spellcraft } from "./Spellcraft.js";
 import { Crossroads } from "./Crossroads.js";
 import { LegendaryForms } from "./LegendaryForms.js";
 import { Hunt } from "./Hunt.js";
@@ -59,6 +61,8 @@ export class Combat {
   constructor(g){
     this.hunt=new Hunt();
     this.legend=new LegendaryForms();
+    this.craft=new Spellcraft();
+    this.adventure=new Adventure();
     if(!g.expedition&&!g.campaign)this.roads=new Crossroads();
     this.starter=g.weaponSystem.weapons.keys().next().value;
     this.style=styles[this.starter];
@@ -140,6 +144,7 @@ export class Combat {
   }
 
   impact(g,e,impact){
+    if(this.craft.spell&&(!g.subBiomeSystem.stash||g.subBiomeSystem.underground))this.craft.request("hit",e);
     const bit=elements[impact];
     if(!bit||this.resolving||g.subBiomeSystem.stash)return;
     let mark=this.marks.get(e);
@@ -162,7 +167,12 @@ export class Combat {
     this.schedule("reaction",e.position,0,{pair,a:angle(g.player.position,e.position)});
   }
   kill(g,e,impact){
-    if(g.subBiomeSystem.stash)return;
+    if(g.subBiomeSystem.stash){
+      if(g.subBiomeSystem.underground)this.craft.request("kill",e);
+      return;
+    }
+    if(e.order)this.adventure.fallen(g,e);
+    if(this.craft.spell)this.craft.request("kill",e);
     this.hunt.harvest(g);
     this.roads?.kill(g,e);
     if(e.guardian)this.legend.fall(g,e);
@@ -331,6 +341,8 @@ export class Combat {
       this.travel=null;
       this.hunt.resetField(g);
       this.legend.clearField();
+      this.adventure.reset();
+      this.craft.clear();
       this.marks=new WeakMap();
     }
     if(this.pose&&(this.pose.age+=dt)>=this.pose.life)this.pose=null;
@@ -348,6 +360,7 @@ export class Combat {
       this.travel=null;
       this.strike(g,p,dash);
       this.legend.dash(g,p,dash);
+      this.craft.request("dash");
       if(this.relics.has("echo"))this.schedule("double",dash,.24,{...dash,damage:dash.damage*.65});
       if(this.dashes%3===0&&this.relics.has("comet")){
         this.fx("ember",p,"#ff8966",175);
@@ -359,7 +372,12 @@ export class Combat {
     this.hunt.update(g,dt,from,skill);
     if(g.player.isDead)return;
     this.roads?.update(g,dt);
+    this.adventure.update(g,dt,from);
     this.legend.update(g,dt);
+    if(this.craft.spell){
+      if(skill)this.craft.request("skill");
+      this.craft.update(g,dt);
+    }
     // Process only the entries present at frame start. A kill or hit may queue more.
     for(let i=this.pending.length-1;i>=0;i--){
       if(this.pending[i].at>this.clock)continue;

@@ -126,6 +126,11 @@ function applyStatusDamage(game, enemy, amount, impact) {
 }
 
 function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
+  // A raised soldier has already paid out its kill, loot and mastery credit.
+  if(enemy.order?.ghost){
+    game.feedback.onEnemyDeath(enemy,{impact,isCrit,direction:hitDirection});
+    return true;
+  }
   game.expedition?.reward(game,enemy);
   game.combat?.kill(game,enemy,impact);
   game.awakening?.kill(game,enemy);

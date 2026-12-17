@@ -9,6 +9,16 @@
 import { getWorldDefinition } from "./WorldDefinitions.js";
 
 export const SUB_BIOME_DEFINITIONS = {
+  undercroft: {
+    id:"undercroft",name:"The Undercroft",baseWorldId:"boneCrypt",
+    objective:"Silence two undead waves. Clear in 15s for +4 coins.",
+    objectiveComplete:"The crypt falls quiet",
+    objectiveType:"combatWaves",timeLimit:38,
+    combat:{waves:[{count:4,eliteBoost:1.08,delay:0},{count:5,eliteBoost:1.28,delay:1.3}],spawnRadius:307},
+    transitionFill:"#0c151d",ambientOverlay:"#2addb51c",fogColor:"#09162945",
+    tintColor:"#23595030",ambience:"starClan",rewardProfile:"undercroft",
+    rewardSummary:"Leave through the portal to claim your reward"
+  },
   moonstoneCave: {
     id: "moonstoneCave",
     name: "Moonstone Cave",

@@ -1,3 +1,4 @@
+import { PawOfFame } from "./PawOfFame.js";
 import { painting } from "./Legend.js";
 import { District,drawDoor,visitTavern } from "./District.js";
 import { fittedPose } from "./Armory.js";
@@ -101,9 +102,11 @@ class Visitors {
 
 export class TownSquare {
   visitors=new Visitors();
+  tribute=new PawOfFame();
   time=0;
   enter(game,fresh=false) {
     this.district=null;
+    this.tribute.prepare();
     this.projectArt=loadTownArt();
     this.welcome=fresh ? game.saveData.kingdom.unseen[0] : null;
     this.welcomeTime=0;
@@ -128,11 +131,11 @@ export class TownSquare {
     const friend=id==="odin"?"bramblepaw":"odin";
     const rescued=game.rescuedCatSystem.getDisplayEntries(game.saveData)
       .filter(c=>c.unlocked && c.id!=="bramblepaw" && c.id!==id);
-    const places={reedwhisker:[1190,865],nightshade:[1165,549],swiftcloud:[678,861],mistleaf:[723,550]};
+    const places={reedwhisker:[1190,865],nightshade:[1165,549],swiftcloud:[731,861],mistleaf:[723,550]};
     this.sparePlace=places[id];
     this.locals=[
       resident(friend,682,677,54,null,"lead"),
-      resident("bramblepaw",396,760,0,"Market keeper","merchantStall"),
+      resident("bramblepaw",357,760,0,"Market keeper","merchantStall"),
       resident("bramblepaw",1395,555,0,"Clan envoy","clans"),
       ...rescued.map(cat=>resident(cat.id,...(places[cat.id]??[1180,828]),0,cat.name,"clanMembers")),
     ];
@@ -201,8 +204,14 @@ export class TownSquare {
   update(input,game,dt) {
     if(!this.hero)this.enter(game,true);
     const hero=this.hero;
+    if(this.tribute.visible){
+      this.tribute.update(input,dt);
+      return null;
+    }
     if(this.district){
-      if(this.district.update(input,game,dt)==="close")this.district=null;
+      const action=this.district.update(input,game,dt);
+      if(action==="close")this.district=null;
+      if(action==="tribute")this.tribute.open(input);
       return null;
     }
     if(visitTavern(input)){
@@ -226,6 +235,12 @@ export class TownSquare {
     for(const pet of this.locals)if(input.consumeUiClick(this.hit(pet))) {
       if (pet.squad){this.lead(pet,game);return null;}
       return pet.action;
+    }
+    if(this.tribute.selected(input)){
+      this.destination=null;
+      hero.moving=false;
+      this.tribute.open(input);
+      return null;
     }
     const town=game.saveData.kingdom;
     if(town.restored.includes("ironmane") && input.consumeUiClick(rect(881,0,158,103))){
@@ -268,7 +283,7 @@ export class TownSquare {
         // The merchant and envoy walk to neighbouring stalls, then pause.
         const phase=(this.time*.057+pet.keeper*.42)%1;
         const walk=Math.max(0,Math.min(1,1.6*Math.sin(phase*Math.PI)-.3));
-        const dx=pet.keeper?65:52,dy=pet.keeper?175:-204;
+        const dx=pet.keeper?65:23,dy=pet.keeper?175:-204;
         pet.moving=walk>0&&walk<1;
         pet.x=pet.homeX+dx*walk;
         pet.y=pet.homeY+dy*walk;
@@ -335,6 +350,7 @@ export class TownSquare {
     ctx.restore();
   }
   draw(ctx,input,game){
+    if(this.tribute.visible)return this.tribute.draw(ctx,input,this.animated,!!this.district);
     if(this.district)return this.district.draw(ctx,input,game);
     ctx.fillStyle="#100e18";ctx.fillRect(0,0,1920,1080);
     if(!this.art?.complete || !this.art.naturalWidth){
@@ -379,6 +395,7 @@ export class TownSquare {
       light.addColorStop(0,night?"#ffeda2ce":"#fff5a657");light.addColorStop(.36,night?"#ff88254d":"#ff9c2119");light.addColorStop(1,"#ff9c2100");
       ctx.fillStyle=light;ctx.fillRect(x-r,y-r,2*r,2*r);
     }
+    this.tribute.drawTown(ctx,input,t);
     if(this.destination){
       ctx.strokeStyle="#fff4a8";ctx.lineWidth=3;
       ctx.beginPath();ctx.ellipse(this.destination.x,this.destination.y,21+Math.sin(t*10)*6,9,0,0,Math.PI*2);ctx.stroke();

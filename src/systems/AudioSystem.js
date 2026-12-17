@@ -64,7 +64,7 @@ export class AudioSystem {
     const now = performance.now();
     const step = Math.min(0.12, Math.max(0, (now - this.lastMix) / 1000));
     this.lastMix = now;
-    const home = state === "menu" || state === "warriorsDen" || state === "shop" || state === "gameOver";
+    const home = (state==="spellcraft"&&!game.spellTable?.inRun) || state === "menu" || state === "warriorsDen" || state === "shop" || state === "gameOver";
     const world = game?.cachedRenderWorld?.id ?? game?.worldMap?.activeWorldId;
     const floor = home ? "menu" : SCORE[world] ?? "hope";
     let key = !home && game?.enemies.some(e => e.isBoss && !e.isDead) ? "boss" : floor;
@@ -148,6 +148,12 @@ export class AudioSystem {
       riposte: () => this.playArpeggio([523,784,1047],.047,.076),
       shatter: () => this.playArpeggio([1318,988,659],.035,.048),
       finisher: () => this.playSweep(195,42,.32,"triangle",.14),
+      runeCast: () => {
+        const base=[330,622,494,220][options.index];
+        this.playSweep(base*.6,base*2,.18,"triangle",.05);
+        this.playArpeggio([base,base*1.5,base*2],.057,.045);
+      },
+      runeImpact: () => this.playSweep([230,875,465,145][options.index],65,.23,"triangle",.083),
       crossroads: () => this.playArpeggio([220,330,440,554,659],.088,.073),
       ascend: () => {
         this.playSweep(90,440,.38,"triangle",.105);

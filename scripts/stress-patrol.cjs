@@ -50,6 +50,7 @@ async function benchmark() {
         g.weaponSystem.levelUpWeapon("orbitingBlade");
         g.weaponSystem.levelUpWeapon("lightningMark");
         g.combat.legend.take(g,{id:"wire"});
+        g.combat.craft.bind(["ember","hit","echo"],true);
         if(!g.combat.legend.form)throw Error("Missing legendary form");
       }
       g.feedback.audio.setMuted(true);
@@ -72,6 +73,14 @@ async function benchmark() {
         boss.spawnTime=0;
       }
       spawner.bossDirector.announcement=null;
+      if(combat){
+        const {Warband}=await import("/src/systems/Warband.js");
+        const ad=g.combat.adventure;
+        ad.age=5;ad.update(g,.016);
+        ad.band=new Warband(g,{x:411,y:50},"keep");
+        if(!ad.site||ad.band.troops.length<6)throw Error("Missing encounter or squad");
+        for(const e of ad.band.troops)e.health=e.maxHealth=2000;
+      }
       const particles=g.feedback.particles;
       for(let j=0;j<239;j++) {
         const a=j*2.39996, r=.21+.77*Math.sqrt(j/239);
@@ -141,7 +150,7 @@ async function benchmark() {
       intervals.sort((a,b)=>a-b);
       return {
         companions:g.expedition?.pets.map(m=>({role:m.key,casts:m.casts,hits:m.hits})),
-        combat:combat?{dashes:g.combat.dashes,combos:g.combat.combos,legend:g.combat.legend.casts}:undefined,
+        combat:combat?{formation:g.combat.adventure.band?.troops.length,dashes:g.combat.dashes,combos:g.combat.combos,legend:g.combat.legend.casts,spells:g.combat.craft.casts}:undefined,
         frames:intervals.length, minEnemies, minParticles, framesByWorldWidth:sizes,
         fps:+(intervals.length*1000/intervals.reduce((a,b)=>a+b)).toFixed(2),
         p95ms:+intervals[Math.floor(intervals.length*.95)].toFixed(2),
@@ -150,6 +159,7 @@ async function benchmark() {
     },{squad:expedition,front,combat});
     console.log(result);
     if(expedition)assert.ok(result.companions.length===1 && result.companions.every(m=>m.hits>0));
+    if(combat)assert.ok(result.combat.spells>0,"Custom spell never cast");
     if(combat)assert.ok(result.combat.legend>0,"Legendary attack never fired");
     assert.deepEqual(errors,[]);
     assert.ok(result.minEnemies>=240);

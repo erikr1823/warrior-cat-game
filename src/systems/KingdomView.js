@@ -54,7 +54,7 @@ export function townProjects(town) {
   if(owns("vesper"))add("vesper",1414,511,243);
   if(owns("akhru"))add("akhru",628,360,164);
   if(owns("mourningWing"))add("mourningWing",759,414,158);
-  if(owns("caldera"))add("caldera",405,1017,214);
+  if(owns("caldera"))add("caldera",115,491,204);
   if(owns("lexara"))add("lexara",1161,414,158);
   if(owns("blighttail"))add("blighttail",1484,977,188);
   if(owns("rimehide")) {

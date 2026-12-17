@@ -1,5 +1,9 @@
 # Warrior Pets
 
+## Paw of Fame
+
+In Town Square, tap Queen Reese’s golden statue by the merchant or press **R**. You can also enter through **Tavern → Memorial → Paw of Fame**. Tap **Light a candle** or press Enter. A local copy with the optional private photograph shows the framed portrait instead. Tap it to enlarge it. Use Back or Escape to return. This tribute is always open and independent of guardian unlocks.
+
 ## Start a patrol
 
 Run `npm start` from this directory and open [the local game](http://localhost:8765/). Hard refresh any older tab with Ctrl+F5. Use the same browser and local address as your previous save.
@@ -625,3 +629,32 @@ In these modes, the campaign and offline expeditions, collect two different weap
 | Dawn Bolt and Stormcall | Aurora Lance | Dawn Bolt fires a piercing beam. |
 
 Run `node scripts/check-roads.cjs` against the local server with Playwright installed. Set `COOP_TEST_ORIGIN` to select a different local port. Set `ROAD_PREVIEW=1` to save screenshots in the working directory.
+
+## Spellcraft
+
+Open Spellcraft beside Pet Workshop in the Warriors’ Den. Pick an element, a trigger and a modifier. Try Frost, On dash and Vortex to pull enemies together and slow them when your dash ends. Tap the arena to replay the cast. Save spellbook keeps all three pages on this device and opens your selected page first. Back discards edits.
+
+In solo Patrol, Nightmare, Campaign or an offline Expedition, open Spellcraft at a normal level-up from level 5 onward. Learning a spell spends that choice and lasts for the rest of the run. You can experiment here without changing your saved pages. Back returns to your original cards. One spell can be active per run. It fires automatically when its trigger occurs and the cooldown is ready. The first kill from each cast can call one spirit wolf if another enemy is nearby.
+
+On a keyboard, press C in the Den or at an eligible level-up. Use arrows to pick runes, 1–3 for pages, Space to test, Enter to confirm and Esc to return.
+
+With the game served locally and Playwright installed, run `node scripts/check-spellcraft.cjs` to exercise all 64 combinations and the touch flow. Set `COOP_TEST_ORIGIN` to change the local server address.
+
+## Field adventures and forbidden runes
+
+Solo Patrol, Nightmare, Campaign and offline Expeditions offer an optional encounter in each region. Follow the arrow on the left. During a guardian battle the side objective yields to the boss. Leaving for the next region retires the old encounter.
+
+| Location | Objective | Bonus of four coins |
+| --- | --- | --- |
+| The Silent Ward | Touch both gold bells in order | Reach the second bell within six seconds |
+| Shardfall Bridge | Touch the first flame, then reach the far bank. The collapsing span explodes in sections. You can go around. | Cross directly in under 1.65 seconds |
+| Whispering Graves | Dash through both seals and use Descend. Defeat both waves within 38 seconds and return through the center. | Clear the Undercroft within 15 seconds |
+| The Ember Keep | Defeat the crowned captain | Kill the captain before any of the squad |
+
+The first completed adventure banks a forbidden rune. Later clears grant six coins each. With a crafted spell equipped, tap **Evolve spell** or press C outside a boss fight. Test the evolved spell, optionally change one rune, then seal it. Changing another row restores your previous swap. Gold underlines mark the original recipe. Back keeps your rune. Each evolution lasts for one run and leaves saved pages unchanged.
+
+Fire gains a line of blue dragonfire, Frost plants exploding crystals, Storm calls three more strikes and Shadow summons a twin of the current pet. The original trigger, cooldown and one-wolf limit still apply.
+
+A gold line connects a protected archer to its guard. Flank the guard to bypass protection. Sidestep the assassins’ red warning lines and kill a green-marked necromancer before its channel ends. Slaying the crowned captain breaks the shield line and interrupts the volley. Raised enemies give no repeat kill credit or loot.
+
+With the same local server and Playwright setup, run `node scripts/check-adventure.cjs`. Set `ADVENTURE_PREVIEW=1` to capture the touch flow.

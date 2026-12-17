@@ -201,6 +201,7 @@ hearth.src = new URL(openingArt("../assets/patrol/hearth.webp"),import.meta.url)
 function homeLayout(layout) {
   layout.backButton = rect(94,54,166,65);
   layout.expedition = rect(1052,915,664,112);
+  layout.spellcraft=rect(790,39,368,96);
   layout.armory=rect(265,39,183,96);
   layout.workshop = rect(454,54,316,65);
   layout.start = rect(108,704,662,102);
@@ -320,6 +321,9 @@ function drawHearth(ctx,input,game,layout) {
     text(ctx,item.name,item.x+item.width/2,884,30,input.isMouseOver(item)?white:gold,"center",true);
   }
   ctx.fillStyle="#856448";ctx.fillRect(438,866,2,36);
+  const castHot=input.isMouseOver(layout.spellcraft);
+  frame(ctx,layout.spellcraft,castHot?"#413052":"#241b37","#bc98e3",17);
+  text(ctx,"✦   Spellcraft   ›",974,87,36,"#f2deff","center",true);
 }
 
 export function drawHall(ctx,input,game,den,currencies) {

@@ -25,6 +25,7 @@ export class TouchControls {
   reset(){
     this.stick=null;
     this.pointer=null;
+    this.fieldButton=null;
     for(const b of this.buttons)b.id=null;
   }
   setState(state){
@@ -47,7 +48,9 @@ export class TouchControls {
         input.justPressedKeys.add(button.code);
         return;
       }
-      if(!this.stick && point.x<this.width*.42 && point.y>this.height*.45){
+      const b=this.fieldButton;
+      const fieldTap=b&&point.x>=b.x&&point.x<=b.x+b.width&&point.y>=b.y&&point.y<=b.y+b.height;
+      if(!fieldTap && !this.stick && point.x<this.width*.42 && point.y>this.height*.45){
         this.stick={id,x:point.x,y:point.y,dx:0,dy:0,vector:{x:0,y:0}};
         return;
       }

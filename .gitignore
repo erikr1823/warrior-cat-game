@@ -3,3 +3,6 @@ Thumbs.db
 test-out.txt
 *.log
 node_modules/
+
+# Local-only family photo for the Paw of Fame
+/src/assets/patrol/queen-reeses.jpg

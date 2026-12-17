@@ -43,19 +43,28 @@ async function run(){
       const {guardians}=await import("/src/config/BiomeBosses.js");
       const director=game.spawner.getBossDirector();
       function clear(i){
-        game.survivalTime=i*60+4;
+        game.survivalTime+=4;
         const enemy=director.spawnBoss(game);
         if(enemy?.type!==guardians[i].id)throw Error("Unexpected guardian "+i);
+        game.entrance=null;
         damageEnemy(game,enemy,100000);
         if(!enemy.isDead)throw Error("Guardian survived");
       }
-      game.debugRun=true;clear(1);game.debugRun=false;
+      game.debugRun=true;clear(0);game.debugRun=false;
+      const roads=game.combat.roads;
+      roads.reset(game);
       if(game.saveSystem.load().kingdom.restored.length)throw Error("Debug credit");
       for(let i=0;i<guardians.length;i++){
         clear(i);
         const saved=game.saveSystem.load().kingdom;
         if(saved.restored.length!==i+1 || !saved.restored.includes(guardians[i].id))throw Error("Missing credit "+i);
         if(!director.announcement.text.includes("RESTORED"))throw Error("Missing announcement");
+        // Biome time stops at the exit until the player chooses a destination.
+        game.survivalTime+=3;
+        if(!roads.open(game))throw Error("Missing crossroads "+i);
+        roads.selected=roads.options.findIndex(o=>o.chapter.index===(i+1)%guardians.length);
+        if(roads.selected<0)throw Error("Missing route after "+i);
+        roads.travel(game);
       }
       clear(0);
       game.endRun();

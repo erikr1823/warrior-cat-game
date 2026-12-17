@@ -1,3 +1,4 @@
+import { spellBook } from "../config/SpellRunes.js";
 import { normalizeHearth } from "./Hearth.js";
 import { normalizeArmory } from "./Armory.js";
 import { normalizeJourney } from "../config/ShatteredKingdom.js";
@@ -57,6 +58,7 @@ export function createDefaultSaveData() {
     beacons: normalizeBeacons(),
     selectedCharacter: DEFAULT_CHARACTER_ID,
     startingWeapon: STARTER_WEAPON_ID,
+    spellBook: spellBook(),
     metaUpgrades: createDefaultMetaUpgrades(),
     settings: {
       muted: false,
@@ -136,6 +138,7 @@ function normalizeSaveData(saveData) {
     totalCoins: Number.isFinite(saveData?.totalCoins) ? Math.max(0, saveData.totalCoins) : 0,
     startingWeapon: getAllWeaponIds().includes(saveData?.startingWeapon) ? saveData.startingWeapon : STARTER_WEAPON_ID,
     nightmareBest: normalizeNightmareBest(saveData?.nightmareBest),
+    spellBook: spellBook(saveData?.spellBook),
     bonds: normalizeBonds(saveData?.bonds),
     heroMastery: normalizeMastery(saveData?.heroMastery),
     armory: normalizeArmory(saveData?.armory),

@@ -228,7 +228,7 @@ export class UISystem {
     }
 
     if(subBiomeHud?.grove)drawGroveHud(ctx,this.width,subBiomeHud);
-    else if (subBiomeHud) {
+    else if (subBiomeHud && !subBiomeHud.underground) {
       this.drawSubBiomeHud(subBiomeHud);
     }
     if (showPauseButton) {

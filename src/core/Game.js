@@ -1,3 +1,6 @@
+import { drawCrypt, cryptHud, drawAdventure, drawRanks, adventureHud } from "../systems/AdventureArt.js";
+import { SpellTable, drawOffer } from "../systems/SpellTable.js";
+import { drawSpell, spellMeter } from "../systems/SpellArt.js";
 import { Combat } from "../systems/Combat.js";
 import { finishVisit } from "../systems/Hearth.js";
 import { beginAwakening } from "../systems/Awakening.js";
@@ -248,6 +251,8 @@ export class Game {
 
       if (this.pendingPatrol) {
         this.pendingPatrol.update(this);
+      } else if(this.state==="spellcraft"){
+        this.spellTable.update(this,deltaTime);
       } else if(this.state==="crossroads"){
         this.combat.roads.menu(this,deltaTime);
       } else if (this.state==="vault") {
@@ -305,7 +310,7 @@ export class Game {
   }
 
   handleAudioControls() {
-    if (this.state === "defenseBuild" || this.state==="vault" || this.state==="crossroads") return;
+    if (this.state === "defenseBuild" || this.state==="vault" || this.state==="crossroads" || this.state==="spellcraft") return;
     if (this.ui.mobile && !["menu","warriorsDen","shop","paused"].includes(this.state)) return;
     this.ui.handleVolumeSlider(this.input, this.feedback.getVolume(), (volume) => {
       this.feedback.setVolume(volume);
@@ -356,6 +361,10 @@ export class Game {
     this.feedback.update(deltaTime);
 
     const action = this.warriorsDen.update(deltaTime, this.input, this);
+    if(action==="spellcraft"){
+      this.spellTable=new SpellTable(this);
+      return;
+    }
 
     if (action === "startRun" || action === "expedition") {
       this.requestPatrol(this.warriorsDen.nightmare,null,action==="expedition");
@@ -450,6 +459,7 @@ export class Game {
   updateLevelUp(deltaTime) {
     if(waitingForPartner(this))return;
     this.ui.tickLevelUpPresentation(deltaTime);
+    if(SpellTable.offer(this))return;
 
     if (this.levelUpChoices.length === 0) {
       this.state = "playing";
@@ -857,6 +867,8 @@ export class Game {
     }
 
     if (this.subBiomeSystem.phase === "active" || this.subBiomeSystem.phase === "portal") {
+      const underground=this.subBiomeSystem.underground;
+      const wasDashing=this.player.dashDuration>0,skillReady=this.weaponSystem.hero.remaining<=0;
       if(!this.player.downed)this.footing.update(this,step);
       if (this.state==="gameOver") return;
       if(!this.player.downed)this.player.update(step, this.input, this);
@@ -872,7 +884,10 @@ export class Game {
       }
 
 
-      this.camera.follow(this.player.position, step);
+      if(underground){
+        this.subBiomeSystem.clampPlayerToArena(this.player);
+        this.camera.snapTo(this.subBiomeSystem.arenaCenter);
+      }else this.camera.follow(this.player.position, step);
 
       for (const enemy of this.enemies) {
         enemy.update(step, this.player, this,enemyFooting);
@@ -902,6 +917,12 @@ export class Game {
       }
 
       this.collisionSystem.prepareFrame(this.enemies);
+      if(underground&&this.combat.craft.spell){
+        const craft=this.combat.craft;
+        if(wasDashing&&this.player.dashDuration<=0)craft.request("dash");
+        if(skillReady&&this.weaponSystem.hero.remaining>0)craft.request("skill");
+        craft.update(this,step);
+      }
       if(!this.player.downed)this.weaponSystem.update(step, this);
       this.collisionSystem.update(step, this);
       this.removeDeadEntities();
@@ -949,6 +970,7 @@ export class Game {
 
     if(this.combat?.roads?.open(this))return;
     if(this.vault.check(this,deltaTime))return;
+    if(this.combat?.adventure.input(this))return;
     this.awakening?.input(this);
     if (this.state === "playing") {
       this.ui.handleHudInput(this.input);
@@ -1171,6 +1193,11 @@ export class Game {
   }
 
   render() {
+    if(this.state==="spellcraft"){
+      this.surface.show(false);
+      this.spellTable.draw(this);
+      return;
+    }
     if(this.state==="crossroads"){
       this.surface.show(false);
       this.combat.roads.draw(this);
@@ -1237,6 +1264,14 @@ export class Game {
     const world = this.surface.context;
     this.renderer.context = world;
     this.renderer.setShake(this.screenShake);
+    const underground=this.subBiomeSystem.underground;
+    if(underground)drawCrypt(world,this.subBiomeSystem);
+    else this.drawPatrolGround(world);
+    this.weaponSystem.hero.draw(world, this.camera);
+    this.drawPatrolActors(world,underground);
+  }
+
+  drawPatrolGround(world) {
     this.breakables.prepare(this);
     this.renderer.drawBackground(this.camera, this.worldMap, this.cachedRenderWorld, {
       focus: this.player?.position ?? null,
@@ -1249,13 +1284,16 @@ export class Game {
     this.biomeAmbience.draw(world, this.camera);
     this.ambientLife.draw(world, this.camera, this.width, this.height);
     this.breakables.draw(world,this);
+    if(this.combat&&!this.subBiomeSystem.stash)drawAdventure(world,this,this.combat.adventure);
     if (this.campaign) drawJourney(world, this);
     if (this.beacon && !this.subBiomeSystem.stash) drawBeacons(world, this);
     this.vault.drawDoor(world,this);
     if(this.front.active&&!this.subBiomeSystem.stash)this.front.draw(world,this);
     else this.worldSimulation.drawWeatherParticles(world, this.camera);
     if(!this.subBiomeSystem.stash)this.combat?.draw(world,this);
-    this.weaponSystem.hero.draw(world, this.camera);
+  }
+
+  drawPatrolActors(world,underground) {
     if(!this.subBiomeSystem.stash)this.awakening?.draw(world,this);
     this.renderer.drawWeaponEffects(this.weaponSystem, this.player, this.camera);
     this.renderer.drawProjectiles(this.projectiles, this.camera);
@@ -1274,10 +1312,11 @@ export class Game {
       this.renderer.drawSubBiomePortal(this.subBiomeSystem.getPortalMarker(), this.camera);
     }
     if(!this.subBiomeSystem.stash) this.renderer.drawBreaches(this.spawner.breaches,this.survivalTime,this.camera);
-    this.wilds.drawBells(world,this);
+    if(!underground)this.wilds.drawBells(world,this);
     drawGate(world,this,this.expedition?.gate);
     this.renderer.drawHazards(this.hazardSystem.hazards, this.camera);
     this.renderer.drawEnemies(this.enemies, this.camera);
+    if(this.combat&&!this.subBiomeSystem.stash)drawRanks(world,this,this.combat.adventure.band);
     this.expedition?.draw(world,this);
     this.wilds.drawThreats(world,this);
     this.renderer.drawTrailWarnings(this.hazardSystem.hazards,this.camera);
@@ -1299,10 +1338,14 @@ export class Game {
         this.input.isMouseInCanvas(),
       );
     }
-    this.worldMap.drawForeground(world, this.camera, this.player.position);
+    if(!underground)this.worldMap.drawForeground(world, this.camera, this.player.position);
+    else drawSpell(world,this.combat.craft,this.camera,this.player.position);
     this.renderer.drawParticles(this.feedback.particles, this.camera);
     this.feedback.finishes.draw(world,this.camera);
-    if(!this.subBiomeSystem.stash)this.combat?.legend.foreground(world,this);
+    if(!this.subBiomeSystem.stash&&this.combat){
+      this.combat.legend.foreground(world,this);
+      drawSpell(world,this.combat.craft,this.camera,this.player.position);
+    }
     this.renderer.drawFloatingLabels(this.floatingLabels, this.camera);
     this.renderer.drawDamageNumbers(this.damageNumbers, this.camera);
 
@@ -1351,7 +1394,7 @@ export class Game {
       worldBossNotification: this.worldBossSystem.getHudNotification(),
       worldSimulationHud: this.front.active&&!this.subBiomeSystem.stash ?
         {...this.worldSimulation.getHudPayload(),weatherLabel:this.front.name} : this.worldSimulation.getHudPayload(),
-      subBiomeHud: this.subBiomeSystem.getHudPayload(),
+      subBiomeHud: underground?{underground:true}:this.subBiomeSystem.getHudPayload(),
       muted: this.feedback.isMuted(),
       volume: this.feedback.getVolume(),
       lowHealthPulse: this.feedback.getLowHealthPulse(),
@@ -1364,6 +1407,10 @@ export class Game {
       showPerfStats: this.ui.showPerfStats,
       questTracker: this.campaign ? null : this.questSystem?.getTrackerData(),
     });
+    if(underground){
+      cryptHud(this.context,this.subBiomeSystem);
+      spellMeter(this.context,this,this.combat.craft);
+    }
     if (this.beacon) drawBeaconHud(this.context, this);
     if (this.state === 'playing' && !this.ui.questExpanded && !this.ui.showPerfStats) {
       this.feedback.finishes.drawChain(this.context);
@@ -1371,6 +1418,7 @@ export class Game {
 
     if (this.state === "levelUp") {
       if(!this.expedition?.draft?.hostReady)this.ui.drawLevelUp(this.levelUpChoices, this.input, this.upgradeSystem.canRedraw());
+      drawOffer(this.context,this);
       hostDraftStatus(this.context,this.expedition?.draft);
     }
 
@@ -1420,9 +1468,12 @@ export class Game {
     if(this.state==="playing")this.awakening?.hud(this.context,this);
     this.front.hud(this.context,this);
     this.vault.hud(this.context,this);
+    this.input.touch.fieldButton=null;
     if(this.state==="playing"&&!this.subBiomeSystem.stash&&this.combat){
       this.combat.hunt.hud(this.context,this);
       this.combat.legend.hud(this.context,this);
+      spellMeter(this.context,this,this.combat.craft);
+      adventureHud(this.context,this,this.combat.adventure);
     }
     this.input.touch.draw(this.context, this.ui);
   }
@@ -1479,6 +1530,7 @@ export class Game {
     this.campaign = null;
     this.awakening=null;
     this.combat=null;
+    this.spellTable=null;
     this.ui.dashStyle=null;
     this.vault=new SecretVault();
     this.front=new BiomeFront();
@@ -1830,7 +1882,7 @@ export class Game {
       ...summary,
       combat:this.combat?{
         perfects:this.combat.perfects,combos:this.combat.combos,
-        relics:[...this.combat.relics.values(),this.combat.legend.form].filter(Boolean).map(r=>r.name)
+        relics:[...this.combat.relics.values(),this.combat.legend.form,this.combat.craft.spell].filter(Boolean).map(r=>r.name)
       }:null,
       race: this.beacon ? {finish:this.beacon.result?.finish, count:this.beacon.index} : null,
       debugRun: this.debugRun,
@@ -2020,6 +2072,10 @@ export class Game {
     }
 
     this.upgradeSystem.applyUpgrade(this, choice);
+    this.finishUpgrade();
+  }
+
+  finishUpgrade() {
     if(hostReady(this)){this.levelUpChoices=[];return;}
     this.levelUpChoices = [];
 

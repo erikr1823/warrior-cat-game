@@ -138,6 +138,11 @@ export class Hunt {
   }
   adjust(e,damage,dir){
     if(e.trial)return e.trial.adjust(damage);
+    const guard=e.order?.cover;
+    if(guard&&!guard.isDead&&guard.shield!=null&&dir.x*Math.cos(guard.shield)+dir.y*Math.sin(guard.shield)<-.4){
+      guard.block=.2;
+      return Math.max(1,Math.round(damage*.35));
+    }
     if(e.shield!=null&&dir.x*Math.cos(e.shield)+dir.y*Math.sin(e.shield)<-.4){
       e.block=.2;
       return Math.max(1,Math.round(damage*.25));

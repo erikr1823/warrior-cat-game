@@ -20,6 +20,7 @@ const jobs=[0,1,2].map(i=>rect(1098,352+i*171,704,152));
 const next=rect(736,848,235,98),action=rect(1100,863,698,103);
 const targets=rect(1617,635,265,101);
 const toggle=rect(339,858,525,116),cast=rect(1063,858,531,116);
+const tributeLink=rect(257,165,505,104);
 const stones=guardians.map((_,i)=>rect(1037+(i%5)*159,331+Math.floor(i/5)*158,145,146));
 const panel=(ctx,b,color="#aa7845")=>frame(ctx,b,"#130e1ced",color,18);
 const title=(ctx,str,x,y,max,size=33,color=ivory)=>text(ctx,str,x,y,size,color,"center",true,max);
@@ -130,6 +131,7 @@ export class District {
       return;
     }
     if(this.tab===3){
+      if(input.consumeUiClick(tributeLink)||input.wasKeyJustPressed("KeyR"))return "tribute";
       for(const [i,b] of stones.entries())if(input.consumeUiClick(b))this.stone=i;
       return;
     }
@@ -258,6 +260,7 @@ export class District {
     title(ctx,["Hearth   ·   2 seals for a trophy","Bronze hearth   ·   Next at 4 seals","Tide hearth   ·   Next at 6 seals","Royal hearth   ·   All trophies"][tier],486,929,665,30,gold);
   }
   memorial(ctx,input,save){
+    button(ctx,input,tributeLink,"Paw of Fame   ›",true,37);
     const restored=save.kingdom.restored;
     panel(ctx,rect(993,182,879,811));
     title(ctx,"Hall of the Fallen",1431,251,803,50,gold);
