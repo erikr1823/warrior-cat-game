@@ -1,3 +1,4 @@
+import { asTime, medal } from "./BeaconRun.js";
 import { MIN_SURVIVAL_TIME } from "./LeaderboardSystem.js";
 import { guardianByWorld } from "../config/BiomeBosses.js";
 import { patrolImage } from "../assets/patrol/PatrolImages.js";
@@ -533,6 +534,19 @@ function nightmareRecord(ui, summary, input) {
     copied ? "Link copied" : "Copy challenge link");
 }
 
+function expeditionRecord(ctx,team) {
+  label(ctx,"Partner bond",1340,372,34,gold,"center",true);
+  team.forEach((pet,i)=>{
+    const y=423+i*130;
+    plate(ctx,1091,y,502,111,"#714f45","#100d19",10);
+    label(ctx,pet.name,1112,y+34,28,pet.tint,"left",true,265);
+    label(ctx,"Bond "+pet.rank,1572,y+34,26,ivory,"right");
+    const heal=pet.healed?"   ·   +"+pet.healed+" HP":"";
+    label(ctx,pet.casts+" casts   ·   "+pet.kills+" kills"+heal,1112,y+79,22,muted,"left",false,315);
+    label(ctx,"+"+pet.earned+" XP",1572,y+79,23,gold,"right");
+  });
+}
+
 export function drawPatrolReport(ui, summary, leaderboard, input) {
   const ctx = ui.context, cx = ui.width / 2;
   const night = summary.nightmare;
@@ -546,7 +560,7 @@ export function drawPatrolReport(ui, summary, leaderboard, input) {
   backdrop.addColorStop(1,"#0d0a13");
   plate(ctx,270,59,1380,954,"#daa751",backdrop,24);
   plate(ctx,279,68,1362,936,"#ac785160","#0000",19);
-  label(ctx,night ? "Nightmare ended" : "Patrol ended",cx,136,59,ivory,"center",true);
+  label(ctx,summary.duoLoss?summary.duoLoss:summary.missedGate?"Extraction missed":summary.expedition ? (night?"Nightmare Expedition":"Expedition ended") : night ? "Nightmare ended" : "Patrol ended",cx,136,59,ivory,"center",true);
 
   const totals = [
     ["Survived",formatTime(summary.survivalTime)], ["Floor",summary.floorReached],
@@ -595,13 +609,16 @@ export function drawPatrolReport(ui, summary, leaderboard, input) {
   ui.gameOverSubmitButton = null;
   ui.globalButton = null;
   ui.nameButton = null;
-  if (night) nightmareRecord(ui,summary,input);
+  if(summary.expedition)expeditionRecord(ctx,summary.expedition);
+  else if (night) nightmareRecord(ui,summary,input);
   else normalRecord(ui,summary,leaderboard,input);
 
   ui.gameOverDenButton = reportButton(ctx,input,320,853,410,"Warrior\u2019s Den");
-  ui.gameOverRestartButton = reportButton(ctx,input,755,853,410,night ? "Retry Nightmare" : "New patrol",true);
+  ui.gameOverRestartButton = reportButton(ctx,input,755,853,410,summary.expedition ? "Retry Expedition" : summary.race ? "Retry Beacon Run" : night ? "Retry Nightmare" : "New patrol",true);
   ui.gameOverMainMenuButton = reportButton(ctx,input,1190,853,410,"Main menu");
-  const hint = summary.debugRun ? "Test runs do not count toward records." : night ? "Records stay on this device. Challenge links share only your time."
+  const race=summary.race;
+  const hint = summary.debugRun ? "Test runs do not count toward records." : summary.expedition ? (summary.revives+" revives   ·   "+summary.extractions+" extractions   ·   ")+"Bonds carry over to your next expedition. Squad scores stay off solo boards." : race ?
+    "Beacon Run    /    "+(race.finish ? medal(race.finish)+"    ·    "+asTime(race.finish) : race.count+" of 3 lit") : night ? "Records stay on this device. Challenge links share only your time."
     : "Only submitted scores appear on the global leaderboard.";
   label(ctx,hint,cx,967,20,muted);
   ctx.restore();

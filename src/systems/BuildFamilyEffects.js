@@ -385,6 +385,7 @@ export function applyBuildFamilyThorns(game, enemy, damageTaken) {
 }
 
 export function applyPlayerHeal(game, amount) {
+  if(game.player.downed)return 0;
   if (!amount || amount <= 0) {
     return 0;
   }

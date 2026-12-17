@@ -125,7 +125,9 @@ export const CHEST_TIER_WEIGHT_MULTIPLIERS = {
 
 export const CHEST_DROP_SOURCES = {
   elite: {
-    chance: 0.16,
+    chance: 0.09,
+    nightmareChance: 0.07,
+    cooldown: 8,
     tierRoll: { common: 0.45, rare: 0.55 },
   },
   boss: {
@@ -133,11 +135,11 @@ export const CHEST_DROP_SOURCES = {
     tier: "boss",
   },
   treasureGoblin: {
-    chance: 0.72,
+    chance: 0.55,
     tierRoll: { rare: 0.58, epic: 0.42 },
   },
   breakable: {
-    chance: 0.025,
+    chance: 0.015,
     tier: "common",
   },
   eliteInvasionComplete: {
@@ -145,7 +147,7 @@ export const CHEST_DROP_SOURCES = {
     tier: "rare",
   },
   bloodMoonComplete: {
-    chestChance: 0.42,
+    chestChance: 0.14,
     tierRoll: { common: 0.55, rare: 0.45 },
     resourceBurst: true,
   },

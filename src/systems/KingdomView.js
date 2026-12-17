@@ -1,3 +1,4 @@
+import { openingArt } from "../assets/patrol/PatrolImages.js";
 import { drawCrown } from "../assets/patrol/RoyalCrown.js";
 import { frame, text, rect } from "./DenHall.js";
 import { pageFrame, button } from "./MenuPanels.js";
@@ -15,7 +16,9 @@ let image;
 export function loadTownArt() {
   if (!image) {
     image=new Image();
-    image.src=new URL("../assets/patrol/kingdom.webp",import.meta.url).href;
+    const full=new URL("../assets/patrol/kingdom.webp",import.meta.url).href;
+    image.src=openingArt(full);
+    if(image.src!==full)image.addEventListener("error",()=>{image.src=full;},{once:true});
   }
   return image;
 }
@@ -25,8 +28,17 @@ function sprite(ctx,index,x,y,size,flip=false) {
   const [sx,sy,w,h]=atlas[index], scale=size/Math.max(w,h);
   ctx.save();
   ctx.translate(x,y);if(flip)ctx.scale(-1,1);
-  ctx.drawImage(image,sx,sy,w,h,-w*scale*.5,-h*scale,w*scale,h*scale);
+  const unit=image.naturalWidth/1254;
+  ctx.drawImage(image,sx*unit,sy*unit,w*unit,h*unit,-w*scale*.5,-h*scale,w*scale,h*scale);
   ctx.restore();
+}
+
+export function drawObelisk(ctx,x,y,size) {
+  if(image?.complete && image.naturalWidth)return sprite(ctx,3,x,y,size);
+  // A visible, usable signal even if the optional town atlas is offline.
+  ctx.save();ctx.translate(x,y-size*.48);ctx.rotate(Math.PI/4);
+  ctx.fillStyle="#80ffea";ctx.strokeStyle="#ffda7e";ctx.lineWidth=5;
+  ctx.fillRect(-25,-25,50,50);ctx.strokeRect(-25,-25,50,50);ctx.restore();
 }
 
 export const kingdomButton=rect(1427,962,447,93);
@@ -180,7 +192,8 @@ export class KingdomPage {
     if(!art?.complete || !art.naturalWidth)return drawCrown(ctx,x,y,width*.58);
     const h=width*.67;
     ctx.save();ctx.beginPath();ctx.roundRect(x-width/2,y-h/2,width,h,10);ctx.clip();
-    ctx.drawImage(art,575,0,522,350,x-width/2,y-h/2,width,h);
+    const unit=art.naturalWidth/1672;
+    ctx.drawImage(art,575*unit,0,522*unit,350*unit,x-width/2,y-h/2,width,h);
     ctx.restore();
   }
 

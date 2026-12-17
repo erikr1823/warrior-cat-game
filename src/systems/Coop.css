@@ -1,0 +1,22 @@
+.coop-panel,.coop-note{color:#fff0cd;background:linear-gradient(144deg,#342031,#100d19);border:1px solid #d89f58;border-radius:16px;padding:20px;font:17px/1.35 Georgia,serif;margin:auto;box-sizing:border-box}
+.coop-panel{width:min(96vw,520px);max-height:94dvh;overflow:auto;touch-action:pan-y}
+.coop-panel::backdrop{background:#040314d9}
+.coop-panel header,.join-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.coop-panel header{font-size:24px;color:#ffdc91;margin-bottom:9px}
+.coop-panel :is(button,input,select){font:bold 17px Georgia;min-height:47px;padding:8px 15px;min-width:0;border:1px solid #b8864d;background:#291a27;color:#ffdfb6;border-radius:8px;cursor:pointer}
+.coop-panel input{flex:1;text-transform:uppercase;letter-spacing:2px;background:#0f0b15}
+.coop-panel select,.coop-panel #create-room{width:100%;margin:5px 0}
+.coop-panel #create-room{background:#862632;color:white;margin-bottom:12px}
+.coop-panel p{color:#d5c6be;font:15px/1.4 Arial;margin:12px 0 0}
+.coop-panel strong{display:block;font: bold 32px monospace;letter-spacing:5px;user-select:text;padding:12px;color:#8ef4e2}
+.coop-note{position:fixed;inset:10% 6% auto;z-index:50;text-align:center;pointer-events:none}
+@media(max-height:420px){.coop-panel{padding:10px 18px}.coop-panel header{font-size:21px;margin:0}.coop-panel p{margin-top:5px;font-size:14px}}
+.coop-panel [hidden]{display:none!important}
+.coop-panel :is(#nickname,#room-link,#incoming){width:100%;margin:5px 0}
+.coop-panel #nickname{font:16px Arial;text-transform:none;letter-spacing:0}
+.coop-panel #nickname::placeholder{color:#e1c7b5}
+.coop-panel summary{cursor:pointer;color:#ffda96;padding:13px 0}
+.coop-panel #friends{font:16px/1.4 Arial;color:#dfccbc}
+.coop-panel #friends .join-row{margin:6px 0}
+.coop-panel #friends button:first-child,.coop-panel #share-room,.coop-panel #incoming{flex:1;background:#164041;border-color:#5cd3b6;color:#dbfff4;overflow-wrap:anywhere}
+@media(max-height:480px){.coop-panel #setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 10px;align-items:center}.coop-panel :is(#incoming,.join-row,details){grid-column:1/-1}.coop-panel #setup :is(select,input,button){margin:0}.coop-panel #nickname{grid-column:1/-1}.coop-panel #setup>#create-room{grid-column:1/-1}.coop-panel summary{padding:8px 0}.coop-panel #setup>label{font-size:15px}}

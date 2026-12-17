@@ -1,3 +1,4 @@
+import { drawBastions } from "../assets/environment/Bastions.js";
 import { PatrolLandscape } from "../assets/patrol/PatrolLandscape.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { EverRogueTileset } from "../assets/EverRogueTileset.js";
@@ -128,10 +129,12 @@ export class WorldMap {
     ctx.imageSmoothingEnabled = false;
     this.paintedRegion = this.landscape.draw(ctx, camera, this.activeWorldId);
     if (this.paintedRegion) {
+      drawBastions(ctx,camera,this.activeWorldId,focus);
       this.drawEdgeFade(ctx, camera);
       return;
     }
     this.drawTiles(ctx, camera);
+    drawBastions(ctx,camera,this.activeWorldId,focus);
     this.drawDecorations(ctx, camera, focus, focus ? "behind" : "all");
     this.drawEdgeFade(ctx, camera);
   }

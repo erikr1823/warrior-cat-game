@@ -499,7 +499,7 @@ export class Renderer {
 
       const size = enemy.renderSize;
       const halfSize = size / 2;
-      const art = enemyArt(enemy.type);
+      const art = enemy.defenseArt ?? enemyArt(enemy.type);
       // Keep a single animation frame throughout the breakup.
       const sprite = art ? null : enemy.isDead ? (enemy.lastFrame ??= enemy.getCurrentSprite()) : enemy.getCurrentSprite();
       const spawnScale = enemy.getSpawnScale();

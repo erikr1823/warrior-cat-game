@@ -42,7 +42,7 @@ export class Spawner {
     this.hordeCredit = 0;
     this.nextBreach=10;
     this.breaches=[];
-    this.nextPack = 7;
+    this.nextPack = 6;
     this.nextPursuitCheck = 0;
     this.nextMark = 633;
     this.markLeft = false;
@@ -56,8 +56,9 @@ export class Spawner {
     this.camera = game.camera;
     // A late kill must never cause a skipped guardian. Only hold the
     // biome clock, keeping the run clock and combat timers live.
-    const end=this.bossDirector.floorEnd;
-    if (game.biomeTime>=end && game.enemies.some(e=>e.guardian && !e.isDead)) {
+    const gate=game.expedition?.gate;
+    const end=gate?.end??this.bossDirector.floorEnd;
+    if (game.biomeTime>=end && (gate || game.enemies.some(e=>e.guardian && !e.isDead))) {
       this.overtime=game.survivalTime-end+.001;
     }
     if (GameConfig.world.endless && game.survivalTime >= this.nextPursuitCheck) {
@@ -72,10 +73,10 @@ export class Spawner {
       const horizontal = Math.random() < 0.5;
       this.spawnFlank(game, horizontal);
       const pressure = Math.min(1, Math.max(0, (game.survivalTime - 300) / 900));
-      this.nextPack = game.survivalTime + Math.max(10, 13 - game.survivalTime / 100) - pressure * 3;
+      this.nextPack = game.survivalTime + Math.max(9.5, 12 - game.survivalTime / 100) - pressure * 3;
       const secondSize = 3 + Math.floor(pressure * 4);
-      if (game.survivalTime >= 45 && Math.random() < 0.60 + pressure*0.28) {
-        this.followUp = { at: game.survivalTime + 3.5 - pressure, horizontal: !horizontal, size: secondSize };
+      if (game.survivalTime >= 32 && Math.random() < 0.68 + pressure*0.25) {
+        this.followUp = { at: game.survivalTime + 3.15 - pressure, horizontal: !horizontal, size: secondSize };
       }
     } else if (this.followUp && game.survivalTime >= this.followUp.at) {
       if (!game.enemies.some(e => e.isBoss && !e.isDead)) this.spawnFlank(game, this.followUp.horizontal, this.followUp.size);
@@ -99,7 +100,10 @@ export class Spawner {
     const t=game.survivalTime;
     const ratio=game.enemies.length/GameConfig.spawn.maxEnemies;
     const pressure=1.65+Math.min(1.05,t/265)+Math.min(.85,t/1250);
-    this.hordeCredit+=pressure*(game.nightmare ? 1.85 : 1)*(ratio>.72 ? .64 : 1);
+    // Ramp in after the first few seconds, preserving the live population limit.
+    const intensity=1+Math.min(.10,Math.max(0,(t-4)/200))+(game.beacon && !game.beacon.result ? .06 : 0);
+    const duo=game.coop?.started && game.expedition;
+    this.hordeCredit+=pressure*intensity*(duo?1.95+Math.min(.65,t/360):game.expedition?1.4:1)*(game.nightmare ? 1.85 : 1)*(ratio>.72 ? .64 : 1);
     const count=Math.floor(this.hordeCredit);
     this.hordeCredit-=count;
     for (let i=0;i<count && game.enemies.length<GameConfig.spawn.maxEnemies;i++) {
@@ -113,10 +117,10 @@ export class Spawner {
     const t=game.survivalTime, cap=GameConfig.spawn.maxEnemies;
     const {position:p,velocity:v}=game.player;
     if (t>=this.nextBreach) {
-      this.nextBreach=t+(game.nightmare ? 5.2 : Math.max(6.2,10.4-t/145));
+      this.nextBreach=t+(game.nightmare ? 4.9 : Math.max(5.9,9.6-t/145));
       if(game.enemies.length<cap*.75 && game.biomeTransition.time<=0) {
         const bearing=Math.hypot(v.x,v.y)>20?Math.atan2(v.y,v.x):t;
-        const count=game.nightmare ? (t<80?2:3) : (t<65?1:t<420?2:3);
+        const count=game.nightmare ? (t<70?2:3) : (t<55?1:t<360?2:3);
         for(let i=0;i<count;i++){
           const a=bearing+(i-(count-1)/2)*1.93+Math.sin(t)*.85;
           const x=p.x+Math.cos(a)*704, y=p.y+Math.sin(a)*490;
@@ -180,7 +184,7 @@ export class Spawner {
     const cx = camera.position.x + camera.viewWidth/2;
     const cy = camera.position.y + camera.viewHeight/2;
     for (const enemy of game.enemies) {
-      if (enemy.isDead || enemy.isTreasureGoblin) continue;
+      if (enemy.isDead || enemy.isTreasureGoblin || enemy.warden) continue;
       const dx=enemy.position.x-cx, dy=enemy.position.y-cy;
       const margin = enemy.isBoss ? 440 : 700;
       if (Math.abs(dx) < camera.viewWidth/2+margin && Math.abs(dy) < camera.viewHeight/2+margin) continue;
@@ -248,17 +252,21 @@ export class Spawner {
     const world = getWorldForWave(getWaveForTime(game.biomeTime));
 
     const enemy = new Enemy(spawnPosition.x, spawnPosition.y, spawn.type, {
-      healthMultiplier: healthMultiplier * (game.nightmare ? 1.48 : 1),
+      healthMultiplier: healthMultiplier * (game.coop?.started && game.expedition ? 1.48+Math.min(.62,game.survivalTime/480) : game.expedition ? 1.18 : 1) * (game.nightmare ? 1.48 : 1),
       speedMultiplier: speedMultiplier * (game.nightmare ? 1.23 : 1),
       enemyPack: world.enemyPack,
       worldId: world.id,
     });
 
+    if(game.coop?.started && game.expedition){
+      enemy.huntsGuest=game.enemies.length%3===1;
+      enemy.speed*=1.12;
+    }
     applyEnemyRole(enemy, spawn.role, { floor: spawn.floor, worldId: spawn.worldId });
     this.maybeApplyEliteModifier(enemy, game);
     const pressure=Math.min(1,Math.max(0,(game.survivalTime-240)/1440));
     enemy.damage=Math.round(enemy.damage*(1+pressure*.85)*(game.nightmare ? 1.65 : 1));
-    enemy.speed*=1+pressure*.19;
+    enemy.speed*=1+Math.min(.04,game.survivalTime/600)+pressure*.19;
     game.enemies.push(enemy);
     return enemy;
   }

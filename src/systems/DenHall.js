@@ -1,7 +1,7 @@
 import { residentArt, drawResidentPortrait } from "../assets/patrol/Residents.js";
 import { favorFor } from "./Kingdom.js";
 import { openingArt } from "../assets/patrol/PatrolImages.js";
-import { petPose, wornPet } from "../assets/patrol/PetSkins.js";
+import { petPose, activeSlot, wornPet, petSlots, petProfile } from "../assets/patrol/PetSkins.js";
 import { masteryPaths, masteryRank, milestones } from "./HeroMastery.js";
 import { guardians } from "../config/BiomeBosses.js";
 import { getWorldDefinition } from "../config/WorldDefinitions.js";
@@ -50,11 +50,21 @@ export function hallLayout(width,height,tab="overview") {
 
 export function heroButtons(game) {
   const entries=game.playableCatSystem.getDisplayEntries(game.saveData).filter(e=>e.canSelect);
-  const gap=Math.min(273,730/entries.length);
-  return entries.map((entry,i)=>({
-    ...rect(403+(i-entries.length/2)*gap+8,885,gap-16,94),
-    entry: {...entry,name:wornPet(entry.id)?.name ?? entry.name},
-  }));
+  const result=[];
+  function card(id,column,slot=null) {
+    const pet=slot?petProfile(slot):null;
+    const base=entries.find(e=>e.id===(pet?.base??id));
+    const selected=base.selected && slot===activeSlot(base.id);
+    const name=slot?pet?.name??base.name:base.name;
+    result.push({...rect(37+column*185,851,175,139),entry:{...base,selected,slot,pet,name}});
+  }
+  card("bramblepaw",0,petSlots[0]);
+  card("bramblepaw",1,"bruce");
+  card("odin",2,"guardian");
+  card("odin",3,petSlots[1]);
+  const extra=entries.filter(e=>!petSlots.includes(e.id));
+  extra.forEach((entry,i)=>result.push({...rect(37+i*185,740,175,100),entry}));
+  return result;
 }
 
 export function text(ctx,value,x,y,size,color=white,align="center",serif=false,max=900) {
@@ -81,9 +91,9 @@ export function frame(ctx,box,fill,stroke,r=12) {
   ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();
 }
 
-function portrait(ctx,entry,previews,box,small=false) {
+export function portrait(ctx,entry,previews,box,small=false) {
   const {x,y,width:w,height:h}=box;
-  const pet=wornPet(entry.id);
+  const pet=entry.pet;
   if(pet){
     const pose=petPose(pet.skin,entry.id,"down",1);
     ctx.save();
@@ -124,14 +134,25 @@ function drawHero(ctx,game,previews,input) {
   const odin=hero.id==="odin";
   ctx.save();
   ctx.shadowColor="#050308";ctx.shadowBlur=12;
-  text(ctx,hero.name,403,634,78,white,"center",true,680);
-  text(ctx,hero.passiveLabel,403,705,25,gold);
-  text(ctx,odin?"Iron Oath   ·   E":"Starfall   ·   E",403,779,34,white,"center",true);
-  text(ctx,odin?"Slam the ground and shield yourself.":"Fire a fan of piercing shots.",403,823,24,soft);
+  const lifted=buttons.length>4?106:0;
+  text(ctx,hero.name,403,634-lifted,78,white,"center",true,680);
+  text(ctx,hero.passiveLabel,403,705-lifted,25,gold);
+  text(ctx,odin?"Iron Oath   ·   E":"Starfall   ·   E",403,760-lifted,34,white,"center",true);
+  text(ctx,odin?"Slam the ground and shield yourself.":"Fire a fan of piercing shots.",403,809-lifted,24,soft);
   ctx.restore();
   for (const b of buttons) {
     const entry=b.entry, hover=input.isMouseOver(b);
     frame(ctx,b,entry.selected?"#59252a":"#151320",entry.selected?gold:hover?white:"#7a5648");
+    if (entry.slot && !entry.pet && !["guardian","bruce"].includes(entry.slot)) {
+      text(ctx,"+",b.x+b.width/2,b.y+48,63,gold);
+      text(ctx,"Add pet "+(petSlots.indexOf(entry.slot)+1),b.x+b.width/2,b.y+105,28,white,"center",true,158);
+      continue;
+    }
+    if (b.height===139) {
+      portrait(ctx,entry,previews,rect(b.x+47,b.y+6,81,81),true);
+      text(ctx,entry.name,b.x+b.width/2,b.y+110,31,entry.selected?gold:white,"center",true,157);
+      continue;
+    }
     const named=b.width>=195;
     portrait(ctx,entry,previews,rect(b.x+(named?10:(b.width-78)/2),b.y+8,78,78),true);
     if(named) text(ctx,entry.name,b.x+95+(b.width-95)/2,b.y+47,31,entry.selected?gold:white,"center",true,b.width-108);
@@ -179,6 +200,7 @@ hearth.src = new URL(openingArt("../assets/patrol/hearth.webp"),import.meta.url)
 
 function homeLayout(layout) {
   layout.backButton = rect(94,54,166,65);
+  layout.expedition = rect(1052,915,664,112);
   layout.workshop = rect(454,54,316,65);
   layout.start = rect(108,704,662,102);
   layout.tabs = [
@@ -278,6 +300,10 @@ function drawHearth(ctx,input,game,layout) {
     const count=save.heroMastery[id]?.seals.length??0;
     text(ctx,count===10?"All ten guardian seals earned":count+" of 10 guardian seals earned",109,645,24,soft,"left");
   }
+  const squadHot=input.isMouseOver(layout.expedition);
+  frame(ctx,layout.expedition,squadHot?"#2e5054":"#101e2afa",squadHot?white:gold,18);
+  frame(ctx,rect(1059,922,650,98),"#0000","#ffcf8059");
+  text(ctx,"Squad Expedition   ›",1384,971,40,white,"center",true);
   const b=layout.start, startHot=input.isMouseOver(b);
   const enamel=ctx.createLinearGradient(0,b.y,0,b.y+b.height);
   enamel.addColorStop(0,startHot?"#dd542d":night?"#b92742":"#b13c27");
@@ -450,7 +476,7 @@ function drawMastery(ctx,input,game,den) {
   const dog=id==="odin", name=wornPet(id)?.name ?? (dog?"Odin":"Bruce");
   const record=save.heroMastery[id], rank=masteryRank(record.xp);
   const tint=dog?"#f2af57":"#96eccc";
-  const hero=heroButtons(game).find(b=>b.entry.id===id);
+  const hero=heroButtons(game).find(b=>b.entry.id===id && (b.entry.selected || (b.entry.slot===activeSlot(id))));
   if (hero) portrait(ctx,hero.entry,den.characterSelect,rect(-44,0,804,1080));
   const veil=ctx.createLinearGradient(0,290,0,1020);
   veil.addColorStop(0,"#150e1a00");veil.addColorStop(.74,"#140d16e8");veil.addColorStop(1,"#100b15");

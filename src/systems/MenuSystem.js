@@ -1,3 +1,6 @@
+import { SiegeBoard } from "./SiegeBoard.js";
+import { DefenseHall } from "./DefenseHall.js";
+import { BeaconHall } from "./BeaconHall.js";
 import { KingdomPage } from "./KingdomView.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { TownSquare } from "./TownSquare.js";
@@ -27,6 +30,9 @@ export class MenuSystem {
     this.page="main";
     this.town=new TownSquare();
     this.kingdom=new KingdomPage();
+    this.defense=new DefenseHall();
+    this.siegeBoard=new SiegeBoard();
+    this.beacon=new BeaconHall();
     this.clans=new ClanScreenSystem();
     this.leaderboard=new RecordsPage();
     this.credits=new CreditsPage();
@@ -45,10 +51,11 @@ export class MenuSystem {
   }
 
   update(input,game,dt) {
+    if (this.siegeBoard.visible) return this.siegeBoard.update(input);
     if(this.page==="town"){
       const action=this.town.update(input,game,dt);
       if(!action)return null;
-      if(["main","clans","leaderboard","kingdom"].includes(action)) {
+      if(["main","clans","leaderboard","kingdom","beacon","defense"].includes(action)) {
         this.navigate(action,game);
         return null;
       }
@@ -56,13 +63,15 @@ export class MenuSystem {
       return action;
     }
     if(this.page!=="main") {
-      if(input.consumeUiClick(back)||input.wasPauseJustPressed()){
+      if(input.consumeUiClick(this[this.page].backBox ?? back)||input.wasPauseJustPressed()){
         this.navigate(this.returnPage,game);
         return null;
       }
       return this[this.page].update(input,game);
     }
-    if(input.consumeUiClick(this.townButton)||input.wasKeyJustPressed("KeyT"))this.navigate("town",game);
+    if(input.wasKeyJustPressed("KeyD"))this.navigate("defense",game);
+    else if(input.wasKeyJustPressed("KeyB"))this.navigate("beacon",game);
+    else if(input.consumeUiClick(this.townButton)||input.wasKeyJustPressed("KeyT"))this.navigate("town",game);
     else if(input.consumeUiClick(this.clansButton))this.navigate("clans",game);
     else if(input.consumeUiClick(this.leaderboardButton))this.navigate("leaderboard",game);
     else if(input.consumeUiClick(this.creditsButton))this.navigate("credits",game);
@@ -75,6 +84,10 @@ export class MenuSystem {
     ctx.save();
     ctx.imageSmoothingEnabled=true;
     if(this.page!=="town")this.drawMenuBackground();
+    if(this.siegeBoard.visible) {
+      this.siegeBoard.draw(ctx,input,game);
+      ctx.restore();return;
+    }
     if(this.page==="main")this.drawEntrance(input,game.saveData.kingdom.unseen.length>0);
     else this[this.page].draw(ctx,input,game);
     ctx.restore();

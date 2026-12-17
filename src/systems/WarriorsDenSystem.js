@@ -1,3 +1,5 @@
+import { updateExpedition, drawExpedition } from "./ExpeditionHall.js";
+import { selectMember } from "../assets/patrol/PetSkins.js";
 import { drawStall, drawMembers, drawTree, drawShrine } from "./CampPanels.js";
 import { showWorkshop } from "./PetWorkshop.js";
 import { masteryRank } from "./HeroMastery.js";
@@ -111,6 +113,7 @@ export class WarriorsDenSystem {
 
   update(deltaTime, input, game) {
     if (this.workshop?.open) return null;
+    if (this.activeTab==="expedition")return updateExpedition(this,input,game);
     this.purchaseFlash.time = Math.max(0, this.purchaseFlash.time - deltaTime);
     this.layout = hallLayout(this.width, this.height, this.activeTab);
 
@@ -165,6 +168,10 @@ export class WarriorsDenSystem {
     }
 
     if (this.activeTab === "overview") {
+      if (input.consumeUiClick(this.layout.expedition)) {
+        this.openPanel("expedition");
+        return "tab";
+      }
       if (input.consumeUiClick(this.layout.workshop)) {
         showWorkshop(game);
         return null;
@@ -215,7 +222,9 @@ export class WarriorsDenSystem {
       }
       for (const button of heroButtons(game)) {
         if (button.entry.canSelect && input.consumeUiClick(button)) {
-          game.playableCatSystem.select(saveData, button.entry.id, game.saveSystem);
+          const {id,slot,pet}=button.entry;
+          if (slot && !pet && !["bruce","guardian"].includes(slot)) showWorkshop(game,slot);
+          else if (selectMember(game,id,slot)) game.feedback.audio.play("xpPickup");
           return null;
         }
       }
@@ -325,6 +334,11 @@ export class WarriorsDenSystem {
     const layout = this.layout;
 
     ctx.save();
+    if(this.activeTab==="expedition"){
+      drawExpedition(ctx,this,input,game);
+      ctx.restore();
+      return;
+    }
     drawHall(ctx,input,game,this,currencies);
     if (this.activeTab === "overview" || this.activeTab === "loadout" || this.activeTab === "mastery") {
       this.maxScrollOffset = 0;

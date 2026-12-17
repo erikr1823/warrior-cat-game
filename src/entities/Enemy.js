@@ -89,7 +89,7 @@ export class Enemy {
     return spriteSet.frames[frameIndex];
   }
 
-  update(deltaTime, player, game = null) {
+  update(deltaTime, player, game = null, applyFooting = null) {
     if (this.isDead) {
       this.deathLinger = Math.max(0, this.deathLinger - deltaTime);
       this.animTime += deltaTime * 0.5;
@@ -114,14 +114,16 @@ export class Enemy {
       this.velocity.x += this.knockbackVelocity.x;
       this.velocity.y += this.knockbackVelocity.y;
     } else {
+      const quarry=game.expedition?.partner && !game.expedition.partner.downed && (player.downed||this.huntsGuest)?game.expedition.partner:player;
       const direction = GameConfig.world.wrapWorld
-        ? wrappedDirectionBetween(this.position, player.position)
-        : directionBetween(this.position, player.position);
+        ? wrappedDirectionBetween(this.position, quarry.position)
+        : directionBetween(this.position, quarry.position);
       const speedMult = game?.runBlessingModifiers?.enemySpeedMultiplier ?? 1;
       this.velocity.x = direction.x * this.speed * speedMult + this.knockbackVelocity.x;
       this.velocity.y = direction.y * this.speed * speedMult + this.knockbackVelocity.y;
     }
 
+    if (applyFooting) applyFooting(game,this,deltaTime);
     this.position.x += this.velocity.x * deltaTime;
     this.position.y += this.velocity.y * deltaTime;
     this.knockbackVelocity.x *= Math.max(0, 1 - GameConfig.enemies.knockbackFriction * deltaTime);

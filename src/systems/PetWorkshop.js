@@ -1,9 +1,11 @@
-import { baseSheet, paintPet, petPose, petProfile, petsReady, petTypes, square, writePet } from "../assets/patrol/PetSkins.js";
+import { baseSheet, paintPet, petPose, petProfile, petsReady, petTypes, square, defaults, activeSlot, petSlots, selectMember, wornPet } from "../assets/patrol/PetSkins.js";
 
 const template = `
 <header><h1 id="pet-title">Pet Workshop</h1><button id="pet-back">Back to Den</button></header>
 <div class="body">
   <section class="controls">
+    <div class="row" id="pet-slots"><button id="pet-slot1"></button><button id="pet-slot2"></button></div>
+    <div class="row"><button id="pet-slot3"></button><button id="pet-slot4"></button></div>
     <div class="row"><button id="pet-odin">Dog · Guardian</button><button id="pet-bramblepaw">Cat · Ranger</button></div>
     <label>Pet name<input type="text" id="pet-name" maxlength="18" autocomplete="off" placeholder="Name your pet"></label>
     <div class="editor">
@@ -35,12 +37,12 @@ const template = `
   <div class="row"><button id="pet-original" hidden></button><button id="pet-remove" hidden>Delete photo</button></div>
   <button id="pet-save" disabled>Save &amp; equip</button>
 </footer>
-<p>One pet per hero on this browser. Saving replaces that hero’s previous crop. Photos stay on this device.</p>`;
+<p>Odin and Bruce stay in your squad. Save up to two pets on this device. Each pet shares its role’s skills and mastery.</p>`;
 
 const colors = {Crimson:"#bf3143",Pine:"#3e7762",Sapphire:"#437ac2",Violet:"#9056b5",Amber:"#d7964c",Ivory:"#d9caba"};
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 
-function openWorkshop(game) {
+function openWorkshop(game,requested) {
   if (document.querySelector("#pet-workshop")) return;
   const panel=document.createElement("dialog");
   panel.id="pet-workshop";
@@ -53,7 +55,7 @@ function openWorkshop(game) {
   const crop=square(360), brush=crop.getContext("2d",{willReadFrequently:true});
   const zoom=el("zoom"),turn=el("turn");
   const drafts=new Map();
-  let id, draft, pending=0, drawTimer, animation, drag, points=null, walking=false, dir="down";
+  let slot, id, draft, pending=0, drawTimer, animation, drag, points=null, walking=false, dir="down";
   const message=text=>{el("info").textContent=text};
   const pressed=(button,on)=>button.setAttribute("aria-pressed",String(on));
 
@@ -91,25 +93,33 @@ function openWorkshop(game) {
   }
   for(const btn of panel.querySelectorAll("[data-view]"))btn.onclick=()=>view(btn.dataset.view);
   el("walk").onclick=()=>{walking=!walking;el("walk").textContent=walking?"Stand":"Walk"};
-  el("name").oninput=()=>{draft.name=el("name").value};
+  el("name").oninput=()=>{draft.name=el("name").value;draft.changed=true};
   el("name").onkeydown=e=>{if(e.key==="Enter")el("name").blur()};
 
   function switchHero(next) {
     pending++;
     id=next;
-    const saved=petProfile(id);
-    if(!drafts.has(id))drafts.set(id,{
-      name:saved?.name??"", source:saved?.crop, cloak:saved?.cloak??(id==="odin"?colors.Crimson:colors.Pine),
-      x:180,y:180,zoom:1,turn:0,skin:saved?.skin,
+    const saved=petProfile(slot)?.preset?null:petProfile(slot);
+    if(!drafts.has(slot))drafts.set(slot,{
+      base:id,
+      name:saved?.name??defaults[slot].name, source:saved?.crop, cloak:saved?.cloak??defaults[slot].cloak??(id==="odin"?colors.Crimson:colors.Pine),
+      x:180,y:180,zoom:1,turn:0,skin:petProfile(slot)?.skin,
     });
-    draft=drafts.get(id);
+    draft=drafts.get(slot);
+    if(draft.base!==id){draft.base=id;draft.skin=null;}
+    petSlots.forEach((key,i)=>{
+      const btn=el("slot"+(i+1));
+      btn.textContent=defaults[key].name+(petProfile(key)?.photo?" · "+petProfile(key).name:"");
+      pressed(btn,slot===key);
+    });
     for(const key of Object.keys(petTypes))pressed(el(key),id===key);
     el("name").value=draft.name;
+    el("title").textContent="Replace "+defaults[slot].name;
     el("role").textContent=id==="odin"?"Odin’s mastery   ·   Iron Oath":"Bruce’s mastery   ·   Starfall";
-    el("original").hidden=!saved?.enabled;
+    el("original").hidden=!saved?.enabled || saved.base!==id || !defaults[slot].cloak || !!petProfile(id==="odin"?"guardian":"bruce");
     el("original").textContent="Use "+petTypes[id].original;
     el("remove").hidden=!saved;
-    el("remove").textContent="Delete photo";
+    el("remove").textContent="Restore "+defaults[slot].name;
     setColor(draft.cloak);view("down");setTools();
     message(draft.source?"Drag to position the eyes on the gold rings.":"Choose a well-lit photo facing the camera.");
     baseSheet(id).decode().then(()=>{if(panel.open && id===next)requestPaint()}).catch(()=>message("Hero artwork could not load. Reopen the workshop."));
@@ -227,7 +237,7 @@ function openWorkshop(game) {
     const file=event.target.files[0]; event.target.value="";
     if(!file)return;
     const ticket=++pending;
-    el("remove").textContent="Delete photo";
+    el("remove").textContent="Restore "+defaults[slot].name;
     if(!/^image\/(png|jpeg|avif|webp)$/.test(file.type)||file.size>24000000){
       message("Choose a JPG, PNG, WebP or AVIF under 24 MB.");return;
     }
@@ -240,7 +250,7 @@ function openWorkshop(game) {
       const s=Math.min(1,1920/Math.max(photo.width,photo.height));
       img.width=Math.max(1,Math.round(photo.width*s));img.height=Math.max(1,Math.round(photo.height*s));
       img.getContext("2d").drawImage(photo,0,0,img.width,img.height);
-      Object.assign(draft,{source:img,skin:null,x:180,y:180,zoom:1,turn:0});
+      Object.assign(draft,{changed:true,source:img,skin:null,x:180,y:180,zoom:1,turn:0});
       setTools();view("down");
       el("align").click();
     }catch{
@@ -248,24 +258,19 @@ function openWorkshop(game) {
     }finally{URL.revokeObjectURL(url)}
   };
   function commit(profile) {
-    const before=petProfile(id), previous=game.saveData.selectedCharacter;
-    try {
-      writePet(id,profile);
-      if(profile)game.playableCatSystem.select(game.saveData,id,game.saveSystem);
-    }catch{
-      game.saveData.selectedCharacter=previous;
-      try {writePet(id,before)}catch{}
+    const base=profile ? id : petProfile(slot)?.base??id;
+    if(!selectMember(game,base,slot,profile)){
       message("Could not save. Check browser storage and try again.");
       return;
     }
     game.feedback.audio.play("xpPickup");
     panel.close();
   }
-  el("original").onclick=()=>commit({...petProfile(id),enabled:false});
+  el("original").onclick=()=>commit({...petProfile(slot),enabled:false});
   el("remove").onclick=()=>{
     if(el("remove").textContent!=="Confirm delete"){
       el("remove").textContent="Confirm delete";
-      message("Delete the saved crop and restore "+petTypes[id].original+"?");
+      message("Remove "+petProfile(slot).name+" from your squad?");
       return;
     }
     commit(null);
@@ -309,12 +314,17 @@ function openWorkshop(game) {
     }
     animation=requestAnimationFrame(draw);
   }
+  function chooseSlot(key) {
+    slot=key;
+    switchHero(drafts.get(key)?.base??petProfile(key)?.base??defaults[key].base);
+  }
+  petSlots.forEach((key,i)=>{el("slot"+(i+1)).onclick=()=>chooseSlot(key);});
   for(const key of Object.keys(petTypes))el(key).onclick=()=>switchHero(key);
-  switchHero(game.saveData.selectedCharacter==="odin"?"odin":"bramblepaw");
+  chooseSlot(requested??activeSlot(game.saveData.selectedCharacter)??"guardian");
   animation=requestAnimationFrame(draw);
 }
 
-export async function showWorkshop(game) {
+export async function showWorkshop(game,slot) {
   await petsReady;
-  if(game.state==="warriorsDen")openWorkshop(game);
+  if(game.state==="warriorsDen")openWorkshop(game,slot);
 }

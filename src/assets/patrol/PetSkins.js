@@ -41,21 +41,80 @@ export function baseSheet(id) {
   }
   return sheets.get(id);
 }
-export function petProfile(id) { return profiles.get(id); }
-export function wornPet(id) {
-  const pet = profiles.get(id);
-  return pet?.enabled ? pet : null;
+// Retain the v1 storage keys so existing portraits become squad members.
+// A slot's key is independent of its combat role. Either slot can be a dog or cat.
+export const petSlots=["bramblepaw","odin","bruce","guardian"];
+export const defaults={
+  bramblepaw:{name:"Whiskers",base:"bramblepaw",cloak:"#2e76b8"},
+  odin:{name:"Minnie",base:"odin",cloak:"#a643b6"},
+  bruce:{name:"Bruce",base:"bramblepaw"},
+  guardian:{name:"Odin",base:"odin"}
+};
+export function activeSlot(id){
+  return wornPet(id)?.slot??(id==="odin"?"guardian":id==="bramblepaw"?"bruce":null);
 }
-export function writePet(id, profile) {
+function preset(slot,enabled=false){
+  const spec=defaults[slot];
+  if(!spec.cloak)return null;
+  const sheet=baseSheet(spec.base);
+  const skin=square(1254),ctx=skin.getContext("2d");
+  function bake(){
+    ctx.drawImage(sheet,0,0);
+    shadeCloth(ctx,spec.base,spec.cloak,slot==="odin"?[208,155,107]:[210,205,195]);
+  }
+  if(sheet.complete&&sheet.naturalWidth)bake();
+  else sheet.addEventListener("load",bake,{once:true});
+  return {...spec,preset:true,skin,slot,enabled};
+}
+export function petProfile(slot) { return profiles.get(slot); }
+export function wornPet(id) {
+  for(const profile of profiles.values()) if(profile.enabled && profile.base===id)return profile;
+  return null;
+}
+function writePet(slot,profile) {
   if (!profile) {
-    localStorage.removeItem(storageKey(id));
-    profiles.delete(id);
+    localStorage.removeItem(storageKey(slot));
+    profiles.delete(slot);
     return;
   }
-  const {name, photo, cloak, enabled} = profile;
-  localStorage.setItem(storageKey(id),JSON.stringify({name, photo, cloak, enabled}));
-  profiles.set(id,profile);
+  const {name,photo,cloak,enabled,base}=profile;
+  const raw=JSON.stringify(profile.preset?{preset:true,enabled}:{name,photo,cloak,enabled,base});
+  if(raw.length>250000)throw Error("Photo too large");
+  localStorage.setItem(storageKey(slot),raw);
+  profiles.set(slot,{...profile,slot});
 }
+
+// Select a base hero, equip an existing slot, or replace just the edited crop.
+// Restore the previous choices if a full browser cache rejects a write.
+export function selectMember(game,id,slot=null,replacement=undefined) {
+  if(replacement===null){
+    id=defaults[slot].base;
+    replacement=preset(slot,true);
+  }
+  const save=game.saveData,oldHero=save.selectedCharacter;
+  if(!game.playableCatSystem.isUnlocked(save,id))return false;
+  const previous=new Map(profiles),changed=[];
+  try {
+    for(const key of petSlots){
+      const current=profiles.get(key);
+      if (key===slot && replacement!==undefined) {
+        writePet(key,replacement ? {...replacement,base:id}:null);
+      } else if(current?.base===id && current.enabled!==(key===slot)){
+        writePet(key,{...current,enabled:key===slot});
+      } else continue;
+      changed.push(key);
+    }
+    game.playableCatSystem.select(save,id,game.saveSystem);
+    return true;
+  } catch {
+    save.selectedCharacter=oldHero;
+    for(const key of changed.reverse()){
+      try {writePet(key,previous.get(key));}catch{}
+    }
+    return false;
+  }
+}
+
 export function square(size) {
   const c=document.createElement("canvas");
   c.width=c.height=size;
@@ -195,23 +254,28 @@ export function petPose(skin,id,dir,step) {
   return heroFrame(skin,{...config,frameWidth:260,frameHeight:200},dir,config.directionRows[dir],step).image;
 }
 
-async function restorePet(id) {
+async function restorePet(slot) {
   try {
-    const raw=localStorage.getItem(storageKey(id));
+    const raw=localStorage.getItem(storageKey(slot));
     if (!raw || raw.length>250000)return;
-    const {name,photo,cloak,enabled}=JSON.parse(raw);
+    const data=JSON.parse(raw);
+    if(data.preset && defaults[slot].cloak){profiles.set(slot,preset(slot,data.enabled===true));return;}
+    const {name,photo,cloak,enabled,base=slot}=data;
+    if(!petSlots.includes(base))return;
+    const id=base;
     if(typeof name!=="string" || !name.trim() || name.length>36 ||
       !/^#[0-9a-f]{6}$/i.test(cloak) || typeof photo!=="string" ||
       !/^data:image\/(webp|jpeg);base64,/.test(photo))return;
     const img=new Image();
     img.src=photo;
     await Promise.all([img.decode(),baseSheet(id).decode()]);
-    if (img.width!==360 || img.height!==360 || raw!==localStorage.getItem(storageKey(id)))return;
+    if (img.width!==360 || img.height!==360 || raw!==localStorage.getItem(storageKey(slot)))return;
     const crop=square(360);
     crop.getContext("2d").drawImage(img,0,0);
-    profiles.set(id,{name,photo,cloak,enabled:enabled===true,crop,skin:paintPet(id,crop,cloak)});
+    profiles.set(slot,{slot,base:id,name,photo,cloak,enabled:enabled===true,crop,skin:paintPet(id,crop,cloak)});
   } catch {
     // A damaged custom portrait must not block ordinary saves or the original hero.
   }
 }
-export const petsReady=Promise.all(Object.keys(petTypes).map(restorePet));
+for(const slot of petSlots.slice(0,2))profiles.set(slot,preset(slot));
+export const petsReady=Promise.all(petSlots.map(restorePet));

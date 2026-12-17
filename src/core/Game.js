@@ -1,3 +1,13 @@
+import { drawGate } from "../systems/Extraction.js";
+import { drawGuest } from "../systems/Coop.js";
+import { SquadExpedition } from "../systems/SquadExpedition.js";
+import { squadRoster } from "../systems/ExpeditionRoster.js";
+import { WildHunt,huntArt } from "../systems/WildHunt.js";
+import { Footing,enemyFooting } from "../systems/Footing.js";
+import { KingdomDefense } from "../systems/KingdomDefense.js";
+import { drawDefense } from "../systems/DefenseView.js";
+import { BeaconRun, readBeaconInvite } from "../systems/BeaconRun.js";
+import { drawBeacons, drawBeaconHud, drawFireflies } from "../systems/BeaconArt.js";
 import { applyKingdom } from "../systems/Kingdom.js";
 import { copyChallenge, readChallenge } from "../systems/NightmareChallenge.js";
 import { PatrolSurface } from "./PatrolSurface.js";
@@ -166,6 +176,16 @@ export class Game {
     this.resetRun();
     const challenge = readChallenge(window.location.search);
     this.challengeTarget = challenge?.target ?? null;
+    const invite = readBeaconInvite(window.location.search);
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    if ((mode==="defense" || mode==="endless") && !challenge && !invite) {
+      this.menu.navigate("defense", this);
+      this.menu.defense.endless = mode==="endless";
+    }
+    if (invite) {
+      this.menu.beacon.invite = invite;
+      this.menu.navigate("beacon", this);
+    }
     if (challenge) {
       this.warriorsDen.nightmare = true;
       this.enterDen();
@@ -178,7 +198,21 @@ export class Game {
 
   start() {
     this.running = true;
-    prepareCourtyard();
+    // On phones give a direct trip to town priority over the courtyard.
+    // Entering the Den or requesting a patrol always starts loading at once.
+    if (this.input.isTouchEnabled() && this.state==="menu") {
+      const warm = () => setTimeout(async () => {
+        if (this.menu.page === "defense") return;
+        const { town } = this.menu;
+        if (this.menu.page==="town" || this.menu.page==="kingdom") {
+          await Promise.allSettled([town.art?.decode?.(), town.projectArt?.decode?.()]);
+        }
+        prepareCourtyard();
+      }, 1250);
+      const title = this.menu.background;
+      if (title.complete) warm();
+      else title.addEventListener("load", warm, { once: true });
+    } else prepareCourtyard();
     this.lastTime = performance.now();
     requestAnimationFrame((time) => this.loop(time));
   }
@@ -194,10 +228,18 @@ export class Game {
       this.surface.sample(elapsed, this.state === "playing" || this.state === "subBiome");
       this.updateFPS(elapsed / 1000);
       const deltaTime = Math.min(elapsed / 1000, 0.1);
+      if(this.coop && !this.coop.started) {
+        if(this.coop.guest)drawGuest(this.coop);
+        this.input.endFrame();
+        requestAnimationFrame(time=>this.loop(time));
+        return;
+      }
       if (!this.pendingPatrol) this.handleAudioControls();
 
       if (this.pendingPatrol) {
         this.pendingPatrol.update(this);
+      } else if (this.defense) {
+        this.defense.update(this, deltaTime);
       } else if (this.state === "menu") {
         this.updateMenu(deltaTime);
       } else if (this.state === "shop") {
@@ -242,6 +284,7 @@ export class Game {
   }
 
   handleAudioControls() {
+    if (this.state === "defenseBuild") return;
     if (this.ui.mobile && !["menu","warriorsDen","shop","paused"].includes(this.state)) return;
     this.ui.handleVolumeSlider(this.input, this.feedback.getVolume(), (volume) => {
       this.feedback.setVolume(volume);
@@ -257,6 +300,14 @@ export class Game {
 
     const action = this.menu.update(this.input, this, deltaTime);
     if (!action) return;
+    if (action === "defend") {
+      this.pendingPatrol = new PatrolLoading(this, this.menu.defense.nightmare, null, this.menu.defense.assets);
+      return;
+    }
+    if (action === "race") {
+      this.requestPatrol(this.menu.beacon.nightmare, { target: this.menu.beacon.target() });
+      return;
+    }
     if (action === "start") {
       this.requestPatrol(this.warriorsDen.nightmare);
       return;
@@ -281,8 +332,8 @@ export class Game {
 
     const action = this.warriorsDen.update(deltaTime, this.input, this);
 
-    if (action === "startRun") {
-      this.requestPatrol(this.warriorsDen.nightmare);
+    if (action === "startRun" || action === "expedition") {
+      this.requestPatrol(this.warriorsDen.nightmare,null,action==="expedition");
       return;
     }
 
@@ -346,7 +397,7 @@ export class Game {
 
     if (ui.gameOverRestartButton && this.input.consumeUiClick(ui.gameOverRestartButton)) {
       this.stopNameCapture();
-      this.requestPatrol();
+      this.requestPatrol(this.nightmare, this.beacon ? { target: this.beacon.target } : null, !!this.expedition);
       return;
     }
 
@@ -462,7 +513,7 @@ export class Game {
   }
 
   openPause() {
-    if ((this.state !== "playing" && this.state !== "subBiome") || this.player.isDead) {
+    if ((this.state !== "playing" && this.state !== "subBiome" && this.state !== "defenseBuild") || this.player.isDead) {
       return false;
     }
 
@@ -774,30 +825,34 @@ export class Game {
     this.player.aimDirection = aim.direction;
 
     if (this.input.wasDashJustPressed()) {
-      this.player.tryDash(this.input);
+      if(this.player.tryDash(this.input))this.expedition?.rally(this);
     }
 
     if (this.subBiomeSystem.phase === "active" || this.subBiomeSystem.phase === "portal") {
-      this.player.update(step, this.input, this);
-      this.player.updateFeel(step, this.feedback);
+      if(!this.player.downed)this.footing.update(this,step);
+      if (this.state==="gameOver") return;
+      if(!this.player.downed)this.player.update(step, this.input, this);
+      if(!this.player.downed)this.player.updateFeel(step, this.feedback);
       this.resolveCourtyardActors();
 
       if (this.input.justPressedKeys.has("KeyE") || (!this.ui.mobile && this.input.consumeUiClick(this.ui.skillButton))) {
-        this.weaponSystem.hero.cast(this, true);
+        if(!this.player.downed)this.weaponSystem.hero.cast(this, true);
       }
 
       if (this.input.consumeManualShootClick()) {
-        this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
+        if(!this.player.downed)this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
       }
 
 
       this.camera.follow(this.player.position, step);
 
       for (const enemy of this.enemies) {
-        enemy.update(step, this.player, this);
+        enemy.update(step, this.player, this,enemyFooting);
       }
 
-      this.resolveCourtyardActors();
+      this.resolveCourtyardActors(step);
+      this.expedition?.update(this,step);
+    if(this.state==="gameOver")return;
       this.traitSystem.update(step, this);
       this.synergySystem.update(step);
       this.buildEvolutionSystem?.update(step, this);
@@ -819,7 +874,7 @@ export class Game {
       }
 
       this.collisionSystem.prepareFrame(this.enemies);
-      this.weaponSystem.update(step, this);
+      if(!this.player.downed)this.weaponSystem.update(step, this);
       this.collisionSystem.update(step, this);
       this.removeDeadEntities();
     } else {
@@ -885,25 +940,30 @@ export class Game {
 
     if (this.input.wasDashJustPressed()) {
       if (this.player.tryDash(this.input)) {
+        this.expedition?.rally(this);
         this.questSystem?.onDash();
       }
     }
 
-    this.player.update(step, this.input, this);
-    this.player.updateFeel(step, this.feedback);
+    if(!this.player.downed)this.footing.update(this,step);
+    if (this.state==="gameOver") return;
+    if(!this.player.downed)this.player.update(step, this.input, this);
+    if(!this.player.downed)this.player.updateFeel(step, this.feedback);
     this.resolveCourtyardActors();
 
     if (this.input.justPressedKeys.has("KeyE") || (!this.ui.mobile && this.input.consumeUiClick(this.ui.skillButton))) {
-      this.weaponSystem.hero.cast(this, true);
+      if(!this.player.downed)this.weaponSystem.hero.cast(this, true);
     }
 
     if (this.input.consumeManualShootClick()) {
-      this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
+      if(!this.player.downed)this.weaponSystem.fireManualInkFlick(this, this.player.aimDirection);
     }
 
 
     this.applyPlayerWorldWrap();
     this.camera.follow(this.player.position, step);
+    this.beacon?.update(this, step);
+    this.wilds.patrol(this,step);
     this.spawner.update(step, this);
     this.poiSystem.update(step, this);
     this.worldBossSystem.update(step, this);
@@ -911,10 +971,12 @@ export class Game {
     this.runMilestones.update(step, this);
 
     for (const enemy of this.enemies) {
-      enemy.update(step, this.player, this);
+      enemy.update(step, this.player, this,enemyFooting);
     }
 
-    this.resolveCourtyardActors();
+    this.resolveCourtyardActors(step);
+    this.expedition?.update(this,step);
+    if(this.state==="gameOver")return;
     this.questSystem?.update(step);
     this.traitSystem.update(step, this);
     this.synergySystem.update(step);
@@ -959,7 +1021,7 @@ export class Game {
     }
 
     this.collisionSystem.prepareFrame(this.enemies);
-    this.weaponSystem.update(step, this);
+    if(!this.player.downed)this.weaponSystem.update(step, this);
     this.collisionSystem.update(step, this);
     if (this.state === 'gameOver') return;
     if (this.applyPlayerWorldWrap()) {
@@ -993,8 +1055,8 @@ export class Game {
     }
   }
 
-  resolveCourtyardActors() {
-    resolveCourtyardActors(this);
+  resolveCourtyardActors(dt=0) {
+    resolveCourtyardActors(this,dt);
   }
 
   // Elapsed survival time keeps advancing during an extended boss fight.
@@ -1068,6 +1130,12 @@ export class Game {
       this.pendingPatrol.draw(this);
       return;
     }
+    if (this.defense) {
+      this.surface.show(true);
+      this.renderer.clear();
+      drawDefense(this);
+      return;
+    }
     if (this.state === "warriorsDen" && this.warriorsDen.workshop?.open) return;
     this.surface.show(!["menu","shop","warriorsDen"].includes(this.state));
     this.renderer.clear();
@@ -1118,6 +1186,7 @@ export class Game {
     this.drawBiomeTransitionTint(world);
     this.biomeAmbience.draw(world, this.camera);
     this.ambientLife.draw(world, this.camera, this.width, this.height);
+    if (this.beacon && !this.subBiomeSystem.stash) drawBeacons(world, this);
     this.worldSimulation.drawWeatherParticles(world, this.camera);
     this.weaponSystem.hero.draw(world, this.camera);
     this.renderer.drawWeaponEffects(this.weaponSystem, this.player, this.camera);
@@ -1137,10 +1206,16 @@ export class Game {
       this.renderer.drawSubBiomePortal(this.subBiomeSystem.getPortalMarker(), this.camera);
     }
     if(!this.subBiomeSystem.stash) this.renderer.drawBreaches(this.spawner.breaches,this.survivalTime,this.camera);
+    this.wilds.drawBells(world,this);
+    drawGate(world,this,this.expedition?.gate);
     this.renderer.drawHazards(this.hazardSystem.hazards, this.camera);
     this.renderer.drawEnemies(this.enemies, this.camera);
+    this.expedition?.draw(world,this);
+    this.wilds.drawThreats(world,this);
     this.renderer.drawTrailWarnings(this.hazardSystem.hazards,this.camera);
     this.renderer.drawEnemyProjectiles(this.hazardSystem.projectiles, this.camera);
+    drawFireflies(world, this);
+    this.footing.draw(world,this);
     this.renderer.drawPlayer(this.player, this.camera, {
       magnetBurstActive: this.magnetSystem.isBurstActive(),
       magnetBurstPulse: this.magnetSystem.isBurstActive()
@@ -1162,12 +1237,13 @@ export class Game {
     this.renderer.drawDamageNumbers(this.damageNumbers, this.camera);
 
     this.worldBossSystem.drawScreenTint(world, this.width, this.height);
+    this.expedition?.drawCalls(world,this);
     this.renderer.resetTransform();
     this.renderer.context = this.context;
     const boss = this.enemies.find(enemy => enemy.isBoss && !enemy.isDead);
     this.ui.draw({
       nightmare: this.nightmare,
-      challengeTarget: this.challengeTarget,
+      challengeTarget: this.expedition?null:this.challengeTarget,
       boss,
       hero: this.weaponSystem.hero,
       heroId: this.player.characterId,
@@ -1217,6 +1293,7 @@ export class Game {
       showPerfStats: this.ui.showPerfStats,
       questTracker: this.questSystem?.getTrackerData(),
     });
+    if (this.beacon) drawBeaconHud(this.context, this);
     if (this.state === 'playing' && !this.ui.questExpanded && !this.ui.showPerfStats) {
       this.feedback.finishes.drawChain(this.context);
     }
@@ -1312,6 +1389,15 @@ export class Game {
   }
 
   resetRun() {
+    if (this.defense) {
+      this.camera.zoom = this.defense.previousZoom;
+      this.input.touch.setDefense(false);
+    }
+    this.defense = null;
+    this.footing = new Footing();
+    this.wilds = new WildHunt();
+    this.beacon = null;
+    this.expedition = null;
     const keepGodMode = this.debugEnabled && this.godMode;
     const keepTimeScale = keepGodMode ? this.timeScale : 1;
     this.survivalTime = 0;
@@ -1475,16 +1561,32 @@ export class Game {
     console.groupEnd();
   }
 
-  requestPatrol(nightmare = this.nightmare) {
-    this.pendingPatrol = new PatrolLoading(this, nightmare);
+  requestPatrol(nightmare = this.nightmare, race = null, expedition = false) {
+    if(expedition && !squadRoster(this.saveData).some(p=>p.leader)){
+      this.enterDen();
+      this.warriorsDen.openPanel("expedition");
+      return;
+    }
+    this.pendingPatrol = new PatrolLoading(this, nightmare, race, null, expedition);
   }
 
-  startRun(nightmare = this.nightmare) {
-    warmPatrolImages();
+  startDefense(nightmare,endless = false) {
     this.nightmare = nightmare;
     this.feedback.ensureAudio();
     this.pauseMenu.reset();
     this.resetRun();
+    this.defense = new KingdomDefense(this,endless);
+  }
+
+  startRun(nightmare = this.nightmare, race = null, expedition = false) {
+    warmPatrolImages();
+    huntArt();
+    this.nightmare = nightmare;
+    this.feedback.ensureAudio();
+    this.pauseMenu.reset();
+    this.resetRun();
+    if (race) this.beacon = new BeaconRun(race.target);
+    else if(expedition)this.expedition=new SquadExpedition(this);
 
     if (this.debugStartSurvivalTime > 0) {
       this.survivalTime = this.debugStartSurvivalTime;
@@ -1567,6 +1669,10 @@ export class Game {
   }
 
   endRun() {
+    if (this.defense) {
+      this.defense.finish(this, "fallen");
+      return;
+    }
     if (this.state === "gameOver" || this.godMode) {
       return;
     }
@@ -1588,7 +1694,14 @@ export class Game {
     this.saveData.totalCoins += this.coins;
 
     const { summary, rewards } = this.runResultsSystem.finalize(this);
-    if (this.nightmare) {
+    if(this.expedition){
+      summary.expedition=this.expedition.report();
+      summary.duoLoss=this.expedition.loss;
+      summary.revives=this.expedition.revives||0;
+      summary.missedGate=!!this.expedition.failed;
+      summary.extractions=this.expedition.extractions??0;
+      summary.nightmare=this.nightmare;
+    } else if (this.nightmare) {
       const best = this.saveData.nightmareBest;
       const seconds = Math.floor(this.survivalTime);
       summary.nightmare = true;
@@ -1609,18 +1722,19 @@ export class Game {
 
     this.runSummary = {
       ...summary,
+      race: this.beacon ? {finish:this.beacon.result?.finish, count:this.beacon.index} : null,
       debugRun: this.debugRun,
       totalCoins: this.saveData.totalCoins,
       metaRewards: rewards,
     };
 
-    if (!this.debugRun) {
+    if (!this.debugRun && !this.expedition) {
       const hero = getPlayableCatDefinition(this.saveData.selectedCharacter);
       this.leaderboard.recordLocal(this.runSummary, hero.name);
     }
     this.feedback.onGameOver();
     this.state = "gameOver";
-    if (!this.nightmare && !this.debugRun) this.beginLeaderboardFlow();
+    if (!this.nightmare && !this.debugRun && !this.expedition) this.beginLeaderboardFlow();
     else this.leaderboardView = this.createLeaderboardView();
   }
 
@@ -1722,7 +1836,7 @@ export class Game {
   async submitLeaderboardScore() {
     const view = this.leaderboardView;
 
-    if (this.nightmare || this.debugRun || !view.online || view.loadError || view.loading || !view.configured || view.submitting || view.submitted || !this.runSummary) {
+    if (this.expedition || this.nightmare || this.debugRun || !view.online || view.loadError || view.loading || !view.configured || view.submitting || view.submitted || !this.runSummary) {
       return;
     }
 

@@ -1,3 +1,4 @@
+import { down } from "../systems/DuoLife.js";
 import { bloomAfterHit } from "../systems/Kingdom.js";
 import { normalizeVector } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
@@ -88,6 +89,7 @@ export class Player {
       speedMultiplier *= getShadowFormSpeedMultiplier(game);
     }
     const movement = normalizeVector(input.getMovementVector());
+    speedMultiplier *= game?.footing?.speed ?? 1;
     this.velocity.x = movement.x * this.speed * speedMultiplier;
     this.velocity.y = movement.y * this.speed * speedMultiplier;
 
@@ -137,7 +139,7 @@ export class Player {
   }
 
   takeDamage(amount, enemyPosition, game = null) {
-    if (this.godMode || this.invincibilityTime > 0 || this.isDead) {
+    if (this.godMode || this.invincibilityTime > 0 || this.downed || this.isDead) {
       return false;
     }
 
@@ -151,7 +153,8 @@ export class Player {
     }
 
     if (this.health <= 0) {
-      this.isDead = true;
+      if(game?.expedition?.partner)down(game,this);
+      else this.isDead = true;
     }
 
     if (game?.questSystem) {
@@ -169,7 +172,7 @@ export class Player {
     const dashConfig = GameConfig.player.dash;
 
     // Shift/Space: short burst in move direction, or toward aim if standing still.
-    if (this.dashCooldown > 0 || this.dashDuration > 0 || this.isDead) {
+    if (this.dashCooldown > 0 || this.dashDuration > 0 || this.downed || this.isDead) {
       return false;
     }
 

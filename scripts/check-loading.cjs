@@ -9,13 +9,13 @@ async function run(){
     const p=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2});
     p.setDefaultTimeout(8000);
     const seen=[],errors=[];
-    let held;
+    const held=new Map();
     p.on("pageerror",e=>errors.push(e.message));
     await p.route("**/*",async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin)return route.abort();
       seen.push(url.pathname.split("/").at(-1));
-      if(url.pathname.endsWith("/court.phone.webp")){held=route;return;}
+      if(/\/(court|bastion)\.phone\.webp$/.test(url.pathname)){held.set(url.pathname,route);return;}
       if(url.pathname!=="/src/main.js")return route.continue();
       const response=await route.fetch();
       const body=(await response.text()).replace("game.start();","window.game=game; game.start();");
@@ -28,7 +28,7 @@ async function run(){
     };
     await p.waitForFunction(()=>window.game?.state==="warriorsDen");
     await tap(426,753);
-    await p.waitForFunction(()=>game.pendingPatrol?.count===6);
+    await p.waitForFunction(()=>game.pendingPatrol?.count===game.pendingPatrol?.required.length-2);
     const before=await p.evaluate(()=>game.survivalTime);
     await p.waitForTimeout(350);
     assert.equal(await p.evaluate(()=>game.survivalTime),before);
@@ -38,15 +38,17 @@ async function run(){
     await tap(960,910);
     await p.waitForFunction(()=>!game.pendingPatrol && game.state==="warriorsDen");
     await tap(426,753);
-    await p.waitForFunction(()=>game.pendingPatrol?.count===6);
-    await held.abort();
+    await p.waitForFunction(()=>game.pendingPatrol?.count===game.pendingPatrol?.required.length-2);
+    assert.equal(held.size,2);
+    assert(seen.includes("bastion.phone.webp") && !seen.includes("bastion.webp"));
+    await Promise.all(Array.from(held.values(),route=>route.abort()));
     await p.waitForFunction(()=>game.pendingPatrol?.failed);
     await tap(1135,915);
     await p.waitForFunction(()=>game.state==="playing" && game.survivalTime>0);
     assert(await p.evaluate(()=>game.nightmare && game.running && !game.pendingPatrol));
-    assert(seen.includes("court.webp") && seen.includes("lords.webp"));
+    assert(seen.includes("court.webp") && seen.includes("bastion.webp") && seen.includes("lords.webp"));
     assert.deepEqual(errors,[]);
-    console.log("PASS mobile artwork, delayed wall, frozen clock, cancel, failed asset, full-size retry, Nightmare.");
+    console.log("PASS mobile artwork, delayed walls and pools, frozen clock, cancel, failed asset, full-size retry, Nightmare.");
   } finally {await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

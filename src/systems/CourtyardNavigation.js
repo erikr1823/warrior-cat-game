@@ -1,3 +1,4 @@
+import { parcel } from "../assets/environment/Bastions.js";
 import { siteBlocks, hasSites } from "../assets/patrol/Landmarks.js";
 import { districtAt } from "../assets/environment/courtyard/CourtyardLayout.js";
 
@@ -69,17 +70,19 @@ export function resolveCourtyardCircle(position, radius, worldId) {
     return false;
   }
 
+  const area=parcel(worldId,position.x,position.y);
+  let moved=false;
+  if (area) for(const rect of area.blocks) moved=pushFromRect(position,radius,rect)||moved;
   if (worldId!=="castleCourtyard") {
     const site=siteBlocks(worldId,position.x,position.y);
-    if (!site?.block) return false;
-    const moved=pushFromRect(position,radius,site.block);
+    if (!site?.block) return moved;
+    moved=pushFromRect(position,radius,site.block)||moved;
     return site.pier ? pushFromRect(position,radius,site.pier)||moved : moved;
   }
   const {blocks} = districtAt(position.x, position.y);
-  let moved = false;
-
   for (let pass = 0; pass < 2; pass += 1) {
     if (pass && !moved) break;
+    if (pass && area) for (const rect of area.blocks) pushFromRect(position,radius,rect);
     for (const block of blocks) {
       const hit = block.type === "circle"
         ? pushFromCircle(position, radius, block)
@@ -100,7 +103,7 @@ export function courtyardPositionBlocked(x, y, radius, worldId) {
   return resolveCourtyardCircle(probe, radius, worldId);
 }
 
-export function resolveCourtyardActors(game) {
+export function resolveCourtyardActors(game,dt=0) {
   const worldId = game.worldMap?.activeWorldId;
 
   if (!courtyardBlocksActive(worldId)) {
@@ -114,6 +117,22 @@ export function resolveCourtyardActors(game) {
       continue;
     }
 
-    resolveCourtyardCircle(enemy.position, enemy.collisionRadius ?? enemy.radius ?? 28, worldId);
+    const p=enemy.position, r=enemy.collisionRadius ?? enemy.radius ?? 28;
+    const x=p.x,y=p.y;
+    const collided=resolveCourtyardCircle(p,r,worldId);
+    if (!dt || !collided || enemy.isBoss || enemy.isTreasureGoblin) continue;
+    // A pursuer pushing squarely into a face picks a flank and commits to
+    // it briefly. Check the new position too, so a return wall still holds.
+    const horizontal=Math.abs(p.y-y)>Math.abs(p.x-x);
+    const along=horizontal?enemy.velocity.x:enemy.velocity.y;
+    if (Math.abs(along)>enemy.speed*.52) continue;
+    const side=horizontal?"x":"y";
+    if (!(enemy.skirtUntil>game.survivalTime) || enemy.skirtAxis!==side) {
+      enemy.skirtAxis=side;
+      enemy.skirtUntil=game.survivalTime+2.3;
+      enemy.skirtSign=(game.player.position[side]-p[side]>=0?1:-1);
+    }
+    p[side]+=enemy.skirtSign*enemy.speed*dt*.69;
+    resolveCourtyardCircle(p,r,worldId);
   }
 }

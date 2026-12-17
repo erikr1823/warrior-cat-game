@@ -118,7 +118,7 @@ export class CollisionSystem {
   }
 
   handlePlayerEnemyCollisions(game) {
-    if (this.playerBumpCooldown > 0 || game.player.isDead || isGodMode(game)) {
+    if (this.playerBumpCooldown > 0 || game.player.downed || game.player.isDead || isGodMode(game)) {
       return;
     }
 
@@ -176,7 +176,7 @@ export class CollisionSystem {
   }
 
   handleChestCollisions(game) {
-    if (game.state !== "playing" || game.player.isDead) {
+    if (game.state !== "playing" || game.player.downed || game.player.isDead) {
       return;
     }
 

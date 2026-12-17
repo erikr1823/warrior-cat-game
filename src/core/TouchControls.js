@@ -16,6 +16,11 @@ export class TouchControls {
       {x:width-375,y:height-155,r:102,code:"KeyE",title:"Skill"},
     ];
   }
+  setDefense(enabled){
+    if(enabled && this.enabled && this.buttons.length===2){
+      this.buttons.push({x:1306,y:this.height-155,r:101,code:"KeyQ",title:"Pulse"});
+    } else if(!enabled && this.buttons.at(-1)?.code==="KeyQ") this.buttons.pop();
+  }
   get playing(){return this.state==="playing"||this.state==="subBiome";}
   reset(){
     this.stick=null;
@@ -102,17 +107,19 @@ export class TouchControls {
     ctx.textBaseline="middle";
     for(const b of this.buttons){
       const dash=b.code==="ShiftLeft",pressed=b.id!=null;
-      const ready=dash?ui.dash>=1:!ui.skillTime;
-      const color=dash?"#9cebd7":"#ffce85";
+      const pulse=b.code==="KeyQ";
+      const cooldown=pulse?ui.pulseTime:ui.skillTime;
+      const ready=dash?ui.dash>=1:!cooldown;
+      const color=pulse?"#8effef":dash?"#9cebd7":"#ffce85";
       circle(b.x,b.y,b.r,pressed?"#964439ed":ready?"#1d1024d9":"#100e1ac2",ready?color:"#968a89");
       if(dash&&!ready){
         ctx.beginPath();ctx.arc(b.x,b.y,b.r,-Math.PI/2,Math.PI*2*ui.dash-Math.PI/2);
         ctx.lineWidth=9;ctx.strokeStyle=color;ctx.stroke();
       }
       ctx.fillStyle=ready?color:"#ddd2cc";ctx.font="bold 42px Georgia";
-      ctx.fillText(dash?"»":ui.skillTime?ui.skillTime.toFixed(1):"✦",b.x,b.y-30);
+      ctx.fillText(dash?"»":cooldown?cooldown.toFixed(1):pulse?"◎":"✦",b.x,b.y-30);
       ctx.fillStyle="#fff2d7";ctx.font="bold 33px Georgia";
-      ctx.fillText(dash?b.title:ui.skillName,b.x,b.y+23,166);
+      ctx.fillText(dash||pulse?b.title:ui.skillName,b.x,b.y+23,166);
     }
     ctx.restore();
   }

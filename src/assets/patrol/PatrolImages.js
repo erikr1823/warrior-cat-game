@@ -5,7 +5,7 @@ export function openingArt(url) {
 }
 
 const sheets = new Map();
-const opening = ["fort", "village", "beasts", "../environment/court", "../environment/supplies"];
+const opening = ["fort", "village", "beasts", "../environment/court", "../environment/supplies", "../environment/bastion"];
 let requested = false;
 let streaming = false;
 

@@ -4,10 +4,10 @@ import { formatTime } from "../core/MathUtils.js";
 
 const gold="#efc27c", ivory="#fff0d2", soft="#cdb9b4";
 export const back = rect(192,100,180,68);
-export function button(ctx,input,box,label,active=false) {
+export function button(ctx,input,box,label,active=false,size=29) {
   const hot=input.isMouseOver(box);
   frame(ctx,box,hot?"#703238":active?"#611b2a":"#201927",hot||active?gold:"#765542");
-  text(ctx,label,box.x+box.width/2,box.y+box.height/2,29,active||hot?ivory:gold,"center",true,box.width-32);
+  text(ctx,label,box.x+box.width/2,box.y+box.height/2,size,active||hot?ivory:gold,"center",true,box.width-32);
 }
 
 export function pageFrame(ctx,input,title,hint,showFlourishes=true) {
@@ -38,8 +38,11 @@ export function cycle(input, boxes, current) {
 const tabs = labels => labels.map((label,i)=>({
   ...rect(960-155*labels.length+i*310+6,205,298,68),label,
 }));
-const boards=tabs(["Normal","Nightmare","Global"]);
+const boards=["Normal","Nightmare","Global"].map((label,i)=>({
+  ...rect(288+i*351,185,341,110),label,
+}));
 const credits=tabs(["The team","Music & art"]);
+const siegeButton=rect(1341,185,341,110);
 const refresh=rect(1490,100,236,68);
 
 export class RecordsPage {
@@ -63,6 +66,9 @@ export class RecordsPage {
     this.offline=!result.ok;
   }
   update(input,game) {
+    if(input.consumeUiClick(siegeButton) || input.wasKeyJustPressed('KeyS')) {
+      game.menu.siegeBoard.open(this.mode===1);return;
+    }
     const next=cycle(input,boards,this.mode);
     if(next!==this.mode){
       this.mode=next;
@@ -80,11 +86,12 @@ export class RecordsPage {
       (board.memoryOnly?"Session only. Browser storage is unavailable.":"Saved in this browser")+
       "    /    Best 10 runs by time, then kills and level";
     pageFrame(ctx,input,"Leaderboards",hint);
-    boards.forEach((b,i)=>button(ctx,input,b,b.label,i===this.mode));
+    button(ctx,input,siegeButton,"Endless Siege",false,35);
+    boards.forEach((b,i)=>button(ctx,input,b,b.label,i===this.mode,35));
     if(online)button(ctx,input,refresh,this.loading?"Checking…":this.offline?"Retry":"Refresh");
     let caption=online?"Global   /   Normal patrols":"Personal bests   /   "+boards[this.mode].label;
     if(online && this.offline && !this.loading) caption=scores.length?"Offline   /   Showing the last global scores":"Global   /   Offline";
-    text(ctx,caption,960,318,26,online && this.offline?"#ffa782":gold);
+    text(ctx,caption,960,332,28,online && this.offline?"#ffa782":gold);
     if(!scores.length) {
       const status=online ? (this.loading?"Checking the global board…":this.offline?"Couldn’t reach the score server":"No scores submitted yet"):"Your first patrol awaits";
       const tip=online?(this.offline?"Your personal runs are still under Normal and Nightmare.":"Survive " + MIN_SURVIVAL_TIME + " seconds in Normal and submit your score.") :

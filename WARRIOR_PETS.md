@@ -86,11 +86,48 @@ A production-ready game environment sprite atlas, exactly square with 4 clearly 
 
 ## Pet Workshop
 
-From Warrior’s Den, open **Pet Workshop** at the top. Choose Dog or Cat, name the pet and choose a front-facing photo. Tap each eye in the photo, then adjust zoom, tilt and position. The two gold rings should lie over the eyes. Try the four views and Walk before choosing **Save & equip**. On supported phones, **Take photo** uses the system camera picker.
+Open **Pet Workshop** in Warrior’s Den or Squad Expedition. Select Odin, Minnie, Bruce or Whiskers. Choose Dog or Cat, name the pet and choose a front-facing photo. Tap each eye in the photo, then adjust zoom, tilt and position. The two gold rings should lie over the eyes. Try the four views and Walk before choosing **Save & equip**. On supported phones, **Take photo** uses the system camera picker.
 
 The workshop paints the crop onto the hero’s existing animation sheet. It projects a single cheek onto the profile and mirrors the other side. Ear outlines, armor and anatomy come from the selected hero. Coat shading is estimated from the forehead. A photo with even lighting and a closed or slightly open mouth gives the most reliable result. The back view uses sampled colors. Each hero keeps its own skill, mastery and equipment.
 
-The local browser stores one 360 × 360 crop, name and cloak color per base hero. Original photos, names and crops are excluded from leaderboard submissions and challenge URLs. The original file is never uploaded. Changing browser, clearing site data or opening a different origin changes which pets are available. **Use Odin** or **Use Bruce** keeps the crop and disables the skin. Select **Save & equip** to use it again. **Delete photo** removes that hero’s saved profile after confirmation.
+Odin and Minnie are dogs. Bruce and Whiskers are cats. Each preset can be replaced. Tap a teammate in Town Square or choose their card in Loadout to lead the next patrol. Only one hero leads at a time. Dogs share Odin’s skills and mastery. Cats share Bruce’s.
+
+Each of four slots supports a saved local crop and name. Former slots 1 and 2 occupy Whiskers and Minnie. Choose Restore and confirm to delete that replacement and bring back the preset. The original photo stays on your device. Clearing site data removes the local saves.
+
+## Squad Expedition
+
+Choose **Squad Expedition** in Town Square or the Warrior’s Den. Pick a leader, choose Normal or Nightmare, pick a partner at the foot of their card, then tap **Play with AI**. Choose Pet Workshop to replace or restore any preset.
+
+The leader uses the usual patrol loadout, skill, health and mastery. One AI partner fights beside you. Dash for a short 30% partner damage boost. Only the active partner earns bond XP.
+
+| Companion | Skill | Bond 3 | Bond 5 |
+| --- | --- | --- | --- |
+| Odin | Iron Roar repels a crowd or strikes a distant foe | Wider area | Interrupts wild hunt elites |
+| Bruce | Star Volley targets elites and bosses first | Third arrow | 50% more damage against elites and bosses |
+| Whiskers | Briar Bloom lashes a group and heals the leader every third cast | Heal every other cast | Remove 1.5 seconds of skill cooldown on each healing cast |
+| Minnie | Arc Flash jumps between enemies | Fourth target | Longer jumps |
+
+Assisting pets gain bond XP for casts, finishing blows, every ten team kills and elite and boss defeats. Each rank increases damage and shortens cooldowns. Bond thresholds are 0, 45, 180, 600 and 1700. Progress is stored locally by role. A preset and its replacement share progress. Changing a photo, species, name or cloak keeps the rank. Leading trains ordinary hero mastery. The run report shows each companion’s casts, kills, healing and bond XP.
+
+Expeditions use 40% more regular spawn credit and 18% higher regular enemy health. The population cap stays the same. Camp rewards and kingdom progress still count. Solo scores, challenge targets, Nightmare bests, Beacon Run and Siege are separate. Private co-op is optional.
+
+With the development server on port 8765, run `node scripts/check-expedition.cjs` to test touch selection, preset and custom teams, combat, bonds, retry and solo isolation. Run `node scripts/stress-patrol.cjs --expedition` to benchmark a Nightmare expedition at phone size with at least 240 enemies and 220 active particles. Both tests use disposable browser profiles.
+
+## Private co-op playtest
+
+Start the local relay in the project folder with `node scripts/coop.cjs`. It listens only on loopback by default. Use http://127.0.0.1:8787/ in two browsers, or use the existing local game server on port 8765 with the relay running alongside it. Each origin keeps its own save. For two phones on the same trusted Wi-Fi, run a separate instance bound to the PC’s private IPv4 address, for example `node scripts/coop.cjs 192.168.1.25` with your actual address. Open the printed address on both phones. This development server uses HTTP and should stay on a trusted private network. Do not expose it to the internet. Local rooms use eight-character codes.
+
+On the live HTTPS site both players open Town Square → Squad Expedition → Private Co-op. Select a leader, difficulty and the other player’s pet on the host. Create a room. On the other device, enter the 12-character online code and choose Join room. On phones, Share link opens a private invite that fills in the room code. Choose Join room to accept. Both players can enter optional nicknames before connecting to save one another on this browser. For a rematch open Private Co-op on both devices, tap Invite beside a saved friend, then tap Join on the other device within 90 seconds. The list holds up to 16 friends. Remove deletes the local pairing. There are no background notifications or accounts. The first guest takes the second human spot. The other two pets stay in town. If the guest leaves, AI takes over. The host leaving ends the room. Start a new room to invite another guest.
+
+The host runs the simulation, selects upgrades, controls the camera and saves the run. The guest receives a compressed 960 × 540 view of the game with rendered pet likenesses and names. Original photos and save files are never sent. Guest controls use a left-side drag or WASD, Dash or Space, and Burst or E. The guest’s pet attacks automatically. Stay near the leader. The guest is pulled back if separated. Each pet has its own health and damage immunity. Stay beside a fallen pet for 1.5 continuous seconds within 16 seconds. Solid walls block rescue. Revived pets return with half health and two seconds of protection. Both pets down together or a missed rescue ends the run. The AI can perform rescues too.
+
+Online invites use Supabase Realtime with encrypted broadcast payloads and no database writes. Keep codes and links private. WebRTC sends the game canvas directly when possible and may reveal network addresses to the other player. When direct video fails the game uses lower-rate compressed frames over Realtime, which consumes bandwidth and message quota. Keep the game in the foreground. Closing the room or losing the connection requires a new invite.
+
+Co-op raises regular spawn credit from 1.95× up to 2.6× solo patrol rates, toughens guardians and sends pursuers after player two. Spread outside the dotted circle or regroup inside it as directed. Success refreshes abilities. Failure causes damage and can turn regular enemies into elites.
+
+At each biome guardian, kill the guardian and two Gate Wardens. Follow the arrow and get both standing pets inside the same ring for one continuous second before the timer expires. Normal allows 46 seconds and Nightmare allows 36, including combat. Upgrade and pause screens stop the timer. Missing the exit ends the run. Rescue does not stop the extraction clock. The AI joins you inside a cleared ring. Regular patrols have no extraction.
+
+Run `node scripts/check-coop.cjs` with Playwright and the port 8787 server for the two-client integration test. Set `COOP_TEST_ORIGIN=http://127.0.0.1:8765` to exercise the separate local game server.
 
 ## Manage Camp
 
@@ -288,4 +325,196 @@ Bottom right: Mistleaf, an adorable silver gray striped tabby cat village herbal
 Everything including tails and feet must fit INSIDE its own square tile with CLEAR EMPTY MARGINS on all sides. No shadows underneath, no floor, no external glows, no scene, no background, no words or symbols or captions, absolutely no card borders or grid lines. Alpha transparent off the four characters.
 ```
 
+</details>
+
+## Beacon Run
+
+From the title visit **Town Square → Beacon Run** or press **B**. Choose Normal or Nightmare. Start with your current pet, gear and favor. The north, east and south beacons charge in order. The first is straight through the open north gate. The direction arrow points toward the current beacon. Stay inside its ring until the three diamonds advance. Moving out retains charge. Dodge the red warning marks at the second and third rings.
+
+The challenge takes place during the first 35 seconds of a patrol. Menus and pauses stop its timer. At 21 seconds or faster you earn gold. Silver ends at 27 seconds and bronze at 35 seconds. The patrol continues whether you finish or miss the deadline. The first clear equips the firefly dash trail. Turn it off or back on in the Beacon Run panel. This visual effect has no stat bonus.
+
+Fastest times use hundredths of a second and are saved immediately on this device, separately by difficulty. Debug runs do not set times. **Copy challenge** shares a link with the mode, difficulty and target only. A player without a time can share an invitation. Challenges use the same route with ordinary randomized enemy spawns, builds and event rolls. Link targets are friendly challenges, not verified leaderboard submissions. Localhost links work only on the computer running the game server.
+
+Run `node scripts/check-beacons.cjs` with Playwright and the local server. This checks ring clearance, capture state, hazard warnings, reward persistence, both medal thresholds, a finish exactly at the deadline, a timeout, a retry, phone rotation and an invitation round trip. The browser uses an isolated profile and a simulated clipboard.
+
+The phone versions of `town.webp` and `kingdom.webp` use scaled source coordinates. The race poster only loads when its panel opens.
+
+<details>
+<summary>Beacon Run illustration prompt</summary>
+
+Source reference for the characters was `src/assets/warrior-pets.webp`. The panel uses `src/assets/patrol/beacon-run.webp` at 736 × 920.
+
+```text
+Paint an original in-game story illustration in a VERTICAL 4:5 aspect ratio. Use the two original pet characters and the dramatic illustrated style of the reference only. No typography, UI, title, logo, text, words or border. A totally new action composition. Seen from a low angle, a powerful athletic anthropomorphic black and white pit bull knight Odin with the same white blaze, black floppy ears, ornate gold-edged plate and streaming crimson cape, and the smaller nimble brown tabby cat scout Bruce with white muzzle and green hooded cloak, are sprinting on two legs, a dynamic forward chase TOWARD the viewer along an ancient stone causeway, capes flying. The dog's face on the left, the cat on the right. Expressive, focused, heroic, in the central 65 percent of the composition, both faces within the middle band of the picture, paws visible. In the middle distance towering behind them is a majestic gilded obelisk, with a single faceted glowing turquoise diamond high on its front, projecting a brilliant turquoise beam of light straight into the starry midnight sky. Smaller matching lit beacons in the distance on the ramparts, streaks of teal magic, dark far castle silhouettes, purple clouds, warm firefly trails around the heroes and orange maple leaves spinning around their feet. Rich cinematic backlight, clean dramatic painterly shapes, strong contrast of deep indigos, vibrant turquoise and amber gold side light glancing across the armor, intricate fantasy illustration. Full bleed to all edges. No extra figures. Do not include lettering.
+```
+
+</details>
+
+## Kingdom Defense
+
+Enter from Town Square or open `/?mode=defense`. Keyboard shortcuts are D at the title and G in town. Pick a pet and starter in the Den before entering. A defense uses the equipped town favor, permanent bonuses and two extra Heartstone HP per restored project. Defeat never removes a restoration. The field and sprite atlases load on demand, with a smaller arena image on phones and the same retry path as a patrol.
+
+### Building between waves
+
+The clock stops before each wave. Gate portraits show how many of each attacker are coming. Pick a card and tap a glowing plus. Tap a placed defense to move it, swap two lane defenses or refund its full price. Undo reverses one edit, including an entire Auto build. Auto build keeps existing placements and fills affordable open positions, favoring busy routes. Select Start wave when ready. Keyboard players can use 1–3 to pick a tool, Z to undo and Enter to launch.
+
+| Defense | Supplies | Placement | Effect |
+| --- | ---: | --- | --- |
+| Tower | 3 | Corner | Fires every 1.35 seconds at the raider nearest the Heartstone within its circle. |
+| Barricade | 1 | Lane | Stops incoming raiders until they break its three armor segments. Cinderbacks remove two segments and Ashmane removes all three. Pets can cross it. |
+| Rune trap | 2 | Lane | Damages a group and slows it for 1.65 seconds. Recharges in four seconds. Ashmane resists some of the slow. |
+
+In Three waves, the total budget is six, eight and ten supplies for waves one, two and three. Each build phase restores the previous layout at full strength. A retry starts with an empty field. Construction uses no permanent currency. The Heart bolt upgrade fires from the center and works independently of the placed towers.
+
+### Defense rune paths
+
+Tap a placed defense to compare two upgrade paths. Tap a path to spend one rune. Tap the same defense again to deepen that path or switch to the other path at the current tier for free. Reclaim returns both tiers and keeps the building. Refund returns supplies and runes. A move carries the upgrade with the defense. Undo restores the previous layout and rune choices.
+
+In Three waves, each wave adds one rune to the total budget, up to three in the final wave. Runes last for one siege. Auto build leaves them for you to spend. Tap the rune counter or press U to inspect a defense near a busy gate. With a defense selected, 1 and 2 choose a path, R reclaims and Enter closes the cards. Z undoes an edit.
+
+| Defense | Path | Tier I | Tier II adds |
+| --- | --- | --- | --- |
+| Tower | Chain lightning | Strike a second nearby foe | Jump to a third foe |
+| Tower | Frost | Slow the target for 1.8 seconds | Damage and chill nearby foes |
+| Barricade | Thorns | Deal 16 damage per blocked hit | Burst for 30 damage on breaking |
+| Barricade | Magic shield | Absorb two hits before armor | Push raiders back when the shield breaks |
+| Rune trap | Wildfire | Burn for 18 extra damage | Leave a two-second fire field |
+| Rune trap | Gravity | Pull in enemies from a wider area | Blast again after 0.9 seconds |
+
+The recap counts defense kills, blocked hits and trap hits. Keep the Heartstone untouched through all three waves to earn gold crowns for the town banners. Repairing damage helps survival but cannot restore a perfect defense. Both difficulty records track this award separately.
+
+Run `node scripts/check-defense-runes.cjs` on the same local server and Playwright setup as the defense check below. It exercises the twelve path tiers, touch controls, asset retry, rotation, undo, path changes and crown saves in an isolated profile. The accelerated victory check boosts damage only inside the test page.
+
+### Defense combos
+
+Open Combos during planning or press C. Tap a pair to place both defenses and enchant them in one edit. The plan uses suitable unenchanted pieces first and never overwrites a rune. Undo reverses the whole edit. You can also build the two paths separately. Links work across the arena, so the pieces can guard different gates.
+
+| Pair | Link | Effect |
+| --- | --- | --- |
+| Frost and Chain lightning | Shatter | Frost calls lightning for 18 area damage at the first target. |
+| Thorns and Magic shield | Briar guard | Either linked wall sends out a 22 damage pulse that slows attackers when it blocks a hit. |
+| Gravity and Wildfire | Firestorm | Gravity pulls enemies in for 0.38 seconds before a 16 damage burst that sets them on fire. |
+
+### Endless Siege
+
+Choose Endless Siege in Kingdom Defense or open `/?mode=endless`. In the hall, 1 and 2 switch between Three waves and Endless Siege. Left and right switch difficulties. L opens the Endless Siege leaderboard. You can also open it from the main Leaderboards page.
+
+- Start with seven supplies and two runes, enough to try any pair immediately. Each additional wave adds two supplies and a rune, up to 20 supplies and 16 runes.
+- Stampede sends fast foxes from opposite gates. Emberfall drops staggered blasts. Ashmane leads every third wave and can cast a fan of fire when wounded. Dodge the marked circles.
+- Later waves tighten the gaps between groups and increase health and strike strength. Each wave uses at most 12 groups of eight. The pulse cooldown has a 3.5 second floor and its radius stops growing after three upgrades. Additional ranks increase damage. Repairs can raise maximum Heartstone health to 220.
+- Use End siege between waves or in the pause menu to bank a run. An eligible defeat counts, too. Normal and Nightmare retain five results apiece in this browser. Rank depends on waves cleared, kills, then combo triggers. A run needs at least one kill. Each completed wave updates the same entry. Reloading keeps the last completed wave's score but ends the attempt.
+- Only the base hero and the three counters are recorded. No network submission. Practice runs are unranked. Town crowns remain exclusive to the three-wave defense.
+- Run `node scripts/check-endless.cjs` with the same Playwright configuration as the other defense checks. It uses a disposable browser profile and accelerated combat to cover six waves, 300 generated schedules, both orientations, all three links, ranking, persistence and chest odds.
+
+### Difficulty and loot
+
+Patrol pack pressure increases after the opening, with earlier flanks and reinforcements. Beacon Run adds pressure while the race is active and widens the last two capture hazards. Three-wave defense sends packs closer together and uses the new ember patterns.
+
+Elite chest odds are 9% on Normal and 7% on Nightmare. An elite chest starts an eight-second cooldown for other elite drops. Two uncollected chests within 800 units divert excess elite rolls into coins. Treasure goblins have a 55% chest chance. Blood Moon uses a single 14% roll and awards resources otherwise. Each patrol boss grants its regular boss chest, including the first boss. Guaranteed quest, encounter and purchased rewards remain separate.
+
+### Combat and records
+
+- Watch the four gate countdowns. Duskfoxes sprint, Cinderbacks soak up damage and Ashmane calls down flame circles. A red arc around a raider at the Heartstone shows its next hit. Step or dash out of flame circles.
+- Move with the left thumb or WASD. Your weapon attacks automatically. Tap a target to fire manually, use the hero skill (E), dash (Shift or Space) or trigger Pulse (Q) to knock raiders away from the Heartstone. The dotted ring marks its range when ready.
+- Choose a card after waves one and two by tapping it or pressing 1, 2 or 3. Field repairs add 15 maximum integrity, heal the stone by up to 45 and restore up to 35 hero HP. Heart bolt strikes nearby attackers from the Heartstone. Echo pulse adds range and damage and shortens cooldown. These effects and the temporary weapon ranks expire at the end of the defense.
+- Normal and Nightmare have separate win counts and best final integrity percentages under `defense` in the existing local save. Jade and crimson gate banners commemorate wins. Crimson takes precedence. There are no new backend tables, global submissions, patrol drops, mastery awards or project unlocks.
+
+With a local server at `http://127.0.0.1:8765`, run `node scripts/check-defense.cjs` with Playwright. The check uses isolated storage, blocks off-site requests, simulates a failed phone image, verifies planning and combat effects, rotates during pause, tests two simultaneous touches and accelerates battles for repeatable checks. Set `PATROL_CHROMIUM` to override Playwright’s browser path. The accelerated victory checks increase damage only in the disposable test page.
+
+<details>
+<summary>Kingdom Defense artwork prompts</summary>
+
+Arena, using the original Town Square as reference. The game loads `src/assets/patrol/siege.webp` or `siege.phone.webp`.
+
+```text
+Create a new production-quality 16:9 wide painted environment plate, full bleed, a battle variant of the provided town square from my own game. Use the same lavish painterly fantasy RPG art, indigo cobblestones, amber windows, autumn maple trees, red leaves, gold paw banners. A high, steep bird's-eye three-quarter view of a much larger EMPTY castle bailey during an urgent nighttime magical siege. The player's entire arena fits on one screen. Keep the SAME central castle gate, the little timber lodge with golden paw sign upper left and clan hall with five colored pennants upper right, but zoom far out so buildings are SMALL and hug the very top edge, in the uppermost 18 percent only. Through the small gate at exact top center we see fiery red mist and distant orange fires, a few wisps of smoke. No sky.
+Crucial level geometry: 80% of the whole picture is uninterrupted open walkable ground. There are four paths through beautiful dark blue-purple stone paving, one to the NORTH through the small gate, one WEST through a broken low wall at the center of the left edge, one EAST through a breach at center of right edge and one SOUTH exiting through a gap in the bottom edge. At the EXACT center of the picture, right in the middle, add a small beautiful old round ceremonial stone mosaic inlaid in the ground, weathered slate, fine subtle engraved antique gold and subtle turquoise concentric circles and a pawprint sigil, size only about 20% of the picture WIDTH, not raised. No objects or vegetation on the floor. Preserve lots of negative space all around this central inset arena emblem. Open, rugged individual cobblestones with nuanced hand painted color variation and worn mortar, soft moonlight. Most ground plain subdued dark midtone to allow colorful gameplay sprites to read clearly over it. At the outermost edges ONLY, dramatic torchlit parapets, autumn foliage, gold trim, warm amber lamps and braziers framing the breaches, glowing red embers blowing in from outside the walls, maybe torn burgundy banners. Interior remains cool and quiet, warm vs cool contrast. Depth and lush detail, beautiful confident brushwork like the reference. This is game background art ONLY. No characters of any kind, no HUD, no labels, no written symbols, no logo, no watermark, no extra rings or props in the playfield. No 3D render, no flat vector shapes. Landscape 16:9.
+```
+
+Actor atlas in `src/assets/patrol/siege-actors.webp`. The cutouts in `DefenseHall.js` use coordinates relative to the 1254-pixel source.
+
+```text
+Original painted fantasy RPG sprite sheet. SQUARE PNG with genuine alpha transparency, invisible 2x2 layout. EXACTLY FOUR beautiful, distinct, non-overlapping, equally sized game sprites arranged in FOUR EQUAL QUADRANTS. Each complete sprite must fit its own quadrant centered with a safe clear margin of empty alpha around it. Transparent around each silhouette. NO scenery, text, HUD, grid lines, dividers, ground or background, no dropshadow underneath. Designed to be extremely legible at 100 pixels wide. Premium hand-painted 2.5D fantasy survivor RPG art in an autumn gothic kingdom, with a dark plum illustrated keyline, crisp edges, rich luminous details, simplified bold chunky shapes and high contrast, textured stone and leather. All from the same perspective for a top down arena game, elevated camera 30 degrees looking down at these standing units. Colors rich and saturated, warm and cool rim light. No circles of ground underneath any sprites.
+TOP LEFT QUADRANT: Treasured magical heartstone, an enormous radiant luminous turquoise CYAN faceted diamond-shaped floating crystal gemstone with a tiny gleaming gold paw print on its flat front. At the bottom of the crystal, golden filigree curls and short gold wings cradle it on a low circular dark carved stone altar with gold trim. Turquoise gem should be the main shape identifiable from very far away, brilliant inner glow. No figure.
+TOP RIGHT QUADRANT: Lord of the siege, the massive, formidable bulky BLACK volcanic lion monster Ashmane. A feral dark lion on four powerful clawed paws with a flowing fiery crimson and orange magma mane and two curly black obsidian horns, roaring toward the viewer, gold armor plates, glowing white-hot eyes. Whole body including feet and tail, no rider. Fierce boss silhouette, facing slightly LEFT toward camera.
+BOTTOM LEFT QUADRANT: a swift small raiding beast, a sly purple midnight fox with swept-back, bright violet spectral flame tails and big ears, glowing violet eyes, a tiny spiked bronze collar. Pouncing to the LEFT, front three-quarter view, full body.
+BOTTOM RIGHT QUADRANT: A stout, low four-legged giant armored siege turtle with a dark spiky stone shell shot through with orange glowing magma cracks, big determined glowing orange eyes, a heavy square jaw and huge armored legs. Looks like an intimidating little living fortress, taking a step toward viewer, facing slightly LEFT.
+All sprites only one per cell, no cropping. 2 by 2 genuine transparent texture atlas, each occupies 85% of its cell. No black or white or checkerboard background, no outside special effects.
+```
+
+</details>
+
+<details>
+<summary>Fortification art prompt</summary>
+
+The built-in image generation tool produced the original transparent sheet. The game uses a 640 × 640 WebP at `src/assets/patrol/fortifications.webp`, loaded when the Defense hall opens. Sprite rectangles are in `src/systems/BuildView.js`.
+
+```text
+Use case: stylized-concept. Make ONE original game sprite atlas of buildable magical kingdom structures for Warrior Pets, a high fantasy painted action RPG. Square image with a genuine transparent alpha background. Exact invisible 2 by 2 grid of FOUR isolated sprites. Center one object in each quadrant, each strictly contained in its own quadrant with clear empty alpha margins about 8% of each cell. No touching, no grid lines, no labels, no text or interface. All face forward, viewed from slightly above, 3/4 top-down RPG perspective. Visually striking silhouettes legible even at tiny phone scale. Beautiful richly hand-painted dark indigo slate masonry, burnished antique gold edging, bold colored highlights, dark contour shadows, simple strong chunky forms, a gold paw print crest as a unifying motif. Crisp polished illustrated fantasy game sprites. No floor or scene, no people, no animals, no extra items.
+TOP LEFT: One short powerful magical watchtower made of deep midnight-blue castle stone blocks, crenellated, stout tapered and slightly taller than wide. Huge luminous faceted electric blue crystal suspended in a gilded gold pronged crown at the top, brilliant cyan lightning highlights. Distinct glowing blue arrow slit in front.
+TOP RIGHT: One stout low defensive wooden barricade of heavy chestnut timber beams reinforced with gold-capped iron bands, broad and horizontally oriented. Big central red enamel shield with golden paw crest, two short ends of sharpened posts, warm amber highlights. Wide and tall enough to read at small scale.
+BOTTOM LEFT: One magical rune trap, a flat circular horizontal violet-magic pressure plate in perspective. An ellipse shaped dark stone disk with a gold rim and several inlaid glowing amethyst crystals. Center a dazzling bright violet sigil in the shape of a large four-pointed star, concentric rings of purple light. Keep the design graphic, compact and clear, only very short sparks within the silhouette.
+BOTTOM RIGHT: One square wood supply crate with iron straps, red cloth lid and a large gold hammer emblem on the front. A builder's wooden mallet and rolled blueprint peek out of the open top. This is an icon for construction materials.
+All four objects isolated on true transparent background, not a checkerboard. No frame, no cast shadows outside the sprites, no logo, no writing. Keep every object complete.
+```
+
+</details>
+
+<details>
+<summary>Defense rune artwork prompt</summary>
+
+The built-in image generation tool used `src/assets/patrol/fortifications.webp` as a style reference. The game loads the six sprites in `src/assets/patrol/defense-runes.webp` (576 × 864) with Kingdom Defense. Sprite bounds and upgrade descriptions are in `src/systems/DefenseRunes.js`.
+
+```text
+Stylized concept art. Use the supplied base game structure sheet only as the art direction reference. Generate a NEW transparent 2:3 portrait game sprite atlas of six upgraded structures for my original fantasy RPG Warrior Pets, exactly TWO COLUMNS and THREE ROWS, 6 objects total. A different layout from the reference. Each sprite centered on its own equally-sized invisible square cell of the 2x3 grid. The left column centers at 25% of image width, right column at 75%. Row centers at 16.67%, 50%, 83.33% of image height. Strictly keep every sprite fully inside its cell, aim for a 7% clear space to its cell edges, no overlap. Transparent alpha around all objects. Beautifully hand-painted jewel-like chunky fantasy RPG structures viewed slightly from above, high contrast, bold outlines, bright gold trims and nuanced deeply shaded indigo stones, high quality craftsmanship exactly like the reference, consistent perspective and lighting. Readable silhouette in a phone game at 54 pixels.
+TOP LEFT: a stout indigo stone storm tower with bright gold winged prongs around a dazzling sharp, gold lightning bolt-shaped crystal. A large glowing golden thunderbolt motif crowns the tower. Tiny yellow lightning arcs. A paw emblem on the front. TOP RIGHT: a blue glacial frost tower, indigo masonry with a crown of large luminous cyan ice crystals, frosted silver filigree, bright white snowflake emblem and blue icicles.
+MIDDLE LEFT: an upgraded wide horizontal wooden barricade, heavy beams reinforced in dark bronze engulfed in living curly emerald green briars with prominent sharp long ivory thorns and a red rose with green leaves at center. MIDDLE RIGHT: a magical shield barricade, wide shorter wooden wall protected by a round luminous mint translucent magic barrier, foreground large teal enamel kite shield with golden wings and gold paw emblem centered. Same size as left barricade.
+BOTTOM LEFT: one flat circular bright volcanic fire rune pressure plate in perspective like reference, horizontal ellipse obsidian with gold bands and orange glowing seams, vivid large red-orange flame sigil and ring of small flares. BOTTOM RIGHT: one flat circular gravity rune pressure plate in perspective like reference, horizontal ellipse with gold bands and a bright purple spiral vortex into a tiny dark center, a few suspended amethyst shards.
+Only the six complete structures. Precise 2x3 grid. Short localized effects inside each sprite. No background, no people, no animals, no scene, no scenery or floor, no labels, no typography, no text, no borders, no UI. No shadows beyond objects. Genuine transparency.
+```
+
+</details>
+
+## The wild hunt
+
+Rimefang locks a charge direction before rushing. Step sideways or interrupt the rush. Shardback casts paired crystals across your route. Thornking calls down a wider volley and supports nearby enemies. Defeat the stag to heal, refresh your dash and skill, and ready the defense pulse during a siege. Watch the gate preview during the build phase. Endless Siege schedules Thornking on waves 4, 10, 16 and every sixth wave thereafter. Other invasions use chance.
+
+Dash close to a golden bell to knock enemies back and interrupt elite attacks. Each bell recharges in 16 seconds. On patrol, steer around castle walls and statues. Blue shallows slow movement by 26% and mud by 45%. Dash at full speed to escape. Step away from lava before the red ring fills. Lure ordinary enemies through the pools to slow or burn them.
+
+Open **Combos → Legendary** in the build phase. Each recipe needs a tower, a barricade and a trap with the indicated paths. One tap can place and upgrade all three when space, supplies and runes allow.
+
+- **Eclipse** combines frost, ward and gravity. Pulse freezes enemies and deals 25 extra damage.
+- **Sunfall** combines chain, thorn and fire. Wildfire launches up to four bolts for 32 damage each.
+- **Rebirth** combines chain, ward and fire. When a shield breaks it restores 12 health and deals 44 area damage.
+
+Run `node scripts/check-legend.cjs` and `node scripts/check-squad.cjs` with the local server on port 8765 and Playwright available. Both checks use temporary browser profiles, bundled assets and local requests.
+
+<details><summary>Wild hunt and bell art</summary>
+
+Generated with the built-in image generator using `src/assets/patrol/siege-actors.webp` as a style reference. The game uses `src/assets/patrol/wild-hunt.webp`.
+
+```text
+Stylized concept art. A production transparent sprite atlas for my original game Warrior Pets. Use the reference sprite sheet as art direction only. Paint four brand NEW original game sprites, exact square atlas, TWO columns by TWO rows, single isolated full body object per quadrant, equal size invisible square cells, generous transparent padding on all four sides within each individual cell so that NONE touch edges, NO overlap, leave a completely transparent horizontal and vertical gutter. Each object fills 86% of its own individual cell, anchored at center. Fantasy RPG game art, bold dark contours, crisp high contrast chunky details, polished enamel and jewel colored highlights, detailed painterly rendering and slightly top down perspective like the reference. For readability at small sizes. Creatures all facing diagonally LEFT, full body and four feet visible, running pose.
+Top LEFT: Frost-blue elite fox, sleek midnight blue and white arctic fox leaping to the left with a sweeping bright cyan ice crystal tail, vivid cyan luminous eyes, a golden chevron on its forehead and a dark indigo collar, two clean cyan lightning streaks hugging the tail.
+Top RIGHT: armored elite tortoise with indigo rock shoulders, bright magenta-violet amethyst crystal pillars growing from its back, gold and bronze head armor with pink jewel, glowing hot pink eyes, huge stomping feet.
+Bottom LEFT: a mighty, menacing spectral emerald stag charging to the left, very recognizable stag with two great branching golden antlers kept inside frame, deep green forest fur, jade ghost fire mane, regal antique gold chestplate with green gem, glowing mint eyes, full body quadruped miniboss.
+Bottom RIGHT: front-facing interactive fantasy sanctuary bell. A bright polished gold bell with a golden clapper and radiant cyan paw symbol on its face, suspended from a low carved dark stone ruined arch with golden trim, ivy, two dark stone legs resting on a shallow stone foundation, teal ribbon tied at the top. A visible bell as large as the arch allows. No characters in this quadrant.
+ONLY these four sprites, no other objects, no shadows on ground, no backgrounds, no floor, no scenery, no rectangles or borders, no lettering, genuinely transparent real alpha.
+```
+</details>
+
+<details><summary>Landmarks and terrain art</summary>
+
+Generated with the built-in image generator using `src/assets/environment/court.phone.webp` as a style reference. The game uses `src/assets/environment/bastion.webp` and `bastion.phone.webp`.
+
+```text
+Style reference only. Paint a NEW transparent 2:3 portrait sprite atlas for Warrior Pets. EXACTLY SIX completely isolated objects, TWO columns and THREE rows, all centered in six equal invisible square cells. No background. True alpha. Centers x=25%,75% width, y=16.7%,50%,83.3% height. Leave 6% clear inside every side of EVERY CELL, never cross a cell edge. Clean richly painted fantasy RPG environment sprites for a slightly top-down three-quarter overhead 2D game. Same fine jewel-toned detail, dark purple slate gray block stone and warm gold trim as reference, bold readable silhouettes with careful painterly shading, subtle natural weathering. Original artwork, no lettering or captions.
+TOP LEFT: a compact fairytale fortified medieval CASTLE KEEP with a grand sealed red double door with a golden paw emblem and flanking round turrets with burgundy pointed roofs and pennants, small glowing windows, ivy and gray stonework with gold trims, entire castle seen from above and front. Broad flat base faces directly forward.
+TOP RIGHT: large WAR HOUND statue carved in pale gray stone depicting a proud sitting muscular pit bull guard dog with folded ears wearing gold and red knight's shoulder armor, on a chunky plinth decorated with gold laurel and ivy. Entire statue.
+MIDDLE LEFT: long straight SOLID HORIZONTAL castle wall segment from left to right viewed from above, straight-on, no angle. Broad continuous grey masonry face, big crenellations and stone end pilasters, golden edging, little red ivy. No door. Twice as wide as tall.
+MIDDLE RIGHT: shallow WATER pool, organic low horizontal oval of brilliant turquoise blue translucent shallows on bare ground, clear water reflections, lily pads and ripples, rim of wet pebbles, moss and a few little reeds. A flat terrain decal viewed from high above.
+BOTTOM LEFT: brown sticky MUD pool in same view and shape, glossy swirly caramel and dark umber muddy muck, small bubbles, muddy pebbles and sparse tufts of straw along ragged flat edges.
+BOTTOM RIGHT: dangerous bright orange-red LAVA pool in same view and shape, incandescence, small floating cracked dark basalt plates on molten hot red orange magma and a few glowing fissures in the black volcanic rock rim.
+Keep all three pool objects broad, oval, roughly 1.65 as wide as tall, natural asymmetric irregular shoreline edges fade into transparency. Flat ground decals without any elevated borders or containers. No enclosing landscape, nothing else. The entire square around each sprite MUST have transparent alpha, NO other objects or borders.
+```
 </details>

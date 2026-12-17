@@ -71,7 +71,7 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
     finalDamage = Math.max(1, Math.round(finalDamage * getClanCritDamageMultiplier(game, true)));
   }
 
-  if (isCrit) {
+  if (isCrit && !game.defense) {
     game.questSystem?.onCrit();
   }
 
@@ -97,7 +97,7 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
       game.feedback?.spawnBurst(enemy.position.x, enemy.position.y, "#d8c4a0", 10);
     }
 
-    if (enemy.isBoss) {
+    if (enemy.isBoss && !game.defense) {
       updateBossPhase(enemy, game);
     }
 
@@ -122,6 +122,15 @@ function applyStatusDamage(game, enemy, amount, impact) {
 }
 
 function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
+  game.expedition?.reward(game,enemy);
+  if (enemy.hunt==="stag") game.wilds.victory(game);
+  // A siege awards its own town standard. Patrol loot and quest credit stay in patrols.
+  if (game.defense) {
+    game.killCount++;
+    game.feedback.onEnemyDeath(enemy, { impact, isCrit, direction: hitDirection });
+    if (enemy.isBoss) game.feedback.onBossDefeated(enemy);
+    return true;
+  }
   rewardMastery(game, enemy);
   onBuildEvolutionKill(game, enemy);
   onBuildFamilyEnemyDeath(game, enemy);

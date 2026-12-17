@@ -62,6 +62,7 @@ export class SubBiomeSystem {
   }
 
   beginEnter(game, poiInstance, poiDefinition) {
+    if(game.expedition?.gate)return false;
     const subBiomeId = poiDefinition.subBiomeId ?? poiDefinition.id;
     const definition = getSubBiomeDefinition(subBiomeId);
 

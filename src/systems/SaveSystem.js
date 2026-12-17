@@ -1,3 +1,6 @@
+import { normalizeBonds } from "../config/ExpeditionRoles.js";
+import { normalizeSiege } from "./EndlessSiege.js";
+import { normalizeBeacons } from "./BeaconRun.js";
 import { normalizeKingdom } from "./Kingdom.js";
 import { normalizeMastery } from "./HeroMastery.js";
 import { STARTER_WEAPON_ID, getAllWeaponIds } from "../config/WeaponDefinitions.js";
@@ -14,6 +17,7 @@ import {
   createDefaultMetaQuests,
   createDefaultRescuedCats,
   createDefaultDiscoveryJournal,
+  createDefaultWorldBossJournal,
   normalizeCampSaveData,
 } from "../systems/CampSaveData.js";
 import { createDefaultWorldSimulationSave } from "./SeasonSystem.js";
@@ -39,8 +43,12 @@ export function createDefaultSaveData() {
   return {
     totalCoins: 0,
     nightmareBest: null,
+    bonds: normalizeBonds(),
     heroMastery: normalizeMastery(),
     kingdom: normalizeKingdom(),
+    defense: normalizeDefense(),
+    siege: normalizeSiege(),
+    beacons: normalizeBeacons(),
     selectedCharacter: DEFAULT_CHARACTER_ID,
     startingWeapon: STARTER_WEAPON_ID,
     metaUpgrades: createDefaultMetaUpgrades(),
@@ -68,8 +76,18 @@ export function createDefaultSaveData() {
     clanRewards: createDefaultClanRewards(),
     rescuedCats: createDefaultRescuedCats(),
     discoveryJournal: createDefaultDiscoveryJournal(),
+    worldBossJournal: createDefaultWorldBossJournal(),
     worldSimulation: createDefaultWorldSimulationSave(),
   };
+}
+
+function normalizeDefense(data) {
+  const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
+  function record(run) {
+    const wins = count(run?.wins);
+    return { wins, best: wins ? Math.min(100, count(run?.best)) : 0, perfect:wins>0 && run?.perfect===true };
+  }
+  return { normal: record(data?.normal), nightmare: record(data?.nightmare) };
 }
 
 export class SaveSystem {
@@ -112,8 +130,12 @@ function normalizeSaveData(saveData) {
     totalCoins: Number.isFinite(saveData?.totalCoins) ? Math.max(0, saveData.totalCoins) : 0,
     startingWeapon: getAllWeaponIds().includes(saveData?.startingWeapon) ? saveData.startingWeapon : STARTER_WEAPON_ID,
     nightmareBest: normalizeNightmareBest(saveData?.nightmareBest),
+    bonds: normalizeBonds(saveData?.bonds),
     heroMastery: normalizeMastery(saveData?.heroMastery),
     kingdom: normalizeKingdom(saveData?.kingdom, saveData?.heroMastery),
+    defense: normalizeDefense(saveData?.defense),
+    siege: normalizeSiege(saveData?.siege),
+    beacons: normalizeBeacons(saveData?.beacons),
     selectedCharacter: normalizeSelectedCharacter(saveData?.selectedCharacter, camp.rescuedCats),
     metaUpgrades: {
       ...defaults.metaUpgrades,

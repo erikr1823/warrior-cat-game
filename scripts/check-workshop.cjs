@@ -41,6 +41,7 @@ async function verify() {
     };
     const add=async(id,name,file,points)=>{
       await workshop();
+      await page.click(id==="odin"?"#pet-slot2":"#pet-slot1");
       await page.click("#pet-"+id);
       await page.fill("#pet-name",name);
       await page.setInputFiles("#pet-file",path.join(__dirname,"..","src","assets",file));
@@ -78,13 +79,15 @@ async function verify() {
     await closeWith("original");
     assert.deepEqual(await frames("odin"),[null,0]);
     await workshop();
+    await page.click("#pet-slot2");
     await closeWith("save");
     assert.deepEqual(await frames("odin"),["Silver Paw",16]);
     await workshop();
     await page.click("#pet-remove");
     await closeWith("remove");
-    assert.deepEqual(await frames("odin"),[null,0]);
+    assert.deepEqual(await frames("odin"),["Minnie",16]);
     await workshop();
+    await page.click("#pet-slot1");
     await page.click("#pet-bramblepaw");
     await closeWith("save");
 

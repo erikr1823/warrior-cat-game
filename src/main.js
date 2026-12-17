@@ -34,6 +34,14 @@ function boot() {
     getSpriteCache();
     const game = new Game(canvas);
     game.start();
+    function readInvite(){
+      const invite=location.hash.match(/^#duo=([A-Z2-9]{12})$/);
+      if(!invite||location.protocol!=="https:"||game.coop||game.pendingPatrol||!["menu","warriorsDen"].includes(game.state))return;
+      history.replaceState(null,"",location.pathname+location.search);
+      import("./systems/Coop.js").then(({openRoom})=>openRoom(game,invite[1]));
+    }
+    window.addEventListener("hashchange",readInvite);
+    readInvite();
     requestAnimationFrame(() => document.getElementById("boot-status")?.remove());
     game.initialize().catch((error) => {
       console.warn("Background asset load failed.", error);

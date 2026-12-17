@@ -1,3 +1,4 @@
+import { squadArt } from "./ExpeditionRoster.js";
 import { ready, warmPatrolImages } from "../assets/patrol/PatrolImages.js";
 import { baseSheet } from "../assets/patrol/PetSkins.js";
 import { slate } from "../assets/CourtyardTerrain.js";
@@ -12,10 +13,15 @@ const cancel = rect(630, 866, 296, 95);
 // Keep the source screen intact until the player can see every solid prop.
 // No input reaches the Den or simulation while this screen owns the frame.
 export class PatrolLoading {
-  constructor(game, nightmare) {
+  constructor(game, nightmare, race, defenseAssets = null, expedition = false) {
+    this.expedition=expedition;
+    this.defenseAssets = defenseAssets;
+    this.endless = !!defenseAssets && game.menu.defense.endless;
+    this.race = race;
     this.nightmare = nightmare;
     const hero = getPlayableCatDefinition(game.saveData.selectedCharacter);
-    this.required = [...warmPatrolImages(), slate, baseSheet(hero.spriteSetId)];
+    this.required = defenseAssets ? [...defenseAssets, baseSheet(hero.spriteSetId)] : [...warmPatrolImages(), slate, baseSheet(hero.spriteSetId)];
+    if (expedition) this.required=[...new Set([...this.required,...squadArt(game.saveData)])];
     this.lastProgress = performance.now();
     this.count = 0;
     this.failed = false;
@@ -31,7 +37,8 @@ export class PatrolLoading {
     const missing = this.required.filter(img => !ready(img));
     if (!missing.length) {
       game.pendingPatrol = null;
-      game.startRun(this.nightmare);
+      if (this.defenseAssets) game.startDefense(this.nightmare,this.endless);
+      else game.startRun(this.nightmare, this.race, this.expedition);
       return;
     }
     const done = this.required.length - missing.length;
@@ -66,8 +73,8 @@ export class PatrolLoading {
     ctx.fillRect(0, 0, 1920, 1080);
     const pct = this.count / this.required.length;
     const gold = "#ffce83";
-    text(ctx, this.nightmare ? "N I G H T M A R E" : "C A S T L E   C O U R T Y A R D", 960, 578, 29, gold);
-    text(ctx, this.failed ? "The path is blocked" : "Preparing your patrol", 960, 659, 58, "#fff0d2", "center", true);
+    text(ctx, this.expedition ? "S Q U A D    E X P E D I T I O N" : this.endless ? "E N D L E S S   S I E G E" : this.defenseAssets ? "K I N G D O M   D E F E N S E" : this.nightmare ? "N I G H T M A R E" : "C A S T L E   C O U R T Y A R D", 960, 578, 29, gold);
+    text(ctx, this.failed ? "The path is blocked" : this.defenseAssets ? "Preparing the defense" : "Preparing your patrol", 960, 659, 58, "#fff0d2", "center", true);
     frame(ctx, rect(565, 727, 790, 22), "#211623", "#b68a55");
     if (pct) frame(ctx, rect(570, 732, 780*pct, 12), gold, gold);
     text(ctx, this.failed ? "Check your connection and try again." :

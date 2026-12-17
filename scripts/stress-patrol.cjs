@@ -3,10 +3,12 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
+// --expedition exercises a duo with touch controls at phone size.
 async function benchmark() {
+  const expedition=process.argv.includes("--expedition");
   const browser = await chromium.launch({executablePath: process.env.PATROL_CHROMIUM || undefined});
   try {
-    const page = await browser.newPage({viewport:{width:1920,height:1080}});
+    const page = await browser.newPage(expedition?{viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2}:{viewport:{width:1920,height:1080}});
     const errors = [];
     page.on("pageerror",e => errors.push(e.message));
     const origin = "http://127.0.0.1:8765";
@@ -22,13 +24,18 @@ async function benchmark() {
     await page.goto(origin);
     await page.waitForFunction(() => window.benchGame);
     await page.waitForTimeout(800);
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async squad => {
       const g = window.benchGame;
       const { XPGem } = await import("/src/entities/XPGem.js");
       const { DamageNumber } = await import("/src/entities/DamageNumber.js");
       let seed=831;
       Math.random=() => (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-      g.startRun(true);
+      if (squad) {
+        const {warmPatrolImages}=await import("/src/assets/patrol/PatrolImages.js");
+        const {squadArt}=await import("/src/systems/ExpeditionRoster.js");
+        await Promise.all([...warmPatrolImages(),...squadArt(g.saveData)].map(img=>img.decode()));
+      }
+      g.startRun(true,null,squad);
       g.feedback.audio.setMuted(true);
       g.survivalTime=810;
       g.camera.snapTo(g.player.position);
@@ -86,6 +93,9 @@ async function benchmark() {
         for(let j=0;j<2;j++) {
           particles.emitSparkles(player.position.x+640*Math.sin(i*1.77+j),player.position.y+370*Math.cos(i*.84+j),"#9fdcff",6);
         }
+        // Synchronized bursts can expire together. Refill every vacant slot
+        // before measuring the fully occupied pool on each frame.
+        if(particles.pool.length) particles.emitSparkles(player.position.x,player.position.y,'#91d9ff',particles.pool.length);
         g.render();
         const now=await frame(), ms=now-last;
         last=now;
@@ -99,13 +109,15 @@ async function benchmark() {
       }
       intervals.sort((a,b)=>a-b);
       return {
+        companions:g.expedition?.pets.map(m=>({role:m.key,casts:m.casts,hits:m.hits})),
         frames:intervals.length, minEnemies, minParticles, framesByWorldWidth:sizes,
         fps:+(intervals.length*1000/intervals.reduce((a,b)=>a+b)).toFixed(2),
         p95ms:+intervals[Math.floor(intervals.length*.95)].toFixed(2),
         over22ms:intervals.filter(ms=>ms>22).length,
       };
-    });
+    },expedition);
     console.log(result);
+    if(expedition)assert.ok(result.companions.length===1 && result.companions.every(m=>m.hits>0));
     assert.deepEqual(errors,[]);
     assert.ok(result.minEnemies>=240);
     assert.ok(result.minParticles>=220);

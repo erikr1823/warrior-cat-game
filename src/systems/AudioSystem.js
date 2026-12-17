@@ -156,6 +156,12 @@ export class AudioSystem {
       chestOpen: () => this.playSweep(220, 440, 0.18, "triangle", 0.07),
       evolution: () => this.playArpeggio([392, 494, 587, 784], 0.1, 0.08),
       magnetSpawn: () => this.playSweep(180, 420, 0.16, "sine", 0.045),
+      sanctuaryBell: () => {
+        this.playTone(392,1.32,"sine",.095);
+        this.playTone(794,.86,"sine",.041);
+        this.playTone(1175,.58,"sine",.029);
+        this.playTone(1784,.23,"sine",.016);
+      },
       magnetPickup: () => this.playArpeggio([392, 523, 659, 784], 0.09, 0.07),
       magnetCollecting: () => this.playTone(640, 0.05, "triangle", 0.022),
       playerDamage: () => this.playSweep(180, 90, 0.14, "sawtooth", 0.07),

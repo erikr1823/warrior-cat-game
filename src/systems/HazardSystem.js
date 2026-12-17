@@ -1,3 +1,4 @@
+import { hurtPartner } from "./DuoLife.js";
 import { FloatingLabel } from "../entities/FloatingLabel.js";
 import { distanceBetween, normalizeVector } from "../core/MathUtils.js";
 import { wrappedDistanceBetween } from "../core/WorldWrap.js";
@@ -10,9 +11,9 @@ import { getPlayerDamageReduction } from "./BuildEvolutionEffects.js";
 const MAX_HAZARDS = 40;
 const MAX_PROJECTILES = 120;
 
-function hurtPlayer(game, amount, sourcePosition) {
+export function hurtPlayer(game, amount, sourcePosition) {
   const player = game.player;
-  if (player.isDead) return;
+  if (player.downed || player.isDead) return;
   // Only the active dash frames count. Shield time and ordinary hit immunity
   // do not pay out, and a whole volley still counts as one dodge.
   if (player.dashDuration > 0 && !player.dashRewarded) {
@@ -212,6 +213,10 @@ export class HazardSystem {
             if (hazard.trail) game.feedback.spawnBurst(hazard.x,hazard.y,hazard.color,9);
             else game.feedback.onBossAttack(hazard.x, hazard.y);
 
+            const partner=game.expedition?.partner;
+            const guestHit=partner && !(partner.sprint>0) &&
+              playerDistance(partner.position,hazard)<=hazard.radius+22;
+            if(guestHit)hurtPartner(game,hazard.damage);
             if (playerDistance(game.player.position, hazard) <= hazard.radius + game.player.radius) {
               hurtPlayer(game, hazard.damage, hazard);
             }
@@ -242,11 +247,16 @@ export class HazardSystem {
 
       let alive = projectile.life > 0;
 
-      if (alive && playerDistance(game.player.position, projectile) <= projectile.radius + game.player.radius) {
+      if (alive && !game.player.downed && playerDistance(game.player.position, projectile) <= projectile.radius + game.player.radius) {
         hurtPlayer(game, projectile.damage, projectile);
         alive = false;
       }
 
+      const partner=game.expedition?.partner;
+      if(alive && partner && !partner.downed && !(partner.sprint>0) && playerDistance(partner.position,projectile)<=projectile.radius+22){
+        hurtPartner(game,projectile.damage);
+        alive=false;
+      }
       if (alive) {
         this.projectiles[writeIndex] = projectile;
         writeIndex += 1;

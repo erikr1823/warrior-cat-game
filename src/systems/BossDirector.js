@@ -1,3 +1,4 @@
+import { startGate } from "./Extraction.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { Enemy } from "../entities/Enemy.js";
 import { initBossPhase } from "./BossPhaseSystem.js";
@@ -61,6 +62,7 @@ export class BossDirector {
     boss.controller=guardianController();
     initBossPhase(boss);
     game.enemies.push(boss);
+    startGate(game,boss,wave);
     game.feedback.onBossSpawn(boss);
     game.questSystem?.onBossSpawned();
     this.announcement={

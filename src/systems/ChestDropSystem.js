@@ -10,6 +10,8 @@ import {
 import { GameConfig } from "../config/GameConfig.js";
 
 export class ChestDropSystem {
+  nextEliteChest = 0;
+
   spawn(game, x, y, tier = "common") {
     game.chests.push(new Chest(x, y, tier));
     const tierDef = getChestTier(tier);
@@ -28,7 +30,8 @@ export class ChestDropSystem {
       return this.spawn(game, x, y, source.tier ?? "common");
     }
 
-    const chance = source.chance ?? source.chestChance ?? 0;
+    if (sourceKey === "elite" && game.survivalTime < this.nextEliteChest) return false;
+    const chance = (game.nightmare ? source.nightmareChance : null) ?? source.chance ?? source.chestChance ?? 0;
 
     if (Math.random() >= chance) {
       return false;
@@ -42,11 +45,12 @@ export class ChestDropSystem {
       const origin = {x, y};
       for (const chest of game.chests) {
         if (chest.isDead || getPickupDistance(origin, chest.position) > 800) continue;
-        if (++nearby >= 3) {
+        if (++nearby >= 2) {
           game.coinPickups.push(new CoinPickup(x, y, tier === "rare" ? 15 : 8));
           return false;
         }
       }
+      this.nextEliteChest = game.survivalTime + source.cooldown;
     }
     return this.spawn(game, x, y, tier);
   }
@@ -68,7 +72,11 @@ export class ChestDropSystem {
       return this.spawn(game, player.position.x, player.position.y, source.tier);
     }
 
-    if (source.resourceBurst && Math.random() >= (source.chestChance ?? 0.4)) {
+    // Roll once. A failed event roll always yields its resource burst.
+    if (source.resourceBurst) {
+      if (Math.random() < source.chestChance) {
+        return this.spawn(game, player.position.x, player.position.y, rollChestTier(source.tierRoll));
+      }
       this.spawnResourceBurst(game, player.position.x, player.position.y);
       return false;
     }

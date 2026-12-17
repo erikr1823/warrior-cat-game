@@ -84,3 +84,6 @@
   #pet-workshop .editor button{min-height:35px}
   #pet-workshop .controls{gap:4px}
 }
+
+#pet-workshop #pet-slots button{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-height:46px}
+#pet-workshop #pet-slots button[aria-pressed=true]{background:#184244;border-color:#8ce2d8;color:#cefff7}

@@ -338,7 +338,8 @@ export const GameConfig = {
     defeatParticleCount: 28,
     activeType: "skeletonCaptain",
     bonusXpOrbs: 6,
-    firstKillGuaranteedChest: true,
+    // The first boss still grants its full boss chest. Skip the extra rare one.
+    firstKillGuaranteedChest: false,
     rewards: {
       legendaryRelicChance: 0.28,
       buildEvolutionChance: 0.22,

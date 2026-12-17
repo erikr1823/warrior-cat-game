@@ -1,13 +1,18 @@
+import { squadRoster } from "./ExpeditionRoster.js";
+import { defenseButton, drawStandard } from "./DefenseHall.js";
+import { openingArt } from "../assets/patrol/PatrolImages.js";
+import { beaconButton } from "./BeaconHall.js";
 import { residentArt, drawResident } from "../assets/patrol/Residents.js";
 import { projectFor } from "./Kingdom.js";
 import { drawWelcome, loadTownArt, drawProjects, townProjects, projectAt, kingdomButton } from "./KingdomView.js";
 import { drawCrown } from "../assets/patrol/RoyalCrown.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
-import { baseSheet, petPose, wornPet } from "../assets/patrol/PetSkins.js";
+import { baseSheet, petPose, wornPet, petSlots, petProfile, selectMember, petsReady } from "../assets/patrol/PetSkins.js";
 import { frame, rect, text } from "./DenHall.js";
 import { button } from "./MenuPanels.js";
 
+const expeditionButton=rect(1038,45,427,88);
 const ground=rect(0,0,1920,1080), leave=rect(45,42,220,70);
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
@@ -54,6 +59,7 @@ class Visitors {
         this.peers.set(data.id,pet);
         this.send(hero);
       }
+      pet.id=getPlayableCatDefinition(data.hero).id;
       Object.assign(pet,{target,dir:data.dir,seen:performance.now(),visitor:true});
     };
     this.send(hero);
@@ -100,21 +106,26 @@ export class TownSquare {
       this.keepers=new Image();
       this.keepers.src=new URL("../assets/patrol/keepers.webp",import.meta.url).href;
       this.art=new Image();
-      this.art.src=new URL("../assets/patrol/town.webp",import.meta.url).href;
+      const full=new URL("../assets/patrol/town.webp",import.meta.url).href;
+      this.art.fetchPriority="high";
+      this.art.src=openingArt(full);
+      if(this.art.src!==full)this.art.addEventListener("error",()=>{this.art.src=full;},{once:true});
     }
     const id=getPlayableCatDefinition(game.saveData.selectedCharacter).id;
     const pos=fresh||!this.hero?{x:960,y:754}:this.hero;
     this.hero=resident(id,pos.x,pos.y);
     this.hero.dir=pos.dir||"down";
     this.hero.local=true;
+    this.hero.slot=wornPet(id)?.slot??null;
     this.hero.crown=game.saveData.kingdom.crown;
     this.destination=null;
     const friend=id==="odin"?"bramblepaw":"odin";
     const rescued=game.rescuedCatSystem.getDisplayEntries(game.saveData)
       .filter(c=>c.unlocked && c.id!=="bramblepaw" && c.id!==id);
     const places={reedwhisker:[1190,865],nightshade:[1165,549],swiftcloud:[678,861],mistleaf:[723,550]};
+    this.sparePlace=places[id];
     this.locals=[
-      resident(friend,682,677,140,null,"loadout"),
+      resident(friend,682,677,54,null,"lead"),
       resident("bramblepaw",396,760,0,"Market keeper","merchantStall"),
       resident("bramblepaw",1395,555,0,"Clan envoy","clans"),
       ...rescued.map(cat=>resident(cat.id,...(places[cat.id]??[1180,828]),0,cat.name,"clanMembers")),
@@ -125,28 +136,80 @@ export class TownSquare {
     this.locals[2].dir="left";
     this.locals[1].dir="right";
     this.locals[0].dir="right";
+    this.locals[0].added=true;
+    this.syncSquad(game);
+    const current=this.hero;
+    petsReady.then(()=>{if(this.hero===current)this.syncSquad(game);});
     this.animated=game.saveData.settings?.campLife!==false;
     for(const pet of [this.hero,...this.locals])baseSheet(getPlayableCatDefinition(pet.id).spriteSetId);
     this.visitors.open(this.hero);
   }
+  syncSquad(game) {
+    const hero=this.hero;
+    const team=squadRoster(game.saveData);
+    hero.slot=team.find(p=>p.leader)?.slot??null;
+    this.locals=this.locals.filter(p=>!p.added);
+    const places=[[682,677],[1221,717],[836,505],this.sparePlace??[1130,865]];
+    team.filter(p=>!p.leader).forEach(({id,slot,name},index)=>{
+      const [x,y]=places[index];
+      const pet=resident(id,x,y,24,name,"lead");
+      Object.assign(pet,{slot,squad:true,added:true});
+      this.locals.push(pet);
+      baseSheet(id);
+    });
+  }
+  lead(pet,game) {
+    if (!selectMember(game,pet.id,pet.slot??null))return;
+    const hero=this.hero;
+    if (petSlots.includes(hero.id)) {
+      // Swap only the two identities. Other squad members keep their places.
+      const previous={id:hero.id,slot:hero.slot,name:petProfile(hero.slot)?.name??getPlayableCatDefinition(hero.id).name};
+      Object.assign(hero,{id:pet.id,slot:pet.slot??null,name:pet.name});
+      Object.assign(pet,previous);
+      this.destination=null;
+      if (distance(hero,pet)<130) {
+        const places=[[960,754],[682,677],[1221,717],[836,505]];
+        const free=places.find(([x,y])=>[hero,...this.locals].every(p=>p===pet || distance(p,{x,y})>152));
+        if (free)Object.assign(pet,{x:free[0],homeX:free[0],y:free[1],homeY:free[1]});
+      }
+      if (this.visitors.channel)this.visitors.send(hero);
+    } else this.enter(game);
+    game.feedback.audio.play("xpPickup");
+  }
   close(){this.visitors.close();}
   nearby(){
-    return stations.find(s=>distance(s,this.hero)<153)||
-      this.locals.find(pet=>distance(pet,this.hero)<111);
+    // The north squad spot shares an approach with the patrol gate.
+    // Pressing E beside a pet should not accidentally launch a run.
+    let target=stations.find(s=>distance(s,this.hero)<153);
+    let nearest=target?Math.min(111,distance(target,this.hero)):111;
+    for (const pet of this.locals) {
+      const d=distance(pet,this.hero);
+      if(d<nearest){target=pet;nearest=d;}
+    }
+    return target;
   }
-  hit(pet){return rect(pet.x-57,pet.y-116,114,125);}
+  hit(pet){
+    const w=pet.squad?Math.max(128,pet.labelWidth||0):114;
+    return rect(pet.x-w/2,pet.y-116,w,pet.squad?177:125);
+  }
   update(input,game,dt) {
     if(!this.hero)this.enter(game,true);
     const hero=this.hero;
     this.visitors.open(hero);
     if(input.wasPauseJustPressed()||input.consumeUiClick(leave))return "main";
+    if(input.consumeUiClick(expeditionButton)||input.wasKeyJustPressed("KeyX"))return "expedition";
+    if(input.consumeUiClick(defenseButton)||input.wasKeyJustPressed("KeyG"))return "defense";
+    if(input.consumeUiClick(beaconButton)||input.wasKeyJustPressed("KeyB"))return "beacon";
     if(input.consumeUiClick(kingdomButton)||input.wasKeyJustPressed("KeyK"))return "kingdom";
     if(!this.art.complete || !this.art.naturalWidth){
       input.consumeUiClick(ground);
       return null;
     }
     for(const s of stations)if(input.consumeUiClick(s.plaque)||input.consumeUiClick(s.area))return s.id;
-    for(const pet of this.locals)if(input.consumeUiClick(this.hit(pet)))return pet.action;
+    for(const pet of this.locals)if(input.consumeUiClick(this.hit(pet))) {
+      if (pet.squad){this.lead(pet,game);return null;}
+      return pet.action;
+    }
     const town=game.saveData.kingdom;
     if(town.restored.includes("ironmane") && input.consumeUiClick(rect(881,0,158,103))){
       this.inspectId="ironmane";return "kingdom";
@@ -160,6 +223,7 @@ export class TownSquare {
     }
     if(input.wasKeyJustPressed("KeyE") || input.wasActionJustPressed()){
       const near=this.nearby();
+      if(near?.squad){this.lead(near,game);return null;}
       if(near)return near.action||near.id;
     }
     if(input.consumeUiClick(ground))this.destination=coords(input.mousePosition.x,input.mousePosition.y);
@@ -197,11 +261,11 @@ export class TownSquare {
   drawPet(ctx,input,pet) {
     const hero=getPlayableCatDefinition(pet.id);
     const id=hero.spriteSetId, config=GameConfig.player.spriteSets[id];
-    const skin=pet.local?wornPet(id):null;
+    const skin=pet.slot?petProfile(pet.slot):null;
     const sheet=skin?.skin || baseSheet(id);
     const paintedResident=residentArt(pet.id);
     if(!paintedResident && !skin && (!sheet.complete || !sheet.naturalWidth))return;
-    const h=pet.local?151:pet.visitor?139:123;
+    const h=pet.local?151:pet.squad||pet.visitor?139:123;
     const step=Math.floor(pet.phase)%4;
     const hover=pet.action && input.isMouseOver(this.hit(pet));
     // Offset two windows arriving at the same spawn so both silhouettes are visible.
@@ -231,11 +295,12 @@ export class TownSquare {
     }
     ctx.restore();
     if(pet.crown)drawCrown(ctx,0,-h-5,49);
-    if(pet.local||pet.visitor||hover) {
+    if(pet.local||pet.squad||pet.visitor||hover) {
       const name=pet.local?(skin?.name||hero.name):pet.name;
-      const color=pet.visitor?"#a1eeee":"#ffdf98";
+      const color=pet.local?"#ffdf98":pet.squad?"#b2f2ec":pet.visitor?"#a1eeee":"#ffdf98";
       ctx.font="600 23px Arial";
       const w=clamp(ctx.measureText(name).width+38,96,258);
+      if(pet.squad)pet.labelWidth=w;
       frame(ctx,rect(-w/2,19,w,39),"#100c18dc","#654437",8);
       text(ctx,name,0,39,23,color,"center",false,w-20);
     }
@@ -244,14 +309,20 @@ export class TownSquare {
   draw(ctx,input,game){
     ctx.fillStyle="#100e18";ctx.fillRect(0,0,1920,1080);
     if(!this.art?.complete || !this.art.naturalWidth){
-      text(ctx,this.art?.complete?"Town artwork unavailable":"Entering town…",960,540,42,"#efc27c","center",true);
+      game.menu.drawMenuBackground();
+      ctx.fillStyle="#0e0616bb";ctx.fillRect(0,0,1920,1080);
+      text(ctx,this.art?.complete?"Town artwork unavailable":"Entering town…",960,540,48,"#efc27c","center",true);
       button(ctx,input,leave,"‹  Menu");
       button(ctx,input,kingdomButton,"Kingdom   ›");
+      button(ctx,input,expeditionButton,"Squad Expedition   ›",false,32);
+      button(ctx,input,beaconButton,"Beacon Run   ›");
+      button(ctx,input,defenseButton,"Kingdom Defense   ›",false,34);
       return;
     }
     ctx.drawImage(this.art,0,0,1920,1080);
     const t=this.animated?this.time:0;
     drawProjects(ctx,this.items,game.saveData.kingdom,t);
+    drawStandard(ctx,game.saveData.defense);
     if(this.animated)drawWelcome(ctx,this.items,this.welcome,this.welcomeTime);
     const fade=ctx.createLinearGradient(0,910,0,1080);
     fade.addColorStop(0,"#0b071000");fade.addColorStop(1,"#0b0710f8");
@@ -288,17 +359,21 @@ export class TownSquare {
       ctx.fillStyle="#ecb669";
       for(const x of [b.x+12,b.x+b.width-12])ctx.fillRect(x-2,b.y+29,5,5);
     }
-    let help=input.isTouchEnabled()?"Tap to walk     /     Tap a sign or a pet to visit":
-      "WASD   Walk      /      Click a sign or a pet to visit      /      Esc   Menu";
+    button(ctx,input,expeditionButton,"Squad Expedition   ›",false,32);
+    button(ctx,input,beaconButton,"Beacon Run   ›");
+    button(ctx,input,defenseButton,"Kingdom Defense   ›",false,34);
+    let help;
     if(near && !input.isTouchEnabled()){
       const label=near.id==="start"&&game.warriorsDen.nightmare?"Begin Nightmare":near.title||
-        ({loadout:"Choose hero & gear",clanMembers:"Clan members",clans:"Clans",merchantStall:"Merchant"})[near.action];
-      help="E    "+label+"      /      Esc   Menu";
+        ({lead:"Lead with "+near.name,loadout:"Choose hero & gear",clanMembers:"Clan members",clans:"Clans",merchantStall:"Merchant"})[near.action];
+      help="E    "+label;
     }
-    frame(ctx,rect(546,991,828,67),"#130e1ce8","#785439");
     const reveal=this.welcome && this.welcomeTime<4;
-    if(reveal)help=projectFor(this.welcome).name+" restored"+(game.saveData.kingdom.unseen.length>1?"   ·   More in Kingdom":"");
-    text(ctx,help,960,1025,reveal?30:24,reveal?"#ffdb78":"#ffe4b9","center",!!reveal,795);
+    if(reveal)help=projectFor(this.welcome).name+" restored";
+    if(reveal || (near && !input.isTouchEnabled())){
+      frame(ctx,rect(925,896,466,56),"#130e1ce8","#785439");
+      text(ctx,help,1158,924,27,reveal?"#ffdb78":"#ffe4b9","center",!!reveal,440);
+    }
     const {restored,unseen}=game.saveData.kingdom;
     const note=unseen.length?"New  ·  Kingdom": "Kingdom";
     button(ctx,input,kingdomButton,note+"   "+restored.length+"/10   ›",unseen.length>0);

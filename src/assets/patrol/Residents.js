@@ -6,11 +6,15 @@ const cells = {
 let illustration;
 export function residentArt(id) {
   if (!Object.hasOwn(cells,id)) return false;
+  return residentsSheet().complete && illustration.naturalWidth>0;
+}
+
+export function residentsSheet() {
   if (!illustration) {
     illustration = new Image();
     illustration.src = new URL("./residents.webp",import.meta.url).href;
   }
-  return illustration.complete && illustration.naturalWidth>0;
+  return illustration;
 }
 
 export function drawResident(ctx,id,x,y,height,faceLeft=false) {
