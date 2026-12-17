@@ -1,3 +1,4 @@
+import { drawCreature } from "./CreatureMotion.js";
 import { guardianById } from "../../config/BiomeBosses.js";
 import { patrolImage } from "./PatrolImages.js";
 
@@ -100,6 +101,7 @@ function flashFrame(art) {
 }
 
 export function paintMonster(ctx,art,enemy,x,y,size) {
+  if(art.animal)return drawCreature(ctx,art,enemy,x,y,size);
   const index=art.index;
   const sprite=enemy.hitFlashTime>0?flashFrame(art):art.sprite;
   const wave=Math.sin(enemy.animTime*(index<3?7:11));

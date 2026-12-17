@@ -40,7 +40,10 @@ export class Input {
       this.mousePosition = this.getCanvasPoint(event);
     });
 
+    // Native context menus can swallow the keyup that stops a town walk.
+    canvas.addEventListener("contextmenu", event => event.preventDefault());
     canvas.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) return;
       this.mousePosition = this.getCanvasPoint(event);
       if (this.touch.enabled && this.touch.playing) {
         const b=this.touch.buttonAt(this.mousePosition);
@@ -59,7 +62,8 @@ export class Input {
       { passive: false },
     );
 
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (event) => {
+      if (event.button !== 0) return;
       this.pointerHeld = false;
     });
 
@@ -90,7 +94,7 @@ export class Input {
       canvas.addEventListener(type,touchEvent,{passive:false});
     }
 
-    window.addEventListener("blur", () => {
+    const reset = () => {
       this.keys.clear();
       this.justPressedKeys.clear();
       this.mouseClicked = false;
@@ -98,7 +102,9 @@ export class Input {
       this.touch.reset();
       this.zoom?.reset();
       this.wheelDeltaY = 0;
-    });
+    };
+    window.addEventListener("blur", reset);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); });
   }
 
   syncTouchState(state, panel) {

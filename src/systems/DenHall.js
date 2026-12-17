@@ -201,6 +201,7 @@ hearth.src = new URL(openingArt("../assets/patrol/hearth.webp"),import.meta.url)
 function homeLayout(layout) {
   layout.backButton = rect(94,54,166,65);
   layout.expedition = rect(1052,915,664,112);
+  layout.armory=rect(265,39,183,96);
   layout.workshop = rect(454,54,316,65);
   layout.start = rect(108,704,662,102);
   layout.tabs = [
@@ -255,6 +256,9 @@ function drawHearth(ctx,input,game,layout) {
   }
   ctx.globalAlpha=1;
   text(ctx,"‹   Back",108,86,26,input.isMouseOver(layout.backButton)?white:soft,"left",true);
+  const forgeHot=input.isMouseOver(layout.armory);
+  frame(ctx,layout.armory,forgeHot?"#663c26":"#402126",gold,13);
+  text(ctx,"Armory",356,87,32,white,"center",true);
   const shopHot=input.isMouseOver(layout.workshop);
   frame(ctx,layout.workshop,shopHot?"#5c2728":"#211523",shopHot?white:"#b78650");
   text(ctx,"Pet Workshop   \u203a",612,86,28,shopHot?white:gold,"center",true);

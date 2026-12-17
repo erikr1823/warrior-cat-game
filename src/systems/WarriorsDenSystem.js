@@ -1,3 +1,4 @@
+import { Blacksmith } from "./Blacksmith.js";
 import { updateExpedition, drawExpedition } from "./ExpeditionHall.js";
 import { selectMember } from "../assets/patrol/PetSkins.js";
 import { drawStall, drawMembers, drawTree, drawShrine } from "./CampPanels.js";
@@ -83,7 +84,8 @@ export class WarriorsDenSystem {
     this.layout = hallLayout(width, height);
   }
 
-  openPanel(id) {
+  openPanel(id,game) {
+    if(id==="armory")this.smith=new Blacksmith(game);
     // Drop button bounds from the previous panel before accepting purchases.
     this.upgradeButtons = [];
     this.metaUpgradeButtons = [];
@@ -113,6 +115,7 @@ export class WarriorsDenSystem {
 
   update(deltaTime, input, game) {
     if (this.workshop?.open) return null;
+    if (this.activeTab==="armory")return this.smith.update(this,input,game,deltaTime);
     if (this.activeTab==="expedition")return updateExpedition(this,input,game);
     this.purchaseFlash.time = Math.max(0, this.purchaseFlash.time - deltaTime);
     this.layout = hallLayout(this.width, this.height, this.activeTab);
@@ -170,6 +173,10 @@ export class WarriorsDenSystem {
     if (this.activeTab === "overview") {
       if (input.consumeUiClick(this.layout.expedition)) {
         this.openPanel("expedition");
+        return "tab";
+      }
+      if(input.consumeUiClick(this.layout.armory)||input.wasKeyJustPressed("KeyF")){
+        this.openPanel("armory",game);
         return "tab";
       }
       if (input.consumeUiClick(this.layout.workshop)) {
@@ -329,6 +336,7 @@ export class WarriorsDenSystem {
 
   draw(input, game) {
     const ctx = this.context;
+    if(this.activeTab==="armory")return this.smith.draw(ctx,input,game);
     const currencies = game.metaCurrencySystem.getAll();
     const building = CAMP_BUILDINGS.find((entry) => entry.id === this.activeTab) ?? CAMP_BUILDINGS[0];
     const layout = this.layout;

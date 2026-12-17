@@ -6,9 +6,11 @@ const assert = require("node:assert/strict");
 // --expedition exercises a duo with touch controls at phone size.
 async function benchmark() {
   const expedition=process.argv.includes("--expedition");
+  // --front uses phone dimensions with a continuous storm and elite deaths.
+  const front=process.argv.includes("--front");
   const browser = await chromium.launch({executablePath: process.env.PATROL_CHROMIUM || undefined});
   try {
-    const page = await browser.newPage(expedition?{viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2}:{viewport:{width:1920,height:1080}});
+    const page = await browser.newPage(expedition||front?{viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2}:{viewport:{width:1920,height:1080}});
     const errors = [];
     page.on("pageerror",e => errors.push(e.message));
     const origin = "http://127.0.0.1:8765";
@@ -24,7 +26,7 @@ async function benchmark() {
     await page.goto(origin);
     await page.waitForFunction(() => window.benchGame);
     await page.waitForTimeout(800);
-    const result = await page.evaluate(async squad => {
+    const result = await page.evaluate(async ({squad,front}) => {
       const g = window.benchGame;
       const { XPGem } = await import("/src/entities/XPGem.js");
       const { DamageNumber } = await import("/src/entities/DamageNumber.js");
@@ -37,16 +39,23 @@ async function benchmark() {
       }
       g.startRun(true,null,squad);
       g.feedback.audio.setMuted(true);
-      g.survivalTime=810;
+      g.survivalTime=front?0:810;
       g.camera.snapTo(g.player.position);
       const {spawner,player,hazardSystem:hazards}=g;
       spawner.waveDirector.update(g.biomeTime,.1);
       g.applyWorldTheme(spawner.waveDirector.getCurrentWorld(g.biomeTime));
       spawner.waveDirector.announcementTime=0;
       g.biomeTransition.time=0;
-      const boss=spawner.bossDirector.spawnBoss(g);
-      Object.assign(boss.position,{x:-340,y:-84});
-      boss.spawnTime=0;
+      if(front){
+        const {kingdomArt}=await import("/src/assets/patrol/KingdomArt.js");
+        await kingdomArt("foes").decode();
+        g.front.update(g,10);
+        for(let i=0;i<3;i++)g.vault.discover(g,false);
+      }else{
+        const boss=spawner.bossDirector.spawnBoss(g);
+        Object.assign(boss.position,{x:-340,y:-84});
+        boss.spawnTime=0;
+      }
       spawner.bossDirector.announcement=null;
       const particles=g.feedback.particles;
       for(let j=0;j<239;j++) {
@@ -80,6 +89,13 @@ async function benchmark() {
       for(let i=0;i<400;i++) {
         if(g.state!=="playing") throw Error("Interrupted by "+g.state);
         g.update(1/60);
+        if(front){
+          if(!g.front.active||!g.vault.door)throw Error("Missing storm or entrance");
+          if(i%8===0){
+            const foe=g.enemies.find(e=>!e.isDead);
+            if(foe)g.feedback.finishes.trigger({...foe,isEliteModified:true,position:{x:player.position.x+300*Math.sin(i),y:player.position.y+145*Math.cos(i)}},{impact:"storm"},g.feedback.audio);
+          }
+        }
         while(g.enemies.length<240) {
           const a=Math.random()*2*Math.PI, r=.4+Math.random()*.6;
           spawner.spawnEnemy(g,{
@@ -115,7 +131,7 @@ async function benchmark() {
         p95ms:+intervals[Math.floor(intervals.length*.95)].toFixed(2),
         over22ms:intervals.filter(ms=>ms>22).length,
       };
-    },expedition);
+    },{squad:expedition,front});
     console.log(result);
     if(expedition)assert.ok(result.companions.length===1 && result.companions.every(m=>m.hits>0));
     assert.deepEqual(errors,[]);

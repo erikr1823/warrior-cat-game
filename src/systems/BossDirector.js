@@ -1,3 +1,4 @@
+import { GuardianEntrance } from "./GuardianEntrance.js";
 import { startGate } from "./Extraction.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { Enemy } from "../entities/Enemy.js";
@@ -33,6 +34,7 @@ export class BossDirector {
       }
     }
 
+    if(game.campaign)return;
     const wave=getWaveForTime(game.biomeTime);
     const def=guardianByWorld[wave.worldId];
     if (!def || wave.id===this.encounterFloor) return;
@@ -42,10 +44,10 @@ export class BossDirector {
     this.spawnBoss(game);
   }
 
-  spawnBoss(game) {
+  spawnBoss(game, echo = null) {
     const wave=getWaveForTime(game.biomeTime);
     const world=this.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
-    const def=guardianByWorld[world.id];
+    const def=echo ?? guardianByWorld[world.id];
     if (!def || game.enemies.some(e=>e.isBoss && !e.isDead)) return;
     this.encounterFloor=wave.id;
     this.floorEnd=wave.endTime;
@@ -59,11 +61,16 @@ export class BossDirector {
     boss.damage=Math.round(boss.damage*(1+pressure*.56)*(game.nightmare ? 1.5 : 1));
     boss.speed*=(1+pressure*.23)*(game.nightmare ? 1.24 : 1);
     boss.guardian=def;
+    if(echo)boss.isEcho=true;
     boss.controller=guardianController();
     initBossPhase(boss);
     game.enemies.push(boss);
     startGate(game,boss,wave);
     game.feedback.onBossSpawn(boss);
+    if(!game.coop?.started && !game.expedition?.gate && !game.beacon && !game.defense && !game.seenIntros?.has(def.id)){
+      game.seenIntros?.add(def.id);
+      game.entrance=new GuardianEntrance(boss);
+    }
     game.questSystem?.onBossSpawned();
     this.announcement={
       text:def.name.toUpperCase()+" APPROACHES",subtitle:def.move,

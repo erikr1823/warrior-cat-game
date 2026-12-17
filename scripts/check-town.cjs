@@ -62,6 +62,35 @@ async function run(){
     await guest.keyboard.press("Escape");
     await p.waitForFunction(()=>game.menu.town.visitors.peers.size===0);
     await guest.close();
+    // Switch leaders with the mouse. A secondary click above Bruce used to
+    // become a walk command even when the browser menu took the key release.
+    for(const slot of ["guardian","bruce"]){
+      const point=await p.evaluate(slot=>{
+        const actor=game.menu.town.locals.find(a=>a.slot===slot);
+        return [actor.x/2,actor.y/2-30];
+      },slot);
+      await click(...point);
+      await p.waitForFunction(slot=>game.menu.town.hero.slot===slot,slot);
+    }
+    const location=()=>p.evaluate(()=>{
+      const {hero,destination}=game.menu.town;
+      return [hero.x,hero.y,destination,hero.moving];
+    });
+    const initial=await location();
+    await p.mouse.click(480,235,{button:"right"});
+    await p.waitForTimeout(120);
+    assert.deepEqual(await location(),initial);
+    await p.keyboard.down("w");
+    await p.waitForFunction(y=>game.menu.town.hero.y<y,initial[1]);
+    await p.mouse.click(480,235,{button:"right"});
+    await p.keyboard.up("w");
+    await p.waitForFunction(()=>!game.menu.town.hero.moving);
+    const stopped=await location();
+    await p.waitForTimeout(100);
+    assert.deepEqual(await location(),stopped);
+    await click(initial[0]/2,initial[1]/2);
+    await p.waitForFunction(y=>game.menu.town.hero.y===y,initial[1]);
+    console.log("PASS Odin to Bruce, right click, key release and left-click walk");
 
     await click(480,218);
     await p.waitForFunction(()=>game.menu.town.hero.y<455);

@@ -1,3 +1,6 @@
+import { drawLegend } from "./Legend.js";
+import { fittedPose } from "./Armory.js";
+import { regionalEnemy } from "../assets/patrol/KingdomArt.js";
 import { drawCrown } from "../assets/patrol/RoyalCrown.js";
 import { drawMagnet } from "../assets/patrol/RecallMagnet.js";
 import { drawSoulShards, scatterSprite } from "../assets/patrol/SoulShards.js";
@@ -308,7 +311,11 @@ export class Renderer {
 
   drawPlayer(player, camera, options = {}) {
     const screenPosition = camera.worldToScreen(player.position);
-    const sprite = player.getCurrentSprite();
+    const frame = player.getCurrentSprite();
+    const costume=player.legend?.costume??player.outfit;
+    const sprite = costume && frame.image
+      ? {...frame, image:fittedPose(frame.image,costume,player.spriteSet.key,player.facing,player.animFrame)}
+      : frame;
     const width = player.renderWidth;
     const height = player.renderHeight;
     const halfWidth = width / 2;
@@ -375,6 +382,7 @@ export class Renderer {
       ctx.stroke();
       ctx.restore();
     }
+    if(player.legend&&!shouldFlash)drawLegend(this.context,player.legend,screenPosition.x,screenPosition.y+footOffset,height,sprite.image);
     const isArcher = isArcherCharacter(player);
     const bowBehind = isArcher && player.facing === "up";
 
@@ -499,7 +507,7 @@ export class Renderer {
 
       const size = enemy.renderSize;
       const halfSize = size / 2;
-      const art = enemy.defenseArt ?? enemyArt(enemy.type);
+      const art = enemy.defenseArt ?? regionalEnemy(enemy) ?? enemyArt(enemy.type);
       // Keep a single animation frame throughout the breakup.
       const sprite = art ? null : enemy.isDead ? (enemy.lastFrame ??= enemy.getCurrentSprite()) : enemy.getCurrentSprite();
       const spawnScale = enemy.getSpawnScale();

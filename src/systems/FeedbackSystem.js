@@ -171,6 +171,7 @@ export class FeedbackSystem {
     this.particles.emitSparkles(enemy.position.x, enemy.position.y, "#fff4dc", enemy.isBoss ? 12 : 3);
 
     if (enemy.isElite || enemy.isEliteModified) {
+      if(!enemy.isBoss)this.game.vault?.discover(this.game,true);
       this.game.startScreenShake(
         GameConfig.feel?.eliteDeathShakeAmount ?? 4,
         GameConfig.feel?.eliteDeathShakeDuration ?? 0.14,

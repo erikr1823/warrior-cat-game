@@ -78,6 +78,7 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
   game.traitSystem?.registerWeaponHit();
 
   enemy.takeDamage(finalDamage, hitDirection);
+  game.awakening?.hit(game,enemy);
   game.runTracker.damageDealt = (game.runTracker?.damageDealt ?? 0) + finalDamage;
   game.damageNumbers.push(
     new DamageNumber(
@@ -123,6 +124,7 @@ function applyStatusDamage(game, enemy, amount, impact) {
 
 function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
   game.expedition?.reward(game,enemy);
+  game.awakening?.kill(game,enemy);
   if (enemy.hunt==="stag") game.wilds.victory(game);
   // A siege awards its own town standard. Patrol loot and quest credit stay in patrols.
   if (game.defense) {

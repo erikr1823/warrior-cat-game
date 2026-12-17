@@ -1,3 +1,6 @@
+import { normalizeHearth } from "./Hearth.js";
+import { normalizeArmory } from "./Armory.js";
+import { normalizeJourney } from "../config/ShatteredKingdom.js";
 import { normalizeBonds } from "../config/ExpeditionRoles.js";
 import { normalizeSiege } from "./EndlessSiege.js";
 import { normalizeBeacons } from "./BeaconRun.js";
@@ -45,6 +48,9 @@ export function createDefaultSaveData() {
     nightmareBest: null,
     bonds: normalizeBonds(),
     heroMastery: normalizeMastery(),
+    armory: normalizeArmory(),
+    hearth: normalizeHearth(),
+    journey: normalizeJourney(),
     kingdom: normalizeKingdom(),
     defense: normalizeDefense(),
     siege: normalizeSiege(),
@@ -132,6 +138,9 @@ function normalizeSaveData(saveData) {
     nightmareBest: normalizeNightmareBest(saveData?.nightmareBest),
     bonds: normalizeBonds(saveData?.bonds),
     heroMastery: normalizeMastery(saveData?.heroMastery),
+    armory: normalizeArmory(saveData?.armory),
+    hearth: normalizeHearth(saveData?.hearth),
+    journey: normalizeJourney(saveData?.journey),
     kingdom: normalizeKingdom(saveData?.kingdom, saveData?.heroMastery),
     defense: normalizeDefense(saveData?.defense),
     siege: normalizeSiege(saveData?.siege),

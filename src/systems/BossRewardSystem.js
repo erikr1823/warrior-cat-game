@@ -9,13 +9,18 @@ import { CHEST_DROP_SOURCES } from "../config/ChestDefinitions.js";
 export class BossRewardSystem {
   grantDefeatRewards(game, enemy) {
     game.bossDefeatedCount += 1;
-    const restored = restoreTown(game, enemy);
+    const restored = enemy.isEcho ? null : restoreTown(game, enemy);
     game.spawner.getBossDirector().onBossDefeated(enemy, restored);
 
     const { x, y } = enemy.position;
     this.spawnLootExplosion(game, x, y);
     this.spawnBonusResources(game, x, y);
-    this.dropBossChest(game, x, y);
+    if(enemy.isEcho && game.campaign){
+      game.campaign.clearEcho(game);
+    }else if(game.campaign?.guardian===enemy){
+      game.campaign.won=true;
+      game.player.invincibilityTime=3;
+    }else this.dropBossChest(game, x, y);
     this.spawnGuaranteedMagnet(game, x, y);
     this.playDefeatFeel(game);
 

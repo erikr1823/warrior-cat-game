@@ -1,3 +1,6 @@
+import { painting } from "./Legend.js";
+import { District,drawDoor,visitTavern } from "./District.js";
+import { fittedPose } from "./Armory.js";
 import { squadRoster } from "./ExpeditionRoster.js";
 import { defenseButton, drawStandard } from "./DefenseHall.js";
 import { openingArt } from "../assets/patrol/PatrolImages.js";
@@ -12,6 +15,8 @@ import { baseSheet, petPose, wornPet, petSlots, petProfile, selectMember, petsRe
 import { frame, rect, text } from "./DenHall.js";
 import { button } from "./MenuPanels.js";
 
+const forgeButton=rect(279,42,236,76);
+const campaignButton=rect(532,45,473,88);
 const expeditionButton=rect(1038,45,427,88);
 const ground=rect(0,0,1920,1080), leave=rect(45,42,220,70);
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -98,6 +103,7 @@ export class TownSquare {
   visitors=new Visitors();
   time=0;
   enter(game,fresh=false) {
+    this.district=null;
     this.projectArt=loadTownArt();
     this.welcome=fresh ? game.saveData.kingdom.unseen[0] : null;
     this.welcomeTime=0;
@@ -130,7 +136,7 @@ export class TownSquare {
       resident("bramblepaw",1395,555,0,"Clan envoy","clans"),
       ...rescued.map(cat=>resident(cat.id,...(places[cat.id]??[1180,828]),0,cat.name,"clanMembers")),
     ];
-    if(game.saveData.kingdom.restored.includes("vesper"))this.locals[2].y=679;
+    if(game.saveData.kingdom.restored.includes("vesper"))this.locals[2].homeY=this.locals[2].y=679;
     this.locals[1].keeper=0;
     this.locals[2].keeper=1;
     this.locals[2].dir="left";
@@ -164,7 +170,7 @@ export class TownSquare {
     if (petSlots.includes(hero.id)) {
       // Swap only the two identities. Other squad members keep their places.
       const previous={id:hero.id,slot:hero.slot,name:petProfile(hero.slot)?.name??getPlayableCatDefinition(hero.id).name};
-      Object.assign(hero,{id:pet.id,slot:pet.slot??null,name:pet.name});
+      Object.assign(hero,{id:pet.id,slot:pet.slot??null,name:pet.name,dir:"down",phase:1,moving:false});
       Object.assign(pet,previous);
       this.destination=null;
       if (distance(hero,pet)<130) {
@@ -190,13 +196,24 @@ export class TownSquare {
   }
   hit(pet){
     const w=pet.squad?Math.max(128,pet.labelWidth||0):114;
-    return rect(pet.x-w/2,pet.y-116,w,pet.squad?177:125);
+    return rect(pet.x-w/2,pet.y-(pet.squad?139:116),w,pet.squad?200:125);
   }
   update(input,game,dt) {
     if(!this.hero)this.enter(game,true);
     const hero=this.hero;
+    if(this.district){
+      if(this.district.update(input,game,dt)==="close")this.district=null;
+      return null;
+    }
+    if(visitTavern(input)){
+      this.destination=null;
+      this.district=new District(game);
+      return null;
+    }
     this.visitors.open(hero);
     if(input.wasPauseJustPressed()||input.consumeUiClick(leave))return "main";
+    if(input.consumeUiClick(forgeButton)||input.wasKeyJustPressed("KeyF"))return "armory";
+    if(input.consumeUiClick(campaignButton)||input.wasKeyJustPressed("KeyC"))return "campaign";
     if(input.consumeUiClick(expeditionButton)||input.wasKeyJustPressed("KeyX"))return "expedition";
     if(input.consumeUiClick(defenseButton)||input.wasKeyJustPressed("KeyG"))return "defense";
     if(input.consumeUiClick(beaconButton)||input.wasKeyJustPressed("KeyB"))return "beacon";
@@ -247,6 +264,16 @@ export class TownSquare {
     this.visitors.update(dt,hero);
     if(this.animated)this.locals.forEach((pet,i)=>{
       if(pet.action==="clanMembers")pet.dir=hero.x<pet.x?"left":"right";
+      if(pet.keeper!=null){
+        // The merchant and envoy walk to neighbouring stalls, then pause.
+        const phase=(this.time*.057+pet.keeper*.42)%1;
+        const walk=Math.max(0,Math.min(1,1.6*Math.sin(phase*Math.PI)-.3));
+        const dx=pet.keeper?65:52,dy=pet.keeper?175:-204;
+        pet.moving=walk>0&&walk<1;
+        pet.x=pet.homeX+dx*walk;
+        pet.y=pet.homeY+dy*walk;
+        return;
+      }
       if(!pet.wander)return;
       const t=this.time*.63+i*1.95;
       const px=pet.homeX+Math.sin(t)*pet.wander;
@@ -258,7 +285,7 @@ export class TownSquare {
     });
     return null;
   }
-  drawPet(ctx,input,pet) {
+  drawPet(ctx,input,pet,armory) {
     const hero=getPlayableCatDefinition(pet.id);
     const id=hero.spriteSetId, config=GameConfig.player.spriteSets[id];
     const skin=pet.slot?petProfile(pet.slot):null;
@@ -285,10 +312,11 @@ export class TownSquare {
     } else if(pet.keeper!=null && this.keepers.complete && this.keepers.naturalWidth){
       const w=this.keepers.naturalWidth/2;
       ctx.imageSmoothingQuality="high";
-      ctx.drawImage(this.keepers,pet.keeper*w,0,w,this.keepers.naturalHeight,-72,-136,144,142);
+      ctx.drawImage(this.keepers,pet.keeper*w,0,w,this.keepers.naturalHeight,-72,-136-(pet.moving?Math.abs(Math.sin(this.time*9))*7:0),144,142);
     } else if(config.painted) {
       const img=petPose(sheet,id,pet.dir,step);
-      ctx.drawImage(img,-h*.65,-h,h*1.3,h);
+      const loadout=(pet.local||pet.squad) && armory?.pets[pet.slot];
+      ctx.drawImage(fittedPose(img,loadout,id,pet.dir,step),-h*.65,-h,h*1.3,h);
     } else {
       const {frameWidth:w,frameHeight:f,directionRows:rows}=config;
       ctx.drawImage(sheet,[0,1,2,1][step]*w,rows[pet.dir]*f,w,f,-h/3,-h,h*2/3,h);
@@ -307,13 +335,17 @@ export class TownSquare {
     ctx.restore();
   }
   draw(ctx,input,game){
+    if(this.district)return this.district.draw(ctx,input,game);
     ctx.fillStyle="#100e18";ctx.fillRect(0,0,1920,1080);
     if(!this.art?.complete || !this.art.naturalWidth){
       game.menu.drawMenuBackground();
       ctx.fillStyle="#0e0616bb";ctx.fillRect(0,0,1920,1080);
       text(ctx,this.art?.complete?"Town artwork unavailable":"Entering town…",960,540,48,"#efc27c","center",true);
       button(ctx,input,leave,"‹  Menu");
+    button(ctx,input,forgeButton,"Blacksmith",false,32);
+    drawDoor(ctx,input,game.saveData.hearth);
       button(ctx,input,kingdomButton,"Kingdom   ›");
+      button(ctx,input,campaignButton,"Campaign   ·   "+game.saveData.journey.cleared+"/10   ›",true,33);
       button(ctx,input,expeditionButton,"Squad Expedition   ›",false,32);
       button(ctx,input,beaconButton,"Beacon Run   ›");
       button(ctx,input,defenseButton,"Kingdom Defense   ›",false,34);
@@ -321,16 +353,30 @@ export class TownSquare {
     }
     ctx.drawImage(this.art,0,0,1920,1080);
     const t=this.animated?this.time:0;
+    const {seasonId}=game.saveData.worldSimulation;
+    const night=game.saveData.hearth.visits%2;
+    ctx.fillStyle=night?"#120f4a66":seasonId==="winter"?"#85d4ff24":seasonId==="spring"?"#ffd6e31a":"#ff9d4711";
+    ctx.fillRect(0,0,1920,1080);
     drawProjects(ctx,this.items,game.saveData.kingdom,t);
+    const seals=game.saveData.hearth.seals;
+    // Each pair of sealed contracts hangs a new pair of pennants.
+    for(let i=0;i<Math.min(3,Math.floor(seals/2));i++){
+      for(const side of [-1,1]){
+        const x=960+side*(206+77*i),y=261+12*i;
+        ctx.save();ctx.translate(x,y);ctx.rotate(.035*Math.sin(2*t+x));
+        painting(ctx,"regalia",1,-49,-10,98,115);
+        ctx.restore();
+      }
+    }
     drawStandard(ctx,game.saveData.defense);
     if(this.animated)drawWelcome(ctx,this.items,this.welcome,this.welcomeTime);
     const fade=ctx.createLinearGradient(0,910,0,1080);
     fade.addColorStop(0,"#0b071000");fade.addColorStop(1,"#0b0710f8");
     ctx.fillStyle=fade;ctx.fillRect(0,910,1920,170);
     for(const [x,y] of [[817,169],[1100,169],[220,306],[481,306],[1532,306],[1706,306],[1592,685],[60,706]]) {
-      const r=84+Math.sin(t*5+x)*8+5*Math.sin(t*13+y);
+      const r=(night?164:84)+Math.sin(t*5+x)*8+5*Math.sin(t*13+y);
       const light=ctx.createRadialGradient(x,y,0,x,y,r);
-      light.addColorStop(0,"#fff5a657");light.addColorStop(1,"#ff9c2100");
+      light.addColorStop(0,night?"#ffeda2ce":"#fff5a657");light.addColorStop(.36,night?"#ff88254d":"#ff9c2119");light.addColorStop(1,"#ff9c2100");
       ctx.fillStyle=light;ctx.fillRect(x-r,y-r,2*r,2*r);
     }
     if(this.destination){
@@ -339,15 +385,18 @@ export class TownSquare {
     }
     const actors=[...this.visitors.peers.values(),...this.locals,this.hero];
     actors.sort((a,b)=>a.y-b.y);
-    for(const pet of actors)this.drawPet(ctx,input,pet);
+    for(const pet of actors)this.drawPet(ctx,input,pet,game.saveData.armory);
     for(let i=0;i<34;i++) {
       ctx.save();
-      ctx.translate((i*857+t*33)%1960-20+21*Math.sin(i+t),(i*223+t*(44+i%17))%1110-20);
+      const winter=seasonId==="winter";
+      ctx.translate((i*857+t*33)%1960-20+21*Math.sin(i+t),(i*223+t*(winter?76:44+i%17))%1110-20);
       ctx.rotate(t*1.1+i);
-      ctx.fillStyle=i%2?"#d77326dc":"#ca372aca";
-      ctx.beginPath();ctx.ellipse(0,0,7,1+3*Math.abs(Math.cos(i+t)),0,0,Math.PI*2);ctx.fill();ctx.restore();
+      ctx.fillStyle=winter?"#ebfaffed":seasonId==="spring"?"#ffbfcde3":seasonId==="summer"?"#ffda62cb":i%2?"#d77326dc":"#ca372aca";
+      ctx.beginPath();ctx.ellipse(0,0,winter?3:6,1+3*Math.abs(Math.cos(i+t)),0,0,Math.PI*2);ctx.fill();ctx.restore();
     }
     button(ctx,input,leave,"‹  Menu");
+    button(ctx,input,forgeButton,"Blacksmith",false,32);
+    drawDoor(ctx,input,game.saveData.hearth);
     const near=this.nearby();
     for(const s of stations){
       const b=s.plaque;
@@ -359,6 +408,7 @@ export class TownSquare {
       ctx.fillStyle="#ecb669";
       for(const x of [b.x+12,b.x+b.width-12])ctx.fillRect(x-2,b.y+29,5,5);
     }
+    button(ctx,input,campaignButton,"Campaign   ·   "+game.saveData.journey.cleared+"/10   ›",true,33);
     button(ctx,input,expeditionButton,"Squad Expedition   ›",false,32);
     button(ctx,input,beaconButton,"Beacon Run   ›");
     button(ctx,input,defenseButton,"Kingdom Defense   ›",false,34);
@@ -377,6 +427,6 @@ export class TownSquare {
     const {restored,unseen}=game.saveData.kingdom;
     const note=unseen.length?"New  ·  Kingdom": "Kingdom";
     button(ctx,input,kingdomButton,note+"   "+restored.length+"/10   ›",unseen.length>0);
-    if(this.visitors.peers.size)text(ctx,"Local visitors  "+this.visitors.peers.size,371,74,23,"#9ee7d2");
+    if(this.visitors.peers.size)text(ctx,"Local visitors  "+this.visitors.peers.size,1660,34,23,"#9ee7d2");
   }
 }

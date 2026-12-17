@@ -7,7 +7,7 @@ const gold="#ffd58a", ivory="#fff2d8", teal="#93f6df", soft="#e3ccbf";
 const normal=rect(952,526,344,90), nightmare=rect(1307,526,344,90);
 const copy=rect(952,754,343,88), trail=rect(1307,754,344,88);
 const start=rect(952,865,699,101);
-export const beaconButton=rect(544,962,361,93);
+export const beaconButton=rect(625,962,280,93);
 
 export class BeaconHall {
   invite=null;

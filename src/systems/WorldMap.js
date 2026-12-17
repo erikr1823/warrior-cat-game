@@ -127,7 +127,7 @@ export class WorldMap {
 
   draw(ctx, camera, focus = null) {
     ctx.imageSmoothingEnabled = false;
-    this.paintedRegion = this.landscape.draw(ctx, camera, this.activeWorldId);
+    this.paintedRegion = this.landscape.draw(ctx, camera, this.activeWorldId, this.breakables);
     if (this.paintedRegion) {
       drawBastions(ctx,camera,this.activeWorldId,focus);
       this.drawEdgeFade(ctx, camera);
@@ -522,6 +522,8 @@ export class WorldMap {
         continue;
       }
 
+      if ((item.place?.asset==="supply-crate" || item.place?.asset==="supply-barrel") &&
+          this.breakables?.register(item.worldX,item.worldY,116,-1)) continue;
       let alpha = 1;
 
       if (pass === "front" && focus) {

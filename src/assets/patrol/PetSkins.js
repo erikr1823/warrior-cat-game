@@ -53,14 +53,26 @@ export const defaults={
 export function activeSlot(id){
   return wornPet(id)?.slot??(id==="odin"?"guardian":id==="bramblepaw"?"bruce":null);
 }
+// Minnie uses the painted Bloodfang portrait. Normalize her eye line to
+// the same anchors used by the photo workshop, without storing a user photo.
+export const minnieArt=new Image();
+minnieArt.src=new URL("./bloodfang.webp",import.meta.url).href;
+function minnieSkin(){
+  const crop=square(360),ctx=crop.getContext("2d");
+  const scale=360/778;
+  ctx.drawImage(minnieArt,180-655*scale,150-253*scale,1254*scale,1254*scale);
+  return paintPet("odin",crop,defaults.odin.cloak);
+}
 function preset(slot,enabled=false){
   const spec=defaults[slot];
   if(!spec.cloak)return null;
   const sheet=baseSheet(spec.base);
+  if(slot==="odin"&&sheet.naturalWidth&&minnieArt.naturalWidth)
+    return {...spec,preset:true,skin:minnieSkin(),slot,enabled};
   const skin=square(1254),ctx=skin.getContext("2d");
   function bake(){
     ctx.drawImage(sheet,0,0);
-    shadeCloth(ctx,spec.base,spec.cloak,slot==="odin"?[208,155,107]:[210,205,195]);
+    shadeCloth(ctx,spec.base,spec.cloak,slot==="odin"?[93,94,108]:[210,205,195]);
   }
   if(sheet.complete&&sheet.naturalWidth)bake();
   else sheet.addEventListener("load",bake,{once:true});
@@ -278,4 +290,8 @@ async function restorePet(slot) {
   }
 }
 for(const slot of petSlots.slice(0,2))profiles.set(slot,preset(slot));
-export const petsReady=Promise.all(petSlots.map(restorePet));
+const paintMinnie=Promise.all([minnieArt.decode(),baseSheet("odin").decode()]).then(()=>{
+  const profile=profiles.get("odin");
+  if(profile?.preset)profile.skin=minnieSkin();
+}).catch(()=>{}); // Retain the base painted coat if the optional portrait is unavailable.
+export const petsReady=Promise.all([...petSlots.map(restorePet),paintMinnie]);

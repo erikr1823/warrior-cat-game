@@ -103,6 +103,7 @@ async function run(){
     assert.deepEqual(mechanics.verify,{odin:1700,bruce:0,bloom:0,storm:0});
     await wait("gameOver");
     assert.deepEqual(await p.evaluate(()=>[game.runSummary.expedition.length,!!game.ui.challengeButton,!!game.ui.globalButton]),[1,false,false]);
+    assert.deepEqual(await p.evaluate(()=>game.saveSystem.load().bonds),mechanics.after);
     await tap(965,896);await wait("playing");
     assert.deepEqual(await p.evaluate(()=>game.expedition.pets.map(m=>m.rank)),[3]);
     const mastery=await p.evaluate(async()=>{
@@ -141,10 +142,13 @@ async function run(){
     });
     await wait("gameOver");
     assert.equal(await p.evaluate(()=>game.runSummary.duoLoss),"Both pets fell");
+    // A companion can earn additional bond points during the retry and revival.
+    const earned=await p.evaluate(()=>game.runSummary.expedition[0].earned);
+    console.log("Odin bond gained on retry",earned);
     await p.reload();await wait("menu","main");
     await p.keyboard.press("Enter");await wait("warriorsDen");
     await tap(1390,965);await panel();
-    assert.deepEqual(await p.evaluate(()=>game.saveData.bonds),mechanics.after);
+    assert.deepEqual(await p.evaluate(()=>game.saveData.bonds),{...mechanics.after,odin:mechanics.after.odin+earned});
     await p.setViewportSize({width:390,height:844});
     await p.waitForTimeout(280);
     await tap(275,508);

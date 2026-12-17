@@ -522,3 +522,59 @@ BOTTOM RIGHT: dangerous bright orange-red LAVA pool in same view and shape, inca
 Keep all three pool objects broad, oval, roughly 1.65 as wide as tall, natural asymmetric irregular shoreline edges fade into transparency. Flat ground decals without any elevated borders or containers. No enclosing landscape, nothing else. The entire square around each sprite MUST have transparent alpha, NO other objects or borders.
 ```
 </details>
+
+## The Shattered Kingdom
+
+Select The Shattered Kingdom from the title or Campaign in Town Square (C). Pick a hero in the Den first. Tap a map seal or use the arrow keys to browse. Begin chapter starts a solo standard run with a fresh build. Follow the chevrons to hold a site, escort a villager, hunt guards or activate beacons. Completing each stage heals the hero and offers an upgrade. Defeat the guardian to save the chapter and unlock the next road. The final battle adds a ring of delayed explosions.
+
+Progress, best times and the three rescues live in the browser save under journey. First-clear coins are separate from the existing guardian town restorations. Replays can improve times. Practice clears do not advance the route. The campaign is excluded from survival leaderboards.
+
+Chapter order matches the first ten patrol worlds and guardians. ShatteredKingdom.js defines the route and regional creature indices. KingdomArt.js loads the paintings and caches individual enemy sprites. Special encounters keep their own art. KingdomJourney.js handles objective logic and CampaignHall.js draws the map and results.
+
+Run node scripts/check-campaign.cjs with Playwright and the local server (COOP_TEST_ORIGIN defaults to http://127.0.0.1:8787). This accelerated smoke test uses simulated touch, scripted movement and damage. It verifies all guardians, a loss and retry, progression locks, reload, portrait rotation, town and replay. Set CAMPAIGN_PREVIEW=1 for screenshots.
+
+### Guardian encounters and breakable scenery
+
+Chapter I has two sites, each requiring nine seconds in the circle. Every chapter adds two seconds per hold. Every two chapters add one site. In chapters III–VII an earlier guardian guards the second site. Chapters VIII–X have echoes at sites two and four. Only the final guardian awards the bell. Time outside a circle pauses its progress. Hunting adds a kill quota and escorts must reach the circle with you. The HUD uses 50 world units per metre.
+
+Guardian introductions pause gameplay. Tap, click or press Space to skip. Timed races, active extraction gates, defense and online co-op keep the live combat HUD. Sixteen regional creatures share eight cached motion poses apiece.
+
+In offline patrols and campaign runs, dash through glinting supplies, hit them with shots or use your hero skill nearby. Crates drop coins. Fragile natural and magical objects release XP and damage nearby regular enemies. Destroyed props remain gone for the run. Buildings, solid walls and navigation stay intact.
+
+Use node scripts/check-action.cjs to check touch skipping, combat freeze, breakable props and pose generation. The server and environment match check-campaign.cjs.
+
+### Vaults, elite spirits and weather
+
+In solo patrols and campaign chapters, break three glowing props in a biome or break one and defeat an elite in either order. Follow the vault arrow, approach the arch and tap Enter vault or press F. Vaults pause combat. Tap a chest or press 1–3 to inspect, then tap Claim or press Enter. Leave keeps the choice open. Take one prize per biome per run. Unclaimed entrances close on biome change. Rooms share a painted treasury with region-specific lighting and titles.
+
+Weather events start ten seconds into a biome and last ten seconds. Lure enemies into lightning and slowing fields. Step into friendly circles to heal, reset Dash or accelerate skill recovery. The events stop during guardian battles. Races, defense, expeditions and co-op keep their regular rules. Elite deaths use up to six overlapping spirit effects.
+
+Run node scripts/check-vault.cjs for mobile vault and weather checks. Use node scripts/stress-patrol.cjs --front for a phone-sized storm with repeated elite deaths and a vault entrance. Both use temporary browser profiles.
+
+### The Armory and The Awakening
+
+Open Armory from the Den or Blacksmith from Town Square. Select a pet across the top to change the active solo hero. Solo Patrol, Nightmare and Shattered Kingdom use the new gear and ultimates. Expeditions, online rooms, defense and Beacon races retain their existing balance. A profile starts with 12 ore and a Keeper Blade. Equip it and craft two Bronze pieces for the first three-piece bonus.
+
+Gear is shared across the account. A loadout belongs to a pet slot, including when its photo changes. Craft Bronze and Tide pieces, or defeat guardians to learn Solar and Eclipse recipes. Each guardian grants a specific piece with a special effect and 5 ore, or 12 ore instead if already owned. Echoes do not grant gear. One ore drops per 40 kills and per elite. Upgrade three times to reach Mythic. Dismantling requires two taps, preserves the recipe, and is blocked while any pet wears the item. Progress is local to the browser save. Guardian rewards start with the next defeat after installing.
+
+The Awakening tab offers two switchable paths per class. Pets gain 1 class XP per ordinary enemy, 5 per elite and 40 per guardian. Talents unlock at 60, 300 and 900 XP and take effect on the next run. Odin charges, Bruce fires arrow volleys, Minnie enters a life-stealing frenzy and Whiskers summons spectral wolves. Photo pets can choose any class. Existing hero mastery and the E skill stay tied to the base hero. Build ultimate charge with kills and boss hits, then press V or tap the ultimate on the right above Dash.
+
+Use node scripts/check-armory.cjs with the same Playwright setup as check-campaign. The test uses a disposable profile. It checks the forge, armor saves, boss drops, four classes and photo character selection. FORGE_PREVIEW=1 saves screenshots of the test profile with simulated equipment.
+
+### Living Kingdom and Legendary Transformations
+
+In Town Square tap Tavern or press H. Talk to the crew and choose one contract. Eligible solo Patrol, Nightmare and campaign runs share progress. Return to claim ore. Two taps on Abandon reset the current job. Every two seals up to six hang banners and add a trophy at Home. The square uses the current season and alternates between day and night with completed solo runs. Memorials use existing kingdom restorations.
+
+The Yard lets you compare base and legendary ultimates for all four squad members, including custom pets. Pick a pet and tap Cast or press V. It runs the actual attack against one or three stationary training targets using the pet’s class talents and gear. Training excludes meta bonuses, other weapons, record submissions and permanent rewards. DPS covers the time of the cast. The Yard keeps the last completed base and legendary totals separately for each pet and target layout until you leave the district.
+
+In the Blacksmith, Legend shows the active class's form. Start a solo run with 300 class XP and three matching pieces equipped. V or the full ultimate button now transforms the pet during its ultimate. Class XP and loadouts remain slot-specific. Minnie’s preset uses her painted portrait. Photo replacements are preserved.
+
+Run node scripts/check-district.cjs using the same browser environment as check-armory. DISTRICT_PREVIEW=1 captures disposable test screens. No production services are required.
+
+### Playtest priorities from the design review
+
+- [Blurbs, The 3 Pillars of Design](https://www.youtube.com/watch?v=y5DSSU_KsrQ&t=55s). Test first-run clarity. Give a new player the phone without instructions. Check whether they find their first fight, recognize the guardian warning and know what they want to try on retry.
+- [Making a Roguelike? Watch This First](https://www.youtube.com/watch?v=0cvu_ZyBv8g&t=592s). Compare opposite builds under the same conditions. Start in the Yard. Follow up in Crown Gate with Odin using Close Guard and Hearth Ward, then Bruce using Sunlance and Kingslayer. Compare where players stand, what they target and when they dash. Damage alone will miss defense, healing and mobility.
+- [Cross X Valor devlog](https://www.youtube.com/watch?v=yUleSsxbeZw&t=305s). Give attacks recognizable timing, shape and movement interactions. Check if a player can explain why they changed position after picking an upgrade. Keep danger warnings legible through the largest ultimate, and avoid interrupting a dodge for routine loot.
+
+Before release, test on physical phones and measure frame pacing, readability and missed taps. The mobile browser checks above simulate touch and screen size on desktop hardware.

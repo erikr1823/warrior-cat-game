@@ -1,3 +1,4 @@
+import { CampaignHall } from "./CampaignHall.js";
 import { SiegeBoard } from "./SiegeBoard.js";
 import { DefenseHall } from "./DefenseHall.js";
 import { BeaconHall } from "./BeaconHall.js";
@@ -28,6 +29,8 @@ export class MenuSystem {
     this.links = [this.leaderboardButton, this.clansButton, this.creditsButton];
     this.townButton=rect(cx-195,626,390,73);
     this.page="main";
+    this.campaign=new CampaignHall();
+    this.storyButton=rect(677,492,566,105);
     this.town=new TownSquare();
     this.kingdom=new KingdomPage();
     this.defense=new DefenseHall();
@@ -55,7 +58,7 @@ export class MenuSystem {
     if(this.page==="town"){
       const action=this.town.update(input,game,dt);
       if(!action)return null;
-      if(["main","clans","leaderboard","kingdom","beacon","defense"].includes(action)) {
+      if(["main","clans","leaderboard","kingdom","beacon","defense","campaign"].includes(action)) {
         this.navigate(action,game);
         return null;
       }
@@ -69,7 +72,8 @@ export class MenuSystem {
       }
       return this[this.page].update(input,game);
     }
-    if(input.wasKeyJustPressed("KeyD"))this.navigate("defense",game);
+    if(input.consumeUiClick(this.storyButton)||input.wasKeyJustPressed("KeyC"))this.navigate("campaign",game);
+    else if(input.wasKeyJustPressed("KeyD"))this.navigate("defense",game);
     else if(input.wasKeyJustPressed("KeyB"))this.navigate("beacon",game);
     else if(input.consumeUiClick(this.townButton)||input.wasKeyJustPressed("KeyT"))this.navigate("town",game);
     else if(input.consumeUiClick(this.clansButton))this.navigate("clans",game);
@@ -130,6 +134,7 @@ export class MenuSystem {
     ctx.fillRect(0, 610, this.width, this.height - 610);
     if(input.fullscreenButton)drawButton(ctx,input,input.fullscreenButton,
       document.fullscreenElement?"Exit full screen":"Full screen");
+    drawButton(ctx,input,this.storyButton,"The Shattered Kingdom   ›",true,39);
     drawButton(ctx,input,this.townButton,newTown?"Town Square   ·   New  ›":"Visit Town Square  ›",newTown);
     ctx.translate(cx, cy);
     ctx.textAlign = "center";

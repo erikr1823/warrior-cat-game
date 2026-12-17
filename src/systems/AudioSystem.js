@@ -141,6 +141,11 @@ export class AudioSystem {
     const handlers = {
       shoot: () => this.playShoot(),
       oath: () => this.playSweep(185, 46, 0.38, "triangle", 0.19),
+      legend: () => {
+        const notes=[[196,294,392,587,784],[440,659,880,1175],[147,196,233,294],[392,311,247,185,123]];
+        this.playSweep(180,46,.52,"triangle",.14);
+        this.playArpeggio(notes[options.role],.092,.075);
+      },
       volley: () => this.playArpeggio([659, 988, 1318], 0.055, 0.055),
       enemyHit: () => this.playTone(280, 0.05, "square", 0.04),
       enemyDeath: () => {

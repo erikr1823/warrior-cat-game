@@ -134,6 +134,7 @@ export class Enemy {
 
     const speed = Math.hypot(this.velocity.x, this.velocity.y);
     this.isMoving = speed > 12;
+    if(this.isMoving) this.stride = ((this.stride ?? this.animTime) + deltaTime * Math.min(3.6, speed / 65)) % 1;
 
     if (speed > 12) {
       this.updateFacing({ x: this.velocity.x / speed, y: this.velocity.y / speed });

@@ -66,8 +66,9 @@ export class Spawner {
       this.nextPursuitCheck = game.survivalTime+0.4;
     }
     this.waveDirector.update(game.biomeTime, deltaTime);
+    if (game.campaign) this.waveDirector.enemyRotationTime = 0;
     this.bossDirector.update(deltaTime, game);
-    this.runDirector.update(deltaTime, game);
+    if(!game.campaign)this.runDirector.update(deltaTime, game);
     if (game.state === 'playing') this.markTrail(game);
     if (game.survivalTime >= this.nextPack) {
       const horizontal = Math.random() < 0.5;
@@ -103,7 +104,7 @@ export class Spawner {
     // Ramp in after the first few seconds, preserving the live population limit.
     const intensity=1+Math.min(.10,Math.max(0,(t-4)/200))+(game.beacon && !game.beacon.result ? .06 : 0);
     const duo=game.coop?.started && game.expedition;
-    this.hordeCredit+=pressure*intensity*(duo?1.95+Math.min(.65,t/360):game.expedition?1.4:1)*(game.nightmare ? 1.85 : 1)*(ratio>.72 ? .64 : 1);
+    this.hordeCredit+=pressure*intensity*(game.campaign?1+game.campaign.index*.055:1)*(duo?1.95+Math.min(.65,t/360):game.expedition?1.4:1)*(game.nightmare ? 1.85 : 1)*(ratio>.72 ? .64 : 1);
     const count=Math.floor(this.hordeCredit);
     this.hordeCredit-=count;
     for (let i=0;i<count && game.enemies.length<GameConfig.spawn.maxEnemies;i++) {

@@ -1,3 +1,4 @@
+import { companyByWorld } from "../config/ShatteredKingdom.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getWaveForTime, getWaveMinute } from "../config/WaveDefinitions.js";
 import { isLateGameTime, getLateGameSpeedMultiplier } from "../config/LateGameBiomeDefinitions.js";
@@ -67,7 +68,7 @@ export class WaveDirector {
         ? getBiomeRotationAnnouncement(world.id, survivalTime)
         : getEnemyRotationAnnouncement(survivalTime);
       this.enemyRotationTitle = rotationAnnouncement.title;
-      this.enemyRotationSubtitle = rotationAnnouncement.subtitle;
+      this.enemyRotationSubtitle = companyByWorld.get(world.id) ?? rotationAnnouncement.subtitle;
       this.enemyRotationTime = GameConfig.waves.announcementDuration;
     }
 

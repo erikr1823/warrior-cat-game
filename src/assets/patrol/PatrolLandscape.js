@@ -115,7 +115,7 @@ export class PatrolLandscape {
     return props;
   }
 
-  draw(ctx, camera, id) {
+  draw(ctx, camera, id, breakables) {
     const region = regions[id];
     if (!region || !ground.complete || !ground.naturalWidth) return false;
     if (this.id !== id) {
@@ -177,7 +177,7 @@ export class PatrolLandscape {
     for (const prop of list) {
       const {id: index, size} = prop;
       const sprite = stamp(index < 9 ? "wood" : "dungeon", index % 9, 336);
-      if (!sprite) continue;
+      if (!sprite || breakables?.register(prop.x,prop.y,size,index)) continue;
       ctx.save();
       ctx.translate(prop.x, prop.y);
       if (prop.flip) ctx.scale(-1, 1);

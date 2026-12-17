@@ -1,3 +1,5 @@
+import { regionalEnemy } from "../assets/patrol/KingdomArt.js";
+import { enemyArt } from "../assets/patrol/PatrolArt.js";
 const accents = {
   dawn:"#ffca52", blade:"#53ffd3", ember:"#ff6a32", storm:"#8bc8ff",
 };
@@ -8,15 +10,19 @@ const windowSeconds=2;
 export class FinishEffects {
   constructor() {
     this.slots=Array.from({length:40},()=>({life:0}));
+    this.souls=Array.from({length:6},()=>({life:0}));
     this.clear();
   }
 
   clear() {
     for (const slot of this.slots) slot.life=0;
+    for(const s of this.souls){s.life=0;s.sprite=null;}
+    this.soulCursor=0;
     this.cursor=this.chain=this.timer=this.noteDelay=this.chimeDelay=0;
   }
 
   update(dt) {
+    for(const s of this.souls)if(s.life>0)s.life-=dt;
     this.timer=Math.max(0,this.timer-dt);
     this.noteDelay=Math.max(0,this.noteDelay-dt);
     this.chimeDelay=Math.max(0,this.chimeDelay-dt);
@@ -39,6 +45,15 @@ export class FinishEffects {
     slot.heavy=heavy;
     slot.crit=isCrit;
     slot.duration=slot.life=enemy.isBoss ? .48 : heavy ? .34 : .23;
+    if(heavy&&!enemy.isBoss){
+      const soul=this.souls[this.soulCursor++%this.souls.length];
+      soul.x=slot.x;soul.y=slot.y;
+      soul.life=.94;
+      soul.size=Math.max(94,Math.min(182,enemy.renderSize||128));
+      soul.color=enemy.modifierColor||slot.color;
+      soul.sprite=(enemy.defenseArt??regionalEnemy(enemy)??enemyArt(enemy.type))?.sprite;
+      soul.flip=enemy.velocity?.x>0;
+    }
     const milestone=this.chain===10||this.chain%25===0;
     if (milestone&&!this.chimeDelay) {
       this.chimeDelay=1.1;
@@ -54,6 +69,42 @@ export class FinishEffects {
   draw(ctx,camera) {
     ctx.save();
     ctx.globalCompositeOperation="lighter";
+    for(const s of this.souls){
+      if(s.life<=0)continue;
+      const x=(s.x-camera.position.x)*camera.zoom,y=(s.y-camera.position.y)*camera.zoom;
+      if(x< -240||x>camera.width+240||y< -180||y>camera.height+380)continue;
+      const t=1-s.life/.94,fade=1-t,r=s.size*camera.zoom;
+      ctx.save();ctx.translate(x,y);
+      ctx.strokeStyle=ctx.fillStyle=s.color;
+      // An ascending spirit and a broken coronet follow the normal impact.
+      if(s.sprite){
+        ctx.save();
+        ctx.globalAlpha=Math.min(.65,t*5,fade*1.2);
+        ctx.translate(0,-r*(.25+t*1.4));
+        if(s.flip)ctx.scale(-1,1);
+        ctx.beginPath();ctx.rect(-r/2,-r/2,r,r*(1-t*t));ctx.clip();
+        ctx.drawImage(s.sprite,-r/2,-r/2,r,r);
+        ctx.restore();
+      }
+      ctx.globalAlpha=fade;
+      ctx.lineWidth=3;
+      for(let i=0;i<9;i++){
+        const a=i*tau/9+t*.6,dist=r*(.25+.72*(1-fade**3));
+        ctx.beginPath();ctx.ellipse(0,r*.27,dist,dist*.4,0,a,a+.44);ctx.stroke();
+        const dx=Math.cos(a)*dist,dy=Math.sin(a)*dist*.38-r*t*t*(1+i%3*.53);
+        const w=(4+i%4)*fade;
+        ctx.beginPath();ctx.moveTo(dx,dy-3*w);ctx.lineTo(dx+w,dy);
+        ctx.lineTo(dx,dy+2*w);ctx.lineTo(dx-w,dy);ctx.fill();
+      }
+      ctx.strokeStyle="#fff1ae";ctx.lineWidth=5;
+      ctx.translate(0,-r*(.54+t*1.48));
+      for(const sign of [-1,1]){
+        const split=sign*r*Math.max(0,t-.46)*.8;
+        ctx.beginPath();ctx.moveTo(split,0);ctx.lineTo(split+sign*28,0);
+        ctx.lineTo(split+sign*36,-29);ctx.lineTo(split+sign*14,-16);ctx.lineTo(split,-38);ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const s of this.slots) {
       if (s.life<=0) continue;
       const x=(s.x-camera.position.x)*camera.zoom,y=(s.y-camera.position.y)*camera.zoom;
