@@ -1,3 +1,4 @@
+import { beginDraft,waitingForPartner,hostReady,hostDraftStatus } from "../systems/DuoDraft.js";
 import { drawGate } from "../systems/Extraction.js";
 import { drawGuest } from "../systems/Coop.js";
 import { SquadExpedition } from "../systems/SquadExpedition.js";
@@ -422,6 +423,7 @@ export class Game {
   }
 
   updateLevelUp(deltaTime) {
+    if(waitingForPartner(this))return;
     this.ui.tickLevelUpPresentation(deltaTime);
 
     if (this.levelUpChoices.length === 0) {
@@ -1299,7 +1301,8 @@ export class Game {
     }
 
     if (this.state === "levelUp") {
-      this.ui.drawLevelUp(this.levelUpChoices, this.input, this.upgradeSystem.canRedraw());
+      if(!this.expedition?.draft?.hostReady)this.ui.drawLevelUp(this.levelUpChoices, this.input, this.upgradeSystem.canRedraw());
+      hostDraftStatus(this.context,this.expedition?.draft);
     }
 
     if (this.state === "chestReward") {
@@ -1891,6 +1894,7 @@ export class Game {
       this.finalLevel = this.player.level;
       this.levelUpChoices = this.upgradeSystem.getChoices(3, this);
       this.ui.layoutUpgradeChoiceCards(this.levelUpChoices);
+      beginDraft(this);
       this.ui.beginLevelUpPresentation();
       this.feedback.onLevelUp();
       this.state = "levelUp";
@@ -1908,6 +1912,7 @@ export class Game {
     }
 
     this.upgradeSystem.applyUpgrade(this, choice);
+    if(hostReady(this)){this.levelUpChoices=[];return;}
     this.levelUpChoices = [];
 
     if (this.player.canLevelUp()) {

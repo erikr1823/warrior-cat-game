@@ -9,7 +9,7 @@ async function run(){
     const p=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
     p.setDefaultTimeout(8000);
     p.on("pageerror",e=>errors.push(e.stack));
-    p.on("console",m=>{if(m.type()==="error"&&!m.text().includes("Failed to load resource"))console.log(m.text().slice(0,250))});
+    p.on("console",m=>{if(m.type()==="error"&&!m.text().includes("Failed to load resource"))errors.push(m.text().slice(0,250))});
     await p.route("**/*",async route=>{
       const u=new URL(route.request().url());
       if(!["127.0.0.1","localhost"].includes(u.hostname))return route.abort();
@@ -57,7 +57,14 @@ async function run(){
   await h.evaluate(()=>{game.expedition.nextTrial=0;game.player.invincibilityTime=5;});
   await h.waitForFunction(()=>game.expedition.trial?.split);
   await g.waitForTimeout(280);
-  // INPLAY
+  await h.evaluate(()=>{game.player.xp=game.player.xpToNextLevel;game.processLevelUps();});
+  await g.waitForFunction(()=>game.coop.frame?.draft);
+  await g.touchscreen.tap(b.x+b.width*.25,b.y+b.height*.5);
+  await h.waitForFunction(()=>game.expedition.draft?.pick===0);
+  await h.keyboard.press("1");
+  await h.waitForFunction(()=>game.state==="playing"&&game.expedition.partner.talents[0]===1);
+  await g.waitForFunction(()=>game.coop.state==="playing");
+  assert.ok(await g.evaluate(()=>game.running&&game.coop.touch));
   await h.evaluate(()=>{game.expedition.trial.left=.01;});
   await h.waitForFunction(()=>game.expedition.result);
   await g.setViewportSize({width:390,height:844});await g.waitForTimeout(300);
@@ -93,7 +100,7 @@ async function run(){
   });
   await g.waitForFunction(()=>game.coop.meta?.down);
   await h.waitForFunction(()=>game.expedition.rescue?.progress>.48);
-  // RESCUE
+  assert.ok(await g.evaluate(()=>game.running&&game.coop.frame.rescue));
   assert.ok(await h.evaluate(()=>game.player.health>0 && game.expedition.gate.hold===0 && game.expedition.gate.inside===1));
   await h.waitForFunction(()=>game.expedition.revives===1);
   assert.ok(await h.evaluate(()=>{
@@ -137,7 +144,7 @@ async function run(){
   }
   assert.deepEqual(await h.evaluate(async()=> (await import("/src/systems/ExpeditionRoster.js")).squadRoster(game.saveData).map(p=>p.name)),["Odin","Bruce","Whiskers","Minnie"]);
   assert.deepEqual(errors,[]);
-  console.log("PASS two phone clients, four presets, swapping and restoring originals, invite, full room, live frames, joystick + dash, burst, timed trial, independent HP, mutual rescue inside gate, rotation, locked gate, floor advance, timeout, retry, guest leave, AI takeover");
+  console.log("PASS two phone clients, four presets, swapping and restoring originals, invite, full room, native rendering, guest upgrade, joystick + dash, burst, timed trial, independent HP, mutual rescue inside gate, rotation, locked gate, floor advance, timeout, retry, guest leave, AI takeover");
  }finally{await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

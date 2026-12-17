@@ -1,3 +1,4 @@
+import { castTalents,shockwave } from "./DuoDraft.js";
 import { rescue,drawLife,hurtPartner } from "./DuoLife.js";
 import { poolAt } from "../assets/environment/Bastions.js";
 import { pressure,drawTrial } from "./CoopPressure.js";
@@ -31,6 +32,7 @@ export class SquadExpedition {
   boost=0;
   saveIn=0;
   constructor(game) {
+    this.arena=game.subBiomeSystem.stash;
     const roster=squadRoster(game.saveData);
     this.leader=roster.find(p=>p.leader);
     if(!this.leader)throw new Error("Choose a squad leader before starting an expedition.");
@@ -38,6 +40,14 @@ export class SquadExpedition {
     const role=roster.find(p=>!p.leader&&p.key===key)??roster.find(p=>!p.leader);
     game.partnerKey=role.key;
     this.partner=member(role,game);
+    if(game.coop?.started){
+      const pos=game.player.position;
+      for(const offset of [-132,132,-92,92]){
+        if(!courtyardPositionBlocked(pos.x+offset,pos.y,24,game.worldMap.activeWorldId)){
+          Object.assign(this.partner.position,{x:pos.x+offset,y:pos.y});break;
+        }
+      }
+    }
     const maxHealth=role.id==="odin"?125:105;
     Object.assign(this.partner,{health:maxHealth,maxHealth,invincibilityTime:0,radius:23});
     this.pets=[this.partner];
@@ -109,6 +119,7 @@ export class SquadExpedition {
       }
       if(m.remote)this.control(m,game,dt);
       else this.follow(m,game,dt);
+      castTalents(this,game,m,dt);
       m.cooldown-=dt;
       if(m.cooldown>0)continue;
       // A pet searches only at cast time, never once per enemy per frame.
@@ -139,7 +150,9 @@ export class SquadExpedition {
     if(cmd.dash && cmd.dash!==m.lastDash){
       m.lastDash=cmd.dash;
       if(!m.dashCD){
-        m.dashCD=1.6;m.sprint=.18;
+        const step=m.talents?.[3]||0;
+        m.dashCD=Math.max(.65,1.6-step*.16);m.sprint=.18;
+        if(step)shockwave(this,game,m,225,1+step*.35);
         m.heading=x||y?unit(x,y):unit(hero.x-p.x,hero.y-p.y);
         this.rally(game);
       }
@@ -147,13 +160,14 @@ export class SquadExpedition {
     if(cmd.spell && cmd.spell!==m.lastSpell){
       m.lastSpell=cmd.spell;
       if(!m.spellCD){
-        m.spellCD=5;
+        const rank=m.talents?.[5]||0,radius=Math.min(540,310+rank*36);
+        m.spellCD=Math.max(2.4,5-.45*rank);
         m.cooldown=0;
-        this.effect("ring",p,p,"#78f5ff",.46,310);
+        this.effect("ring",p,p,"#78f5ff",.46,radius);
         let count=0;
         for(const enemy of game.enemies){
-          if(enemy.isDead||dist2(p,enemy.position)>310**2)continue;
-          this.hit(game,m,enemy,p,2.5);
+          if(enemy.isDead||dist2(p,enemy.position)>radius**2)continue;
+          this.hit(game,m,enemy,p,2.5+.6*rank);
           if(++count>=16)break;
         }
       }

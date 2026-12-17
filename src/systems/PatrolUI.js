@@ -321,6 +321,7 @@ export function lootArt(ctx,item,x,y,w,h,index) {
 }
 
 function cardArt(ctx,c,route,x,top,w,h) {
+  if(c.duoArt!=null)route={art:c.duoArt};
   if (c.id === "help_hunt") route = routeFor({weaponId:"arcaneBolt"});
   if (!route || c.passiveId || !painting.naturalWidth) return lootArt(ctx,c,x,top,w,h);
   const id=route.art, sheet=branches[Math.floor(id/2)];

@@ -60,12 +60,14 @@ export function rescue(game,squad,dt){
 export function drawLife(ctx,game,squad){
   const m=squad.partner,r=squad.rescue;
   ctx.save();
-  const color=m.downed?"#ff947b":m.invincibilityTime>0?"#fbd47c":"#7ff0dc";
-  frame(ctx,rect(23,194,390,63),"#110d1be8",color,12);
-  text(ctx,(m.remote?"P2":"AI")+" · "+m.name,40,220,28,color,"left",true,210);
-  text(ctx,m.downed?"DOWN":Math.ceil(m.health)+" / "+m.maxHealth,397,220,26,"#fff2dd","right",true,135);
-  ctx.fillStyle="#56334b";ctx.fillRect(40,239,356,8);
-  ctx.fillStyle=color;ctx.fillRect(40,239,356*m.health/m.maxHealth,8);
+  if(!game.guestView){
+    const color=m.downed?"#ff947b":m.invincibilityTime>0?"#fbd47c":"#7ff0dc";
+    frame(ctx,rect(23,194,390,63),"#110d1be8",color,12);
+    text(ctx,(m.remote?"P2":"AI")+" · "+m.name,40,220,28,color,"left",true,210);
+    text(ctx,m.downed?"DOWN":Math.ceil(m.health)+" / "+m.maxHealth,397,220,26,"#fff2dd","right",true,135);
+    ctx.fillStyle="#56334b";ctx.fillRect(40,239,356,8);
+    ctx.fillStyle=color;ctx.fillRect(40,239,356*m.health/m.maxHealth,8);
+  }
   if(r){
     const pos=game.camera.worldToScreen(r.pet.position);
     const x=Math.max(90,Math.min(1830,pos.x)),y=Math.max(172,Math.min(875,pos.y));

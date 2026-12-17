@@ -1,3 +1,4 @@
+import { pack,accept } from "./Coop.js";
 import { remember } from "./Friends.js";
 import { LeaderboardConfig } from "../config/LeaderboardConfig.js";
 
@@ -22,8 +23,8 @@ export async function onlineRoom(c,invite,onStart,onGuest,onLost){
   const key=await crypto.subtle.importKey("raw",await hash("key:"),"AES-GCM",false,["encrypt","decrypt"]);
   if(c.closed)return;
   const id=encode(random(16));
-  let peer,pc,dc,stream,video,joined=false,closed=false,last=now(),lastFrame=0,serial=0,seen=0;
-  let lastVideo=0,videoTime=-1,receiving=false,ref=1;
+  let peer,pc,dc,joined=false,closed=false,last=now(),serial=0,seen=0;
+  let ref=1;
   const url=LeaderboardConfig.supabaseUrl.replace("https:","wss:")+"/realtime/v1/websocket";
   const ws=new WebSocket(url+"?apikey="+LeaderboardConfig.supabaseAnonKey+"&vsn=1.0.0");
   const send=(event,payload,room=topic)=>{
@@ -37,40 +38,27 @@ export async function onlineRoom(c,invite,onStart,onGuest,onLost){
     send("broadcast",{type:"broadcast",event:"duo",payload:{iv:encode(iv),body:encode(new Uint8Array(body))}});
   }
   function packet(msg){
-    if(closed||msg.n<=seen)return;
+    if(closed||!Number.isSafeInteger(msg.n)||msg.n<=seen)return;
     seen=msg.n;last=now();
     if(host){
       c.input=msg.input||{};c.last=last;
-      receiving=!!msg.video;
     }else{
-      c.state=msg.state;c.meta=msg.meta;c.seq++;
-      if(msg.frame){
-        const img=new Image();
-        img.onload=()=>{if(!closed&&msg.n===seen)c.frame=img;};
-        img.src="data:image/jpeg;base64,"+msg.frame;
-      }
+      if(msg.data)accept(c,msg.data,msg.state);
+      c.seq++;
     }
   }
   function channel(ch){
     dc=ch;
     dc.onmessage=e=>{try{packet(JSON.parse(e.data));}catch{}};
   }
-  // Stream only the game buffer. No microphone, camera or screen permissions.
-  async function connectVideo(offer){
+  async function connectPeer(offer){
     pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
     pc.onicecandidate=e=>{if(e.candidate)broadcast({ice:e.candidate});};
     if(host){
-      channel(pc.createDataChannel("inputs",{ordered:false,maxRetransmits:0}));
-      stream=c.buffer.captureStream(30);
-      pc.addTrack(stream.getVideoTracks()[0],stream);
+      channel(pc.createDataChannel("duo",{ordered:false,maxRetransmits:0}));
       await pc.setLocalDescription(await pc.createOffer());
     }else{
       pc.ondatachannel=e=>channel(e.channel);
-      pc.ontrack=e=>{
-        video=document.createElement("video");
-        video.muted=true;video.playsInline=true;video.autoplay=true;
-        video.srcObject=e.streams[0];video.play().catch(()=>{});
-      };
       await pc.setRemoteDescription(offer);
       await pc.setLocalDescription(await pc.createAnswer());
     }
@@ -81,24 +69,39 @@ export async function onlineRoom(c,invite,onStart,onGuest,onLost){
   async function flush(){
     if(pc?.remoteDescription)while(pending.length)await pc.addIceCandidate(pending.shift());
   }
-  const fallback=document.createElement("canvas");
-  fallback.width=640;fallback.height=360;
-  function tick(){
+  let lastSent=0;
+  function transmit(){
     if(closed||!peer)return;
     const direct=dc?.readyState==="open";
-    if(video?.readyState>=2&&video.currentTime!==videoTime){
-      videoTime=video.currentTime;lastVideo=now();c.frame=video;
+    c.path=direct?"Direct":"Relay";
+    if(direct?dc.bufferedAmount>24000:ws.bufferedAmount>48000)return;
+    lastSent=now();
+    let msg;
+    if(host){
+      const game=c.game;
+      const state=game.pendingPatrol?"loading":game.state;
+      if(["menu","shop","warriorsDen"].includes(state)){onLost("Room closed.");return;}
+      msg={state,data:pack(game,c)};
+    }else{
+      c.input.stamp=lastSent;
+      msg={input:c.input};
     }
-    const msg=host?{state:c.outState||"loading",meta:c.outMeta}:{input:c.input,video:!!video&&now()-lastVideo<950};
     msg.n=++serial;
-    if(host&&c.outMeta&&(!receiving||!direct)&&now()-lastFrame>=95){
-      lastFrame=now();
-      fallback.getContext("2d").drawImage(c.buffer,0,0,640,360);
-      msg.frame=fallback.toDataURL("image/jpeg",.5).split(",")[1];
+    if(direct){
+      const json=JSON.stringify(msg);
+      if(json.length<Math.min(60000,pc.sctp?.maxMessageSize||60000)){
+        try{dc.send(json);return;}catch{}
+      }
     }
-    if(direct&&!msg.frame&&dc.bufferedAmount<16384)dc.send(JSON.stringify(msg));
-    else broadcast(msg);
-    setTimeout(tick,direct?33:host?100:58);
+    broadcast(msg);
+  }
+  // Send changes right away. Repeat the latest controls to tolerate lost packets.
+  c.flush=()=>{if(!host&&now()-lastSent>=(dc?.readyState==="open"?5:21))transmit();};
+  function tick(){
+    if(closed||!peer)return;
+    const direct=dc?.readyState==="open",period=direct?(host?33:24):(host?55:45);
+    if(now()-lastSent>=period-1)transmit();
+    if(!closed)setTimeout(tick,Math.max(4,period-(now()-lastSent)));
   }
   let ready,fail;
   const result=new Promise((resolve,reject)=>{ready=resolve;fail=reject;});
@@ -116,8 +119,7 @@ export async function onlineRoom(c,invite,onStart,onGuest,onLost){
     if(peer)broadcast({bye:true});
     closed=true;
     clearInterval(watch);clearInterval(heartbeat);
-    stream?.getTracks().forEach(t=>t.stop());pc?.close();
-    if(video)video.srcObject=null;
+    pc?.close();
     setTimeout(()=>ws.close(),100);
   };
   ws.onclose=()=>lost("Room connection closed.");
@@ -145,7 +147,7 @@ export async function onlineRoom(c,invite,onStart,onGuest,onLost){
         if(secret)remember(q.name,secret);
         await broadcast({accept:true,secret,name:secret?c.nickname:null});
         if(closed)return;
-        onStart();tick();connectVideo().catch(()=>{});
+        onStart();tick();connectPeer().catch(()=>{});
         return;
       }
       if(!host&&!peer&&q.full)return lost("That room is full.");
@@ -156,7 +158,7 @@ export async function onlineRoom(c,invite,onStart,onGuest,onLost){
       if(!peer||peer!==q.id||q.to!==id)return;
       if(q.bye)return lost("Your friend left.");
       if(q.ice){pending.push(q.ice);await flush();}
-      else if(q.sdp?.type==="offer"&&!host&&!pc)await connectVideo(q.sdp);
+      else if(q.sdp?.type==="offer"&&!host&&!pc)await connectPeer(q.sdp);
       else if(q.sdp?.type==="answer"&&host&&pc){await pc.setRemoteDescription(q.sdp);await flush();}
       else if(Number.isSafeInteger(q.n))packet(q);
     }catch{/* Ignore unrelated broadcasts. Relay play continues if ICE fails. */}
