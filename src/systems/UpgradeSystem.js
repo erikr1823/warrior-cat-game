@@ -60,6 +60,9 @@ function weightedSample(choices, count) {
 
 export class UpgradeSystem {
   getChoices(count = 3, game) {
+    const relics=game.combat?.offer(game);
+    this.relicDraft=!!relics;
+    if(relics)return relics;
     const weaponChoices = game.weaponSystem.getAvailableWeaponChoices();
     const passiveChoices = game.passiveSystem.getAvailablePassiveChoices();
 
@@ -107,12 +110,15 @@ export class UpgradeSystem {
     this.pool = pool;
     this.wave = getWaveForTime(game.biomeTime).startTime;
     const choices = guidedDraft(game, pool, this.focusId, !this.drafted, weightedSample, count);
+    game.combat?.hunt.draft(game,choices);
+    game.combat?.legend.draft(game,choices);
     this.drafted = true;
+    if(game.combat)for(const c of choices)c.combatHint=game.combat.hint(game,c);
     return choices;
   }
 
   canRedraw() {
-    return this.lastRedraw !== this.wave;
+    return !this.relicDraft && this.lastRedraw !== this.wave;
   }
 
   redraw(game, index) {
@@ -123,6 +129,7 @@ export class UpgradeSystem {
     const needed = cards.length - 1;
     if (candidates.length < needed) return false;
     const replacements = describeDraft(game, weightedSample(candidates, needed));
+    if(game.combat)for(const c of replacements)c.combatHint=game.combat.hint(game,c);
     game.levelUpChoices = cards.map((card,i) => i === index ? card : replacements.pop());
     this.lastRedraw = this.wave;
     game.ui.beginLevelUpPresentation();
@@ -130,6 +137,9 @@ export class UpgradeSystem {
   }
 
   applyUpgrade(game, upgrade) {
+    if(upgrade.type==="legendaryForm")return game.combat?.legend.take(game,upgrade);
+    if(upgrade.type==="pact")return game.combat?.hunt.accept(game,upgrade);
+    if(upgrade.type==="combatRelic")return game.combat?.take(game,upgrade);
     if (upgrade.weaponId) this.focusId = upgrade.weaponId;
     if (upgrade.type === "specialize") {
       const weapon = game.weaponSystem.getWeapon(upgrade.weaponId);

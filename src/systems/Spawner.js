@@ -2,8 +2,6 @@ import { guardianController } from "./GuardianBehavior.js";
 import { createBossController } from "./BossBehavior.js";
 import { distanceBetween, randomBetween, clamp } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
-import { getWaveForTime } from "../config/WaveDefinitions.js";
-import { getWorldForWave } from "../config/WorldDefinitions.js";
 import { Enemy } from "../entities/Enemy.js";
 import { WaveDirector } from "./WaveDirector.js";
 import { BossDirector } from "./BossDirector.js";
@@ -185,10 +183,16 @@ export class Spawner {
     const cx = camera.position.x + camera.viewWidth/2;
     const cy = camera.position.y + camera.viewHeight/2;
     for (const enemy of game.enemies) {
-      if (enemy.isDead || enemy.isTreasureGoblin || enemy.warden) continue;
+      if (enemy.isDead || enemy.isTreasureGoblin || enemy.warden || enemy.vaultGuard) continue;
       const dx=enemy.position.x-cx, dy=enemy.position.y-cy;
       const margin = enemy.isBoss ? 440 : 700;
       if (Math.abs(dx) < camera.viewWidth/2+margin && Math.abs(dy) < camera.viewHeight/2+margin) continue;
+      if(enemy.cursed){
+        const spawn=this.getSpawnPosition(player.position,camera,game);
+        Object.assign(enemy.position,spawn);
+        enemy.cast=1.4;
+        continue;
+      }
       if (!enemy.isBoss) {
         enemy.isDead = true;
         enemy.deathLinger = 0;
@@ -208,6 +212,7 @@ export class Spawner {
         // Never carry a charged attack through a reposition.
         enemy.controller=enemy.guardian ? guardianController() : createBossController(enemy.type);
         enemy.windup=0;
+        enemy.charging=false;
         enemy.velocity.x=enemy.velocity.y=0;
         enemy.knockbackVelocity.x=enemy.knockbackVelocity.y=0;
         enemy.attackAnticipation=0;
@@ -244,13 +249,13 @@ export class Spawner {
   }
 
   spawnEnemy(game, spawnPosition = this.getSpawnPosition(game.player.position, game.camera, game)) {
-    const spawn = pickEnemySpawn(game.biomeTime);
+    const spawn = pickEnemySpawn(game.biomeTime,this.waveDirector.waveAt(game.biomeTime));
     const healthMultiplier = this.waveDirector.getHealthMultiplier(
       game.survivalTime,
       game.bossDefeatedCount,
     );
     const speedMultiplier = this.waveDirector.getSpeedMultiplier(game.survivalTime);
-    const world = getWorldForWave(getWaveForTime(game.biomeTime));
+    const world = this.waveDirector.getCurrentWorld(game.biomeTime);
 
     const enemy = new Enemy(spawnPosition.x, spawnPosition.y, spawn.type, {
       healthMultiplier: healthMultiplier * (game.coop?.started && game.expedition ? 1.48+Math.min(.62,game.survivalTime/480) : game.expedition ? 1.18 : 1) * (game.nightmare ? 1.48 : 1),
@@ -265,6 +270,8 @@ export class Spawner {
     }
     applyEnemyRole(enemy, spawn.role, { floor: spawn.floor, worldId: spawn.worldId });
     this.maybeApplyEliteModifier(enemy, game);
+    game.combat?.hunt.enlist(enemy,game);
+    game.combat?.roads?.modify(enemy);
     const pressure=Math.min(1,Math.max(0,(game.survivalTime-240)/1440));
     enemy.damage=Math.round(enemy.damage*(1+pressure*.85)*(game.nightmare ? 1.65 : 1));
     enemy.speed*=1+Math.min(.04,game.survivalTime/600)+pressure*.19;
@@ -318,7 +325,7 @@ export class Spawner {
     let modifierId = null;
 
     if (isLateGameTime(game.survivalTime)) {
-      const world = getWorldForWave(getWaveForTime(game.biomeTime));
+      const world = this.waveDirector.getCurrentWorld(game.biomeTime);
       modifierId = pickBiomePreferredModifier(world.id, game.survivalTime, allowed);
     }
 

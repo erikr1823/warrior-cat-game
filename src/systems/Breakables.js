@@ -26,6 +26,7 @@ export class Breakables{
   broken=new Set();
   visible=[];
   debris=[];
+  scars=[];
   cells=new Map();
 
   // Register only rendered props. Stable world keys survive chunk eviction.
@@ -80,6 +81,19 @@ export class Breakables{
       ctx.lineTo(o.x+r,top);ctx.lineTo(o.x+3,top+3);ctx.lineTo(o.x,top+r);
       ctx.lineTo(o.x-3,top+3);ctx.lineTo(o.x-r,top);ctx.lineTo(o.x-3,top-3);ctx.fill();
     }
+    for(const o of this.scars){
+      if(o.world!==game.worldMap.activeWorldId)continue;
+      const {x,y}=o;
+      ctx.globalAlpha=.53*Math.min(1,o.life*.5);
+      ctx.fillStyle="#1a0e17";
+      ctx.beginPath();ctx.ellipse(x,y,51,17,0,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<8;i++){
+        const a=i*2.4+o.x;
+        ctx.fillStyle=i%2?"#362330":o.id<0?"#b17d4c":tint[o.id];
+        ctx.save();ctx.translate(x+Math.cos(a)*(27+4*i),y+Math.sin(a)*21);
+        ctx.rotate(a);ctx.fillRect(-9,-3,18,6);ctx.restore();
+      }
+    }
     for(const o of this.debris){
       const t=o.age/.51;
       ctx.globalAlpha=1-t;ctx.fillStyle=ctx.strokeStyle=tint[o.id];
@@ -96,6 +110,7 @@ export class Breakables{
   }
 
   update(game,dt,from,burst){
+    for(let i=this.scars.length-1;i>=0;i--)if((this.scars[i].life-=dt)<=0)this.scars.splice(i,1);
     for(let i=this.debris.length-1;i>=0;i--)if((this.debris[i].age+=dt)>.51)this.debris.splice(i,1);
     if(!this.enabled||game.worldMap.activeWorldId!==this.world||game.subBiomeSystem.stash)return;
     const p=game.player.position;
@@ -111,6 +126,8 @@ export class Breakables{
 
   shatter(game,o){
     this.broken.add(o.key);
+    if(this.scars.length>=14)this.scars.shift();
+    this.scars.push({x:o.x,y:o.base??o.y,id:o.id,world:game.worldMap.activeWorldId,life:8});
     game.vault?.discover(game,false);
     if(this.debris.length>=12)this.debris.shift();
     this.debris.push({...o,age:0});

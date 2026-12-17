@@ -1,3 +1,4 @@
+import { drawGrove } from "./HerbGrove.js";
 import { visibleSites, paintSite } from "./Landmarks.js";
 import { paintVergeWhenReady, verge } from "./Trail.js";
 import { ground, stamp } from "./PatrolArt.js";
@@ -116,6 +117,8 @@ export class PatrolLandscape {
   }
 
   draw(ctx, camera, id, breakables) {
+    if(id==="subBiome_herbGrove")return drawGrove(ctx,camera,this);
+    this.clearing=null;
     const region = regions[id];
     if (!region || !ground.complete || !ground.naturalWidth) return false;
     if (this.id !== id) {

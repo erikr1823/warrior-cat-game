@@ -171,6 +171,7 @@ export class Enemy {
   }
 
   applyKnockback(direction, force) {
+    if(this.trial)force*=this.charging||this.windup ? 0 : .07;
     this.knockbackVelocity.x += direction.x * force;
     this.knockbackVelocity.y += direction.y * force;
   }

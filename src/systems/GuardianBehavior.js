@@ -97,6 +97,7 @@ function prepare(boss,player,game,n) {
       seal(0,0,110,.6);
       break;
   }
+  game.combat?.stones.arena(game,boss,heading,n,delay);
   plan.shots.sort((a,b)=>a.wait-b.wait);
   plan.damage=damage;
   return plan;
@@ -111,6 +112,13 @@ export function guardianController() {
     const v=boss.velocity;
     const speed=boss.speed*(1+.11*(boss.bossPhase-1));
     v.x=v.y=0;
+    boss.charging=false;
+    if(boss.trial?.stun>0){
+      plan=null;
+      boss.attackAnticipation=boss.windup=0;
+      rest=.45;
+      return true;
+    }
     if (recovery>0) { recovery-=dt; return true; }
     if (!plan) {
       rest-=dt;
@@ -122,6 +130,7 @@ export function guardianController() {
       if (rest>0 || distance>565) return true;
       v.x=v.y=0;
       plan=prepare(boss,player,game,serial++);
+      boss.trial?.aim(game,plan);
     }
     plan.time+=dt;
     if (plan.time<plan.delay) {
@@ -138,12 +147,13 @@ export function guardianController() {
       });
     }
     if (elapsed<plan.charge) {
+      boss.charging=true;
       v.x=Math.cos(plan.heading)*1290;
       v.y=Math.sin(plan.heading)*1290;
     } else if (!plan.shots.length) {
       plan=null;
       recovery=.46;
-      rest=(2.45-.37*(boss.bossPhase-1))*(game.nightmare ? .58 : 1);
+      rest=(2.45-.37*(boss.bossPhase-1))*(game.nightmare ? .58 : boss.trial ? .74 : 1);
     }
     return true;
   };

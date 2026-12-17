@@ -67,7 +67,11 @@ export function guidedDraft(game, pool, focusId, first, sample, count) {
     const route = routeFor(focus);
     if (!weapon.branch) {
       for (const [branch, name, description] of route.branches) add({
-        ...focus, type: "specialize", branch, name, description, stat: focus.description,
+        ...focus, type: "specialize", branch, name,
+        description:game.combat&&branch==="ward"
+          ? "Repel the crowd. Hits shield you for 0.36s, once every 1.65s."
+          : description,
+        stat: focus.description,
       });
     } else {
       const partner = pool.find(c => c.type === "newPassive" && c.passiveId === route.relic.id);

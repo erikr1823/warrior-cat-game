@@ -14,7 +14,7 @@ const cache=new Map();
 const hot=new Set(["ancientCrypt","boneCrypt","cursedRuins","fallenParade"]);
 let last;
 export function parcel(id,x,y) {
-  if (!ready(sheet)) return null;
+  if (id==="subBiome_herbGrove" || !ready(sheet)) return null;
   const court=id==="castleCourtyard";
   const sx=court?STREET_X:1860, sy=court?STREET_Y:1380;
   const i=Math.round(x/sx),j=Math.round(y/sy);
@@ -97,7 +97,7 @@ function drawPool(ctx,p,t) {
 }
 
 export function drawBastions(ctx,camera,id,player) {
-  if(!ready(sheet))return;
+  if(id==="subBiome_herbGrove"||!ready(sheet))return;
   const {x,y}=camera.position, right=x+camera.viewWidth,bottom=y+camera.viewHeight;
   const sx=id==="castleCourtyard"?STREET_X:1860,sy=id==="castleCourtyard"?STREET_Y:1380;
   const t=performance.now()*.001;

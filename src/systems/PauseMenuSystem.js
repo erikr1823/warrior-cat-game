@@ -94,6 +94,7 @@ export class PauseMenuSystem {
 
     this.mobile = input.isTouchEnabled();
     this.drawMainMenu(input);
+    game.combat?.notes(ctx,game);
     ctx.restore();
   }
 
@@ -121,7 +122,7 @@ export class PauseMenuSystem {
 
     ctx.font = UITheme.fonts.body;
     ctx.fillStyle = UITheme.colors.textMuted;
-    ctx.fillText("The stacks hold still while you consult the ledger.", centerX, panelY + 108);
+    ctx.fillText("Take a breather. Your patrol will wait.", centerX, panelY + 108);
 
     this.mainButtons = this.buildMainButtons();
 

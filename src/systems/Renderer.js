@@ -1,3 +1,4 @@
+import { drawHerb } from "../assets/patrol/HerbGrove.js";
 import { drawLegend } from "./Legend.js";
 import { fittedPose } from "./Armory.js";
 import { regionalEnemy } from "../assets/patrol/KingdomArt.js";
@@ -405,6 +406,26 @@ export class Renderer {
       this.context.save();
       this.context.imageSmoothingEnabled = sprite.sw >= 200;
       this.context.translate(screenPosition.x, screenPosition.y + footOffset * 0.5);
+      const attack=options.attack;
+      if(attack){
+        const t=attack.age/attack.life;
+        // Brief anticipation, a snap on contact, then ease back to the walk cycle.
+        const force=t<.14 ? -.13*Math.sin(t*Math.PI/.14) : Math.sin((t-.14)*Math.PI/.86)*(1-t)*1.65;
+        const aim=Math.cos(attack.a), side=aim<0?-1:1;
+        if(attack.kind==="blade"){
+          this.context.translate(aim*14*force,Math.sin(attack.a)*11*force);
+          this.context.rotate(side*.21*force);
+        }else if(attack.kind==="dawn"){
+          this.context.translate(-aim*10*force,-Math.sin(attack.a)*10*force);
+          this.context.rotate(-side*.105*force);
+        }else if(attack.kind==="storm"){
+          this.context.translate(0,-16*force);
+          this.context.rotate(side*.08*force);
+        }else{
+          this.context.translate(0,7*force);
+          this.context.scale(1+.06*force,1-.07*force);
+        }
+      }
       this.context.rotate(player.turnTilt ?? 0);
       this.context.scale(scaleX, scaleY);
       this.context.translate(-screenPosition.x, -(screenPosition.y + footOffset * 0.5));
@@ -1061,17 +1082,20 @@ export class Renderer {
 
   drawDamageNumbers(damageNumbers, camera) {
     const ctx = this.context;
-    const maxVisible = 28;
-    const sorted = damageNumbers
-      .filter((entry) => !entry.isDead)
-      .sort((a, b) => {
-        if (a.isCrit !== b.isCrit) {
-          return a.isCrit ? -1 : 1;
-        }
-
-        return b.life - a.life;
-      })
-      .slice(0, maxVisible);
+    if(!damageNumbers.length)return;
+    // Newest crits first. Avoid sorting every hit in a large pack.
+    const sorted=this.damageList??=[];
+    sorted.length=0;
+    for(let pass=0;pass<2;pass++){
+      for(let i=damageNumbers.length-1;i>=0&&sorted.length<28;i--){
+        const n=damageNumbers[i];
+        if(n.isDead||!!n.isCrit!==(pass===0))continue;
+        const p=n.position;
+        if(p.x<camera.position.x-40||p.x>camera.position.x+camera.viewWidth+40||
+           p.y<camera.position.y-40||p.y>camera.position.y+camera.viewHeight+40)continue;
+        sorted.push(n);
+      }
+    }
 
     ctx.save();
     ctx.textAlign = "center";
@@ -1080,20 +1104,22 @@ export class Renderer {
     for (const damageNumber of sorted) {
       const screenPosition = camera.worldToScreen(damageNumber.position);
       const isCrit = damageNumber.isCrit;
-      const alpha = damageNumber.getAlpha() * (isCrit ? 1 : 0.82);
+      const phase=damageNumber.getAlpha();
+      const alpha=phase*(isCrit?1:.79);
+      if(isCrit)screenPosition.y-=15*Math.sin(phase*Math.PI);
 
       if (alpha <= 0.04) {
         continue;
       }
 
       ctx.globalAlpha = alpha;
-      ctx.font = isCrit ? UITheme.fonts.subheading : UITheme.fonts.hudSmall;
+      ctx.font = isCrit ? "bold italic 33px Georgia" : UITheme.fonts.hudSmall;
       ctx.fillStyle = "rgba(8, 9, 12, 0.8)";
       ctx.fillText(String(damageNumber.amount), screenPosition.x + 2, screenPosition.y + 2);
       ctx.fillStyle = isCrit ? "#ffe09a" : "#f0d890";
 
       if (isCrit) {
-        ctx.strokeStyle = "rgba(255, 120, 64, 0.7)";
+        ctx.strokeStyle = "#522337";
         ctx.lineWidth = 2;
         ctx.strokeText(String(damageNumber.amount), screenPosition.x, screenPosition.y);
       }
@@ -1653,24 +1679,7 @@ export class Renderer {
 
     for (const herb of herbs) {
       const screen = camera.worldToScreen(herb);
-      const bob = Math.sin(herb.bobPhase ?? 0) * 4;
-      const y = screen.y + bob;
-
-      ctx.fillStyle = "rgba(90, 200, 120, 0.2)";
-      ctx.beginPath();
-      ctx.arc(screen.x, y, herb.radius + 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#7ecf8a";
-      ctx.beginPath();
-      ctx.arc(screen.x, y, herb.radius * 0.55, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.font = UITheme.fonts.hudSmall;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#e8ffe8";
-      ctx.fillText("🌿", screen.x, y - 1);
+      drawHerb(ctx,screen,herb.bobPhase);
     }
 
     ctx.restore();
@@ -1690,29 +1699,25 @@ export class Renderer {
 
     ctx.save();
 
-    ctx.fillStyle = `rgba(176, 108, 255, ${0.12 + pulse * 0.16})`;
-    ctx.beginPath();
-    ctx.arc(screen.x, y, radius + 12, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = `rgba(200, 160, 255, ${0.45 + pulse * 0.35})`;
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(screen.x, y, radius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = "#b06cff";
-    ctx.beginPath();
-    ctx.arc(screen.x, y, 20 + pulse * 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.font = UITheme.fonts.label;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = "#f0e0ff";
-    ctx.fillText("Return", screen.x, y + radius + 8);
+    ctx.translate(screen.x,y);
+    const light=ctx.createRadialGradient(0,0,1,0,0,radius*1.63);
+    light.addColorStop(0,"#fffaff");light.addColorStop(.23,"#cf9aff");
+    light.addColorStop(.46,"#6711c9");light.addColorStop(.68,"#a853ff7c");light.addColorStop(1,"#ab86ff00");
+    ctx.fillStyle=light;ctx.fillRect(-radius*2,-radius*2,radius*4,radius*4);
+    ctx.save();
+    ctx.rotate(portal.bobPhase*.71);
+    for(let i=0;i<6;i++){
+      ctx.rotate(Math.PI/3);
+      ctx.strokeStyle="#edd3ff";ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(0,0,radius-4+pulse*4,.12,.88);ctx.stroke();
+      ctx.fillStyle="#fff2bf";ctx.fillRect(radius-4,-4,8,8);
+      ctx.beginPath();ctx.moveTo(radius*.78,0);
+      ctx.quadraticCurveTo(22,28,0,0);ctx.stroke();
+    }
+    ctx.restore();
+    ctx.font="bold 28px Georgia";ctx.lineWidth=6;ctx.strokeStyle="#1b0b2f";
+    ctx.textAlign="center";ctx.textBaseline="top";
+    ctx.strokeText("Return",0,radius+9);ctx.fillStyle="#f7e7ff";ctx.fillText("Return",0,radius+9);
 
     ctx.restore();
   }

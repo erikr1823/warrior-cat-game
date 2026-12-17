@@ -1,3 +1,4 @@
+import { sigil } from "./LegendaryArt.js";
 import { asTime, medal } from "./BeaconRun.js";
 import { MIN_SURVIVAL_TIME } from "./LeaderboardSystem.js";
 import { guardianByWorld } from "../config/BiomeBosses.js";
@@ -55,6 +56,20 @@ function icon(ctx, index, x, y, size) {
   if (img) ctx.drawImage(img,x,y,size,size);
 }
 
+export function drawGroveHud(ctx,width,h) {
+  const x=width/2, mint="#8ffac6", seconds=Math.max(0,Math.ceil(h.timeLimit-h.elapsed));
+  ctx.save();
+  plate(ctx,x-494,22,988,170,mint,"#081922f2",19);
+  label(ctx,"Herb Grove",x-448,67,42,ivory,"left",true);
+  label(ctx,h.expired?"Time up":h.reward?"Grove restored":h.count+" / "+h.required+" herbs",x+90,66,34,mint,"center",true);
+  label(ctx,h.reward?"":seconds+"s",x+447,66,35,seconds<15?"#ff927b":gold,"right");
+  const line=h.reward?"Return through the purple portal in the center":"Walk over the glowing plants to heal 6% each";
+  label(ctx,line,x,119,30,ivory,"center",false,926);
+  const reward="Finish for 25% more health and +8 RiverClan reputation";
+  label(ctx,h.reward??(reward+(h.canRescue?"   ·   Chance to rescue Mistleaf":"")),x,158,26,gold,"center",false,928);
+  ctx.restore();
+}
+
 export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,target) {
   const x=width/2;
   ctx.save();
@@ -79,14 +94,25 @@ export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,targ
     const y=78;
     const tint=boss.guardian?.color??"#e89367";
     plate(ctx,x-326,y,652,66,tint);
-    if (boss.guardian && boss.windup>0) {
+    if (boss.guardian && !boss.trial && boss.windup>0) {
       plate(ctx,x-178,y+70,356,43,tint);
       label(ctx,boss.guardian.move.toUpperCase(),x,y+91,21,tint,"center",true,328);
     }
-    label(ctx,boss.name.toUpperCase(),x-308,y+21,20,tint,"left",true,340);
+    label(ctx,boss.name.toUpperCase(),x-308,y+21,23,tint,"left",true,294);
     label(ctx,"PHASE "+(boss.bossPhase ?? 1),x+68,y+21,15,muted);
     label(ctx,Math.ceil(boss.health)+" / "+boss.maxHealth,x+308,y+21,18,ivory,"right");
     meter(ctx,x-308,y+40,616,12,boss.health/boss.maxHealth,"#c42d49","#ff936c");
+    if(boss.trial){
+      const warn=boss.windup>0;
+      ctx.fillStyle=warn?"#ffb471":tint;
+      ctx.fillRect(x-309,y+61,618*(warn?1-boss.windup:Math.min(1,boss.trial.exposed/4.2)),4);
+      for(const side of [-1,1]){
+        ctx.save();ctx.translate(x+side*328,y+33);ctx.rotate(.785);
+        ctx.fillStyle="#231728";ctx.fillRect(-14,-14,28,28);
+        ctx.strokeStyle=tint;ctx.lineWidth=3;ctx.strokeRect(-14,-14,28,28);
+        ctx.fillStyle=warn?"#ff8158":tint;ctx.fillRect(-7,-7,14,14);ctx.restore();
+      }
+    }
     for (const marker of BOSS_PHASE_MARKERS) {
       ctx.fillStyle=ivory;
       ctx.fillRect(x-308+616*marker,y+38,2,16);
@@ -119,7 +145,7 @@ export function drawVitals(ctx,ui,data) {
   }
   plate(ctx,x-410,y,820,92);
   icon(ctx,5,x-400,y+17,57);
-  label(ctx,"DASH",x-295,y+33,17,gold);
+  label(ctx,ui.dashStyle?.name??"DASH",x-295,y+33,17,ui.dashStyle?.color??gold,"center",true,91);
   label(ctx,"Space",x-295,y+56,16,ivory);
   meter(ctx,x-335,y+72,80,5,dash,"#73dec7","#ccffe9");
   label(ctx,"LV "+level,x-215,y+26,19,gold);
@@ -182,50 +208,82 @@ export function drawDraft(ctx,ui,choices,input,category,rank,accent,redraw) {
   const y=ui.height/2;
   ctx.fillStyle="#070511ef";
   ctx.fillRect(0,0,ui.width,ui.height);
+  const relic=choices[0]?.type==="combatRelic";
+  const forge=choices.some(c=>c.type==="legendaryForm");
   const fork=choices.find(c=>c.type==="specialize");
   label(ctx,"W A R R I O R   P E T S     /     L E V E L   U P",center,y-392,18,gold);
-  label(ctx,fork?"Shape "+fork.route.base.name:"Choose your power",center,y-332,60,ivory,"center",true);
+  label(ctx,forge?"A legend awakens":relic?"Choose a run relic":fork?"Shape "+fork.route.base.name:"Choose your power",center,y-332,60,ivory,"center",true);
   choices.forEach((c,i)=>{
     const card=ui.upgradeChoiceCards[i];
     const {x,width:w,height:h}=card;
     const hover=input?.isMouseOver(card);
     const top=card.y;
     const mid=x+w/2;
-    const route=c.route, tint=route?.color ?? accent(c) ?? gold;
+    const route=c.route, tint=c.tint ?? route?.color ?? accent(c) ?? gold;
     const special=c.type==="specialize", evolve=c.type==="weaponEvolution";
-    ctx.save();
-    ctx.globalAlpha=0.5+0.5*Math.min(1,ui.levelUpAnim*1.4);
-    choiceFrame(ctx,card,c,i,tint,hover,route);
-    const tag=special?"BRANCH  /  "+route.base.name:evolve?"EVOLUTION":
-      c.passiveId?"RELIC":route?route.kind.toUpperCase()+"  /  "+rank(c):category(c);
-    label(ctx,tag.toUpperCase(),mid,top+238,17,tint,"center",false,w-32);
-    label(ctx,c.name,mid,top+282,34,ivory,"center",true,w-40);
-    ctx.font="22px Arial";ctx.textBaseline="top";ctx.textAlign="center";
-    ctx.fillStyle="#eee6db";
-    const linking = route && c.type==="newPassive";
-    const description = linking ? c.description+"  "+route.base.name+" · "+route.link : c.description;
-    drawWrappedText(ctx,description,mid,top+316,w-54,27,4);
-    ctx.fillStyle="#75604d";ctx.fillRect(x+28,top+431,w-56,1);
-    const detail=linking?"RELIC BOND":special?c.stat:evolve?(c.branchName ?? "Final form"):
-      c.type==="newWeapon"?"Choose a branch at rank 2":c.branchName ??
-      (c.nextRankPreview!==c.description?c.nextRankPreview:null) ?? rank(c);
-    if (detail !== rank(c) || route) label(ctx,detail,mid,top+455,18,ivory,"center",false,w-40);
-    if(route && !routeIsDone(c)) {
-      const {base,relic,evolution}=route;
-      label(ctx,base.name+" "+Math.min(c.pathRank,evolution.requiredLevel)+"/"+evolution.requiredLevel+"  +  "+relic.name+(c.paired?" ✓":""),mid,top+497,19,muted,"center",false,w-32);
-      label(ctx,"◆   "+evolution.evolvedName,mid,top+529,22,tint,"center",true);
-    } else {
-      label(ctx,evolve?"Keep your chosen branch":c.requirementsText ?? rank(c),mid,top+508,20,tint,"center",false,w-34);
-    }
-    ctx.restore();
     if (redraw) {
       const b=ui.redrawButtons[i], hot=input?.isMouseOver(b);
       plate(ctx,b.x,b.y,b.width,b.height,hot?ivory:"#907347",hot?"#512b24":"#241d2a");
       label(ctx,"Keep this  ·  Redraw others",mid,b.y+b.height/2,ui.mobile?23:19,hot?ivory:gold);
     }
+    ctx.save();
+    ctx.globalAlpha=0.5+0.5*Math.min(1,ui.levelUpAnim*1.4);
+    choiceFrame(ctx,card,c,i,tint,hover,route);
+    // Keep the category readable even against the brightest painting.
+    plate(ctx,x+44,top+207,w-88,46,tint,"#120f20eb",16);
+    for(const edge of [x+27,x+w-27]){
+      ctx.save();ctx.translate(edge,top+230);ctx.rotate(Math.PI/4);
+      ctx.fillStyle=tint;ctx.fillRect(-6,-6,12,12);ctx.restore();
+    }
+    if(c.type==="legendaryForm"){
+      sigil(ctx,c,mid,top+124,74);
+      label(ctx,c.recipe,mid,top+230,24,tint,"center",false,w-116);
+      label(ctx,c.name,mid,top+283,39,ivory,"center",true,w-32);
+      plate(ctx,x+22,top+313,w-44,47,tint,"#183335",13);
+      label(ctx,c.trigger.toUpperCase(),mid,top+337,23,tint,"center",true);
+      ctx.font="26px Arial";ctx.textBaseline="top";ctx.textAlign="center";ctx.fillStyle="#fff5da";
+      drawWrappedText(ctx,c.description,mid,top+379,w-50,32,4);
+      label(ctx,"ONE LEGEND PER RUN",mid,top+526,22,tint);
+      ctx.restore();return;
+    }
+    if(relic||c.type==="pact"){
+      label(ctx,c.theme.toUpperCase(),mid,top+230,23,tint,"center",false,w-116);
+      label(ctx,c.name,mid,top+283,39,ivory,"center",true,w-32);
+      ctx.font="28px Arial";ctx.textBaseline="top";ctx.textAlign="center";ctx.fillStyle="#fff0df";
+      drawWrappedText(ctx,c.description,mid,top+321,w-52,34,5);
+      ctx.fillStyle=tint+"83";ctx.fillRect(x+48,top+497,w-96,2);
+      label(ctx,"THIS RUN ONLY",mid,top+526,21,tint);
+      ctx.restore();
+      return;
+    }
+    const tag=special?"BRANCH  /  "+route.base.name:evolve?"EVOLUTION":
+      c.passiveId?"RELIC":route?route.kind.toUpperCase()+"  /  "+rank(c):category(c);
+    label(ctx,tag.toUpperCase(),mid,top+230,22,tint,"center",false,w-116);
+    label(ctx,c.name,mid,top+283,38,ivory,"center",true,w-40);
+    ctx.font="22px Arial";ctx.textBaseline="top";ctx.textAlign="center";
+    ctx.fillStyle="#eee6db";
+    const linking = route && c.type==="newPassive";
+    const description = linking ? c.description+"  "+route.base.name+" · "+route.link : c.description;
+    if(description?.length<94)ctx.font="26px Arial";
+    drawWrappedText(ctx,description,mid,top+316,w-44,28,4);
+    if(c.combatHint)plate(ctx,x+20,top+433,w-40,42,tint,"#17282f",13);
+    else{ctx.fillStyle="#75604d";ctx.fillRect(x+28,top+431,w-56,1);}
+    const detail=c.combatHint??(linking?"RELIC BOND":special?c.stat:evolve?(c.branchName ?? "Final form"):
+      c.type==="newWeapon"?"Choose a branch at rank 2":c.branchName ??
+      (c.nextRankPreview!==c.description?c.nextRankPreview:null) ?? rank(c));
+    if (detail !== rank(c) || route) label(ctx,detail,mid,top+455,c.combatHint?23:21,c.combatHint?tint:ivory,"center",false,w-58);
+    if(route && !routeIsDone(c)) {
+      const {base,relic,evolution}=route;
+      label(ctx,base.name+" "+Math.min(c.pathRank,evolution.requiredLevel)+"/"+evolution.requiredLevel+"  +  "+relic.name+(c.paired?" ✓":""),mid,top+497,21,muted,"center",false,w-32);
+      label(ctx,"◆   "+evolution.evolvedName,mid,top+529,24,tint,"center",true);
+    } else {
+      label(ctx,evolve?"Keep your chosen branch":c.requirementsText ?? rank(c),mid,top+508,20,tint,"center",false,w-34);
+    }
+    ctx.restore();
   });
   const keys=choices.map((_,i)=>i+1).join(" / ");
-  if(ui.mobile)label(ctx,"Tap a card to equip it",center,y+456,25,muted);
+  if(relic)label(ctx,ui.mobile?"Tap a relic   ·   Review your build in Pause":"Choose with 1 / 2 / 3   ·   Review your build in Pause",center,y+390,29,muted);
+  else if(ui.mobile)label(ctx,"Tap a card to equip it",center,y+456,25,muted);
   else label(ctx,"Select with "+keys+"     ·     "+(redraw?"Hover + R to keep a card and redraw once per biome":"Redraw returns next biome"),center,y+412,20,muted);
   ctx.restore();
 }
@@ -237,7 +295,7 @@ function routeIsDone(choice) {
 export function drawStartingCards(ctx, cards, active, input) {
   ctx.save();
   ctx.imageSmoothingEnabled=true;
-  const hints=["Piercing shots", "Orbiting steel", "Fire pulses", "Lightning strikes"];
+  const hints=["Dash fires a piercing bolt","Dash slashes a crowd","Dash ignites your landing","Dash chains lightning"];
   for (const card of cards) {
     const route=routeFor({weaponId: card.id});
     const {x,y,width:w,height:h}=card, id=route.art;
@@ -264,7 +322,7 @@ export function drawStartingCards(ctx, cards, active, input) {
       label(ctx,"EQUIPPED",x+69,y+25,16,gold);
     }
     label(ctx,route.base.name,x+18,y+h-52,30,ivory,"left",true,w-36);
-    label(ctx,route.kind+"   /   "+hints[id],x+18,y+h-20,19,route.color,"left");
+    label(ctx,hints[id],x+18,y+h-20,22,route.color,"left",false,w-36);
   }
   ctx.restore();
 }
@@ -341,7 +399,15 @@ function choiceFrame(ctx,card,item,i,tint,hover,route) {
   ctx.shadowBlur=0;
   ctx.save();
   ctx.clip();
-  cardArt(ctx,item,route,x,y,w,227);
+  if(item.type==="legendaryForm"){
+    for(let side=0;side<2;side++){
+      ctx.save();ctx.beginPath();
+      ctx.rect(x+side*w/2,y,w/2,227);ctx.clip();
+      cardArt(ctx,item,{art:item.art[side]},x+(side?0:-w*.05),y,w*1.05,227);
+      ctx.restore();
+    }
+    ctx.fillStyle="#070f2180";ctx.fillRect(x,y,w,227);
+  }else cardArt(ctx,item,route,x,y,w,227);
   const fade=ctx.createLinearGradient(0,y+147,0,y+228);
   fade.addColorStop(0,base+"00");fade.addColorStop(1,base);
   ctx.fillStyle=fade;ctx.fillRect(x,y+147,w,81);
@@ -600,9 +666,14 @@ export function drawPatrolReport(ui, summary, leaderboard, input) {
     ctx.fillRect(x,y+25,320,1);
   });
   const evolved = summary.evolutions?.length > 0;
-  label(ctx,evolved ? "Evolutions" : "Loadout",328,767,24,gold,"left",true);
+  label(ctx,evolved ? "Evolutions" : "Loadout",328,761,24,gold,"left",true);
+  if(summary.combat){
+    const {perfects,combos,relics}=summary.combat;
+    label(ctx,perfects+(perfects===1?" perfect dodge":" perfect dodges")+"    ·    "+combos+(combos===1?" combo":" combos"),1010,761,23,"#94ffe3","right",false,480);
+    label(ctx,relics.join("    /    "),328,818,22,gold,"left",true,685);
+  }
   const powers = evolved ? summary.evolutions : summary.weapons;
-  label(ctx,powers?.join("   /   ") || "None",328,805,22,ivory,"left",false,699);
+  label(ctx,powers?.join("   /   ") || "None",328,summary.combat?.relics.length?790:805,22,ivory,"left",false,699);
 
   ctx.fillStyle = "#94714c77";
   ctx.fillRect(1060,354,2,456);

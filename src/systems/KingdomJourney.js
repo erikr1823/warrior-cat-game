@@ -159,7 +159,7 @@ export class KingdomJourney {
     // Account for upgrades earned on the road without penalizing a strong build.
     const base=1240+this.index*375+this.step*120;
     const scale=echo ? .67 : this.index===9 ? 1.7 : 1;
-    boss.maxHealth=boss.health=Math.round(base*scale);
+    boss.maxHealth=boss.health=Math.round(base*scale*(boss.trial ? 1.65+this.index*.11 : 1));
     this.guardian=boss;
   }
 

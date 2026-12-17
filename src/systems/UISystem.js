@@ -1,4 +1,4 @@
-import { drawPatrolReport, drawEncounter, drawTreasure, drawMarketNotice, drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
+import { drawGroveHud, drawPatrolReport, drawEncounter, drawTreasure, drawMarketNotice, drawArsenal, drawDraft, drawPatrolHeader, drawVitals, draftLayout } from "./PatrolUI.js";
 import { clamp } from "../core/MathUtils.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { GameIdentity } from "../config/GameIdentity.js";
@@ -199,7 +199,7 @@ export class UISystem {
     ctx.save();
     ctx.textBaseline = "top";
 
-    drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, this.mobile ? null : worldSimulationHud, nightmare, challengeTarget);
+    if(!subBiomeHud)drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, this.mobile ? null : worldSimulationHud, nightmare, challengeTarget);
     this.hudLayout.eventY = boss ? 156 : 78;
     this.drawCompactStatsPanel({ killCount, coins });
     this.drawQuestTracker(questTracker);
@@ -215,19 +215,20 @@ export class UISystem {
       manualShotCooldownProgress,
       lowHealthPulse,
     });
-    this.drawWaveAnnouncement(waveAnnouncement);
-    this.drawRunEventNotification(
+    if(!subBiomeHud)this.drawWaveAnnouncement(waveAnnouncement);
+    if(!subBiomeHud)this.drawRunEventNotification(
       runEventNotification,
       waveAnnouncement ? this.hudLayout.eventY + 96 : this.hudLayout.eventY,
     );
-    if (discoveryNotification) {
+    if (!subBiomeHud && discoveryNotification) {
       this.drawDiscoveryNotification(discoveryNotification);
     }
-    if (worldBossNotification) {
+    if (!subBiomeHud && worldBossNotification) {
       this.drawWorldBossNotification(worldBossNotification);
     }
 
-    if (subBiomeHud) {
+    if(subBiomeHud?.grove)drawGroveHud(ctx,this.width,subBiomeHud);
+    else if (subBiomeHud) {
       this.drawSubBiomeHud(subBiomeHud);
     }
     if (showPauseButton) {

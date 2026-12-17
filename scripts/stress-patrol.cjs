@@ -7,7 +7,8 @@ const assert = require("node:assert/strict");
 async function benchmark() {
   const expedition=process.argv.includes("--expedition");
   // --front uses phone dimensions with a continuous storm and elite deaths.
-  const front=process.argv.includes("--front");
+  const combat=process.argv.includes("--combat");
+  const front=combat||process.argv.includes("--front");
   const browser = await chromium.launch({executablePath: process.env.PATROL_CHROMIUM || undefined});
   try {
     const page = await browser.newPage(expedition||front?{viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2}:{viewport:{width:1920,height:1080}});
@@ -26,7 +27,7 @@ async function benchmark() {
     await page.goto(origin);
     await page.waitForFunction(() => window.benchGame);
     await page.waitForTimeout(800);
-    const result = await page.evaluate(async ({squad,front}) => {
+    const result = await page.evaluate(async ({squad,front,combat}) => {
       const g = window.benchGame;
       const { XPGem } = await import("/src/entities/XPGem.js");
       const { DamageNumber } = await import("/src/entities/DamageNumber.js");
@@ -38,6 +39,19 @@ async function benchmark() {
         await Promise.all([...warmPatrolImages(),...squadArt(g.saveData)].map(img=>img.decode()));
       }
       g.startRun(true,null,squad);
+      if(combat){
+        const {relics}=await import("/src/config/CombatPaths.js");
+        for(const id of ["orbitingBlade","holyPulse","lightningMark"])g.weaponSystem.addWeapon(id,g);
+        for(const w of g.weaponSystem.weapons.values())w.branch=({arcaneBolt:"fan",orbitingBlade:"tide",holyPulse:"echo",lightningMark:"fork"})[w.id];
+        for(const r of relics)if(["moon","echo"].includes(r.id))g.combat.relics.set(r.id,r);
+        g.input.wasDashJustPressed=()=>g.player.dashCooldown<=0;
+        g.combat.stones.next=1;
+        g.player.level=8;
+        g.weaponSystem.levelUpWeapon("orbitingBlade");
+        g.weaponSystem.levelUpWeapon("lightningMark");
+        g.combat.legend.take(g,{id:"wire"});
+        if(!g.combat.legend.form)throw Error("Missing legendary form");
+      }
       g.feedback.audio.setMuted(true);
       g.survivalTime=front?0:810;
       g.camera.snapTo(g.player.position);
@@ -50,7 +64,8 @@ async function benchmark() {
         const {kingdomArt}=await import("/src/assets/patrol/KingdomArt.js");
         await kingdomArt("foes").decode();
         g.front.update(g,10);
-        for(let i=0;i<3;i++)g.vault.discover(g,false);
+        g.vault.next=0;
+        for(let i=0;i<4;i++)g.vault.discover(g,false);
       }else{
         const boss=spawner.bossDirector.spawnBoss(g);
         Object.assign(boss.position,{x:-340,y:-84});
@@ -126,14 +141,16 @@ async function benchmark() {
       intervals.sort((a,b)=>a-b);
       return {
         companions:g.expedition?.pets.map(m=>({role:m.key,casts:m.casts,hits:m.hits})),
+        combat:combat?{dashes:g.combat.dashes,combos:g.combat.combos,legend:g.combat.legend.casts}:undefined,
         frames:intervals.length, minEnemies, minParticles, framesByWorldWidth:sizes,
         fps:+(intervals.length*1000/intervals.reduce((a,b)=>a+b)).toFixed(2),
         p95ms:+intervals[Math.floor(intervals.length*.95)].toFixed(2),
         over22ms:intervals.filter(ms=>ms>22).length,
       };
-    },{squad:expedition,front});
+    },{squad:expedition,front,combat});
     console.log(result);
     if(expedition)assert.ok(result.companions.length===1 && result.companions.every(m=>m.hits>0));
+    if(combat)assert.ok(result.combat.legend>0,"Legendary attack never fired");
     assert.deepEqual(errors,[]);
     assert.ok(result.minEnemies>=240);
     assert.ok(result.minParticles>=220);

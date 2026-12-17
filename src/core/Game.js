@@ -1,3 +1,4 @@
+import { Combat } from "../systems/Combat.js";
 import { finishVisit } from "../systems/Hearth.js";
 import { beginAwakening } from "../systems/Awakening.js";
 import { SecretVault } from "../systems/SecretVault.js";
@@ -247,6 +248,8 @@ export class Game {
 
       if (this.pendingPatrol) {
         this.pendingPatrol.update(this);
+      } else if(this.state==="crossroads"){
+        this.combat.roads.menu(this,deltaTime);
       } else if (this.state==="vault") {
         this.vault.update(this,deltaTime);
       } else if (this.entrance?.play(this,deltaTime)) {
@@ -302,7 +305,7 @@ export class Game {
   }
 
   handleAudioControls() {
-    if (this.state === "defenseBuild" || this.state==="vault") return;
+    if (this.state === "defenseBuild" || this.state==="vault" || this.state==="crossroads") return;
     if (this.ui.mobile && !["menu","warriorsDen","shop","paused"].includes(this.state)) return;
     this.ui.handleVolumeSlider(this.input, this.feedback.getVolume(), (volume) => {
       this.feedback.setVolume(volume);
@@ -844,7 +847,7 @@ export class Game {
 
     this.updateScreenShake(step);
     this.feedback.update(step);
-    this.subBiomeSystem.update(step, this);
+    this.subBiomeSystem.update(deltaTime * hitStopFactor, this);
 
     const aim = this.input.getWorldAimDirection(this.player.position, this.camera);
     this.player.aimDirection = aim.direction;
@@ -944,6 +947,7 @@ export class Game {
       return;
     }
 
+    if(this.combat?.roads?.open(this))return;
     if(this.vault.check(this,deltaTime))return;
     this.awakening?.input(this);
     if (this.state === "playing") {
@@ -968,6 +972,7 @@ export class Game {
     if (this.input.wasDashJustPressed()) {
       if (this.player.tryDash(this.input)) {
         this.expedition?.rally(this);
+        this.combat?.dash(this);
         this.questSystem?.onDash();
       }
     }
@@ -998,6 +1003,7 @@ export class Game {
     this.spawner.update(step, this);
     if (!this.campaign) {
       this.poiSystem.update(step, this);
+      if(this.subBiomeSystem.stash)return;
       this.worldBossSystem.update(step, this);
     }
     this.worldSimulation.update(step, this);
@@ -1027,7 +1033,8 @@ export class Game {
       }
     }
 
-    this.breakables.update(this,step,dashFrom,skillReady&&this.weaponSystem.hero.remaining>0);
+    const skillCast=skillReady&&this.weaponSystem.hero.remaining>0;
+    this.breakables.update(this,step,dashFrom,skillCast);
     for (const damageNumber of this.damageNumbers) {
       damageNumber.update(step);
     }
@@ -1056,6 +1063,8 @@ export class Game {
     }
 
     this.collisionSystem.prepareFrame(this.enemies);
+    this.combat?.update(this,step,dashFrom,skillCast);
+    if(this.state==="gameOver")return;
     if(!this.player.downed)this.weaponSystem.update(step, this);
     this.collisionSystem.update(step, this);
     if (this.state === 'gameOver') return;
@@ -1098,7 +1107,7 @@ export class Game {
   // Elapsed survival time keeps advancing during an extended boss fight.
   get biomeTime() {
     if (this.campaign) return this.campaign.time(this.survivalTime);
-    return Math.max(0,this.survivalTime-(this.spawner?.overtime??0));
+    return Math.min(this.combat?.roads?.limit??Infinity,Math.max(0,this.survivalTime-(this.spawner?.overtime??0)));
   }
 
   applyPlayerWorldWrap() {
@@ -1162,6 +1171,11 @@ export class Game {
   }
 
   render() {
+    if(this.state==="crossroads"){
+      this.surface.show(false);
+      this.combat.roads.draw(this);
+      return;
+    }
     if(this.state==="vault"){
       this.surface.show(false);
       this.vault.draw(this);
@@ -1240,6 +1254,7 @@ export class Game {
     this.vault.drawDoor(world,this);
     if(this.front.active&&!this.subBiomeSystem.stash)this.front.draw(world,this);
     else this.worldSimulation.drawWeatherParticles(world, this.camera);
+    if(!this.subBiomeSystem.stash)this.combat?.draw(world,this);
     this.weaponSystem.hero.draw(world, this.camera);
     if(!this.subBiomeSystem.stash)this.awakening?.draw(world,this);
     this.renderer.drawWeaponEffects(this.weaponSystem, this.player, this.camera);
@@ -1270,6 +1285,7 @@ export class Game {
     drawFireflies(world, this);
     this.footing.draw(world,this);
     this.renderer.drawPlayer(this.player, this.camera, {
+      attack:this.subBiomeSystem.stash?null:this.combat?.pose,
       magnetBurstActive: this.magnetSystem.isBurstActive(),
       magnetBurstPulse: this.magnetSystem.isBurstActive()
         ? this.magnetSystem.getBurstTimeRemaining() / Math.max(0.001, this.magnetSystem.getBurstDuration())
@@ -1286,6 +1302,7 @@ export class Game {
     this.worldMap.drawForeground(world, this.camera, this.player.position);
     this.renderer.drawParticles(this.feedback.particles, this.camera);
     this.feedback.finishes.draw(world,this.camera);
+    if(!this.subBiomeSystem.stash)this.combat?.legend.foreground(world,this);
     this.renderer.drawFloatingLabels(this.floatingLabels, this.camera);
     this.renderer.drawDamageNumbers(this.damageNumbers, this.camera);
 
@@ -1321,10 +1338,10 @@ export class Game {
       ],
       coins: this.coins,
       wave: this.spawner.getWaveDirector().getDisplayInfo(this.biomeTime),
-      waveAnnouncement:
+      waveAnnouncement: boss?.trial ? null :
         this.spawner.getBossDirector().getAnnouncement() ??
         this.spawner.getWaveDirector().getAnnouncement(),
-      runEventNotification:
+      runEventNotification: boss?.trial ? null :
         this.runMilestones.getNotification() ??
         this.spawner.getRunDirector().getNotification(),
       balanceDebug: this.debugEnabled && this.ui.showBalanceDebug
@@ -1403,6 +1420,10 @@ export class Game {
     if(this.state==="playing")this.awakening?.hud(this.context,this);
     this.front.hud(this.context,this);
     this.vault.hud(this.context,this);
+    if(this.state==="playing"&&!this.subBiomeSystem.stash&&this.combat){
+      this.combat.hunt.hud(this.context,this);
+      this.combat.legend.hud(this.context,this);
+    }
     this.input.touch.draw(this.context, this.ui);
   }
 
@@ -1457,6 +1478,8 @@ export class Game {
     this.wilds = new WildHunt();
     this.campaign = null;
     this.awakening=null;
+    this.combat=null;
+    this.ui.dashStyle=null;
     this.vault=new SecretVault();
     this.front=new BiomeFront();
     this.breakables=this.worldMap.breakables=new Breakables();
@@ -1662,6 +1685,10 @@ export class Game {
     } else if (race) this.beacon = new BeaconRun(race.target);
     else if(expedition)this.expedition=new SquadExpedition(this);
     beginAwakening(this);
+    if(!this.coop&&!this.beacon){
+      this.combat=new Combat(this);
+      this.ui.dashStyle=this.combat.style;
+    }
 
     if (this.debugStartSurvivalTime > 0) {
       this.survivalTime = this.debugStartSurvivalTime;
@@ -1682,6 +1709,7 @@ export class Game {
 
     this.debugRun = true;
     this.spawner.overtime=0;
+    this.combat?.roads?.reset(this);
     this.spawner.getBossDirector().reset();
     this.enemies=this.enemies.filter(e=>!e.guardian);
     this.hazardSystem.reset();
@@ -1752,6 +1780,7 @@ export class Game {
       return;
     }
 
+    if(this.player.isDead&&this.combat?.legend.revive(this))return;
     if (this.player.isDead && this.legendaryRelicSystem?.tryRevive(this)) {
       return;
     }
@@ -1799,6 +1828,10 @@ export class Game {
 
     this.runSummary = {
       ...summary,
+      combat:this.combat?{
+        perfects:this.combat.perfects,combos:this.combat.combos,
+        relics:[...this.combat.relics.values(),this.combat.legend.form].filter(Boolean).map(r=>r.name)
+      }:null,
       race: this.beacon ? {finish:this.beacon.result?.finish, count:this.beacon.index} : null,
       debugRun: this.debugRun,
       totalCoins: this.saveData.totalCoins,

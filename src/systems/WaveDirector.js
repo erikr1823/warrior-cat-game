@@ -27,6 +27,7 @@ export class WaveDirector {
   }
 
   reset() {
+    this.route=null;
     this.currentWaveId = 1;
     this.currentWorldId = "castleCourtyard";
     this.currentRotationSlot = -1;
@@ -38,6 +39,17 @@ export class WaveDirector {
     this.enemyRotationSubtitle = "";
     this.enemyRotationTime = 0;
     this.suppressRotationUntil = 0;
+  }
+
+  // A route changes the destination, never the floor number or its difficulty.
+  waveAt(time){
+    const base=getWaveForTime(time);
+    return this.route?.id===base.id ? this.route : base;
+  }
+
+  setRoute(floor,chapter){
+    const world=getWorldForWave({worldId:chapter.world});
+    this.route={...floor,worldId:world.id,name:world.name,announcement:world.name.toUpperCase()};
   }
 
   announceEntry(world) {
@@ -55,7 +67,7 @@ export class WaveDirector {
   }
 
   update(survivalTime, deltaTime) {
-    const wave = getWaveForTime(survivalTime);
+    const wave = this.waveAt(survivalTime);
     const world = getWorldForWave(wave);
     const rotationSlot = getRotationSlotIndex(survivalTime);
     const lateGame = isLateGameTime(survivalTime);
@@ -93,7 +105,7 @@ export class WaveDirector {
   }
 
   getSpawnInterval(survivalTime, bossDefeatedCount = 0) {
-    const wave = getWaveForTime(survivalTime);
+    const wave = this.waveAt(survivalTime);
     const scaling = GameConfig.waves.scaling;
     const waveMultiplier = wave.spawnIntervalMultiplier ?? 1;
     const timeMultiplier = Math.max(
@@ -138,7 +150,7 @@ export class WaveDirector {
   }
 
   pickEnemyType(survivalTime) {
-    const world = getWorldForWave(getWaveForTime(survivalTime));
+    const world = getWorldForWave(this.waveAt(survivalTime));
 
     if (isLateGameTime(survivalTime)) {
       return pickBiomeThemedEnemyFromPair(world.id, survivalTime);
@@ -148,7 +160,7 @@ export class WaveDirector {
   }
 
   getActiveEnemyTypes(survivalTime) {
-    const world = getWorldForWave(getWaveForTime(survivalTime));
+    const world = getWorldForWave(this.waveAt(survivalTime));
 
     if (isLateGameTime(survivalTime)) {
       return getBiomeThemedEnemyPair(world.id, survivalTime);
@@ -199,7 +211,7 @@ export class WaveDirector {
   }
 
   getDisplayInfo(survivalTime) {
-    const wave = getWaveForTime(survivalTime);
+    const wave = this.waveAt(survivalTime);
     const world = getWorldForWave(wave);
     const enemyTypes = this.getActiveEnemyTypes(survivalTime);
 
@@ -218,7 +230,7 @@ export class WaveDirector {
   }
 
   getCurrentWorld(survivalTime) {
-    return getWorldForWave(getWaveForTime(survivalTime));
+    return getWorldForWave(this.waveAt(survivalTime));
   }
 
   getAnnouncement() {

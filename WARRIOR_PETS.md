@@ -545,7 +545,7 @@ Use node scripts/check-action.cjs to check touch skipping, combat freeze, breaka
 
 ### Vaults, elite spirits and weather
 
-In solo patrols and campaign chapters, break three glowing props in a biome or break one and defeat an elite in either order. Follow the vault arrow, approach the arch and tap Enter vault or press F. Vaults pause combat. Tap a chest or press 1–3 to inspect, then tap Claim or press Enter. Leave keeps the choice open. Take one prize per biome per run. Unclaimed entrances close on biome change. Rooms share a painted treasury with region-specific lighting and titles.
+Vaults start counting seals after 100 seconds in solo patrols and 45 seconds in campaign chapters. Break glowing props for one seal or defeat elites for two. Four seals open a guarded entrance. Defeat the sentinel to unlock it. Boss fights pause discovery. The next entrance needs another 210 to 270 seconds of run time, even when you change biomes. Follow the vault arrow, approach the arch and tap Enter vault or press F. Vaults pause combat. Tap a chest or press 1–3 to inspect, then tap Claim or press Enter. Leave keeps the choice open. Take one prize per biome per run. Unclaimed entrances close on biome change. Rooms share a painted treasury with region-specific lighting and titles.
 
 Weather events start ten seconds into a biome and last ten seconds. Lure enemies into lightning and slowing fields. Step into friendly circles to heal, reset Dash or accelerate skill recovery. The events stop during guardian battles. Races, defense, expeditions and co-op keep their regular rules. Elite deaths use up to six overlapping spirit effects.
 
@@ -578,3 +578,50 @@ Run node scripts/check-district.cjs using the same browser environment as check-
 - [Cross X Valor devlog](https://www.youtube.com/watch?v=yUleSsxbeZw&t=305s). Give attacks recognizable timing, shape and movement interactions. Check if a player can explain why they changed position after picking an upgrade. Keep danger warnings legible through the largest ultimate, and avoid interrupting a dodge for routine loot.
 
 Before release, test on physical phones and measure frame pacing, readability and missed taps. The mobile browser checks above simulate touch and screen size on desktop hardware.
+
+## Local combat playtest
+
+Patrol, Nightmare, Shattered Kingdom and offline expeditions use the new combat rules in the overworld. Online co-op, Beacon and Kingdom Defense keep their existing balance. No new buttons are required.
+
+- Dash with Space, Shift or the touch button. The starting weapon determines the attack even after evolution. Split Dawn fires a spread, Close Guard clears shots, Aftershock repeats the blast and Kingslayer prioritizes elites.
+- Dash when a shot or blast hits, or dodge a hit in its final 120 milliseconds, to counter once, recover Dash sooner and charge Awakening where available. Ordinary invulnerability does not count.
+- Combine two weapon elements on a foe within 1.75 seconds. Dawn with moon blades cuts a line, fire creates a blast and lightning strikes twice. Blades with fire leave burning ground, blades with lightning slow a pack, and fire with lightning chains across nearby targets.
+- Levels 4 and 15 offer one of three run relics each. The six cards are shuffled once per run and resets do not change saved equipment. Pause to review your choices. The report shows combo and perfect dodge counts.
+- Break crystals with a dash, shot or hero skill before the ring fills. Orange blasts, blue slows nearby enemies when shattered and violet chains lightning. Guardians add more crystals in later phases.
+- Herb Grove is a healing clearing. Walk over five plants within 60 seconds and return through the center portal. Each restores 6% of max HP before modifiers. Completion heals another 25%, grants 8 RiverClan reputation and has a 42% chance to rescue Mistleaf if still locked. Timeouts keep individual heals without granting completion.
+
+Run `node scripts/check-combat.cjs` with the local game running and Playwright available. Set `COOP_TEST_ORIGIN` to change the default local origin. Run `node scripts/stress-patrol.cjs --combat` with the site on port 8765 to exercise four weapons, relics, dash attacks and a storm in a phone-sized viewport. These simulations do not measure physical phone performance.
+
+### Guardian trials and pacts
+
+Patrol, Nightmare, Shattered Kingdom and offline expeditions share these combat rules. Expedition guardians have a smaller health increase to fit the extraction timer.
+
+- Move out of the red ring before its edge fills. Remaining inside causes escalating hits and stops small recurring heals. A short circle inside a capture point is enough to escape.
+- Archers lead moving targets. Switch direction after the line appears. Dash around golden shields to hit the exposed side. Avoid turning your back on red flankers and prioritize enemies marked with a green cross. Opposing elites can fire a crossfire volley.
+- The first five regular kills drop small gems. Then every second regular kill drops a gem. Red gems enter that pool after three minutes. Elite chests have a 20-second cooldown. Guardians still guarantee their main chest in Patrol.
+- At levels 6, 10, 14 and 18 a flexible card slot can offer a pact until you accept one. Glass Cannon trades maximum HP for double damage. Heavy Armor trades walking speed for protection. Blood Pact spends HP on volleys and recovers it on kills within the healing limit. Cursed Treasure grants a legendary relic and summons Thornking. Review your pact on Pause. It ends with the run.
+- Ironmane breaks armor on pillars. Shoot or dash through Briarhart’s healing roots. Dash through the gold-ringed Vesper to clear its copies. Cross Akhru’s seals in order. Shelter inside Mourning Wing’s green circle. Stay inside Caldera’s shrinking arena. Dash through Lexara’s beam. Shatter Blighttail’s pods. Dash out of Rimehide’s ice. Ossaryn combines roots, copies and lava across three phases.
+
+Run `node scripts/check-hunt.cjs` for the new mechanics and mobile choices. Set `HUNT_BALANCE` to include seeded stationary and moving playtests for all four starting weapons. These runs use temporary browser profiles, skip entrance cinematics and leave damage enabled.
+
+## Crossroads and legendary forms
+
+In solo Patrol and Nightmare, defeat a guardian to choose your next road. Select a card with a tap, click, arrow key or 1 or 2, then confirm with Travel, Space or Enter. You can compare both options while the game is paused. Unopened guardian chests follow you. Guardian health follows floor depth, so taking an early detour still gives you a fair fight. Each circuit visits all ten guardians and ends with Ossaryn. When one destination remains, choose how to approach it.
+
+- Cursed Forest speeds up new enemies by 18% and pays four coins every 25 kills.
+- Forgotten Crypt sends two packs ten seconds apart. Drop both captains for a rare chest.
+- Warrior’s Sanctuary restores a quarter of maximum health. Tap the blessing or press B to trade the heal and 12 coins for a 24% shorter dash cooldown on this floor.
+- Elite Territory sends two hunters together. Defeat both for a missing Tide piece or eight ore if you have them all.
+
+In these modes, the campaign and offline expeditions, collect two different weapons with at least four ranks between them. Starting at level 7, a level-up can offer one of the following forms. Both weapons retain their branches and evolutions. One form lasts for the run. Pause to see your recipe or active effect. The icon above your health tracks the cooldown.
+
+| Pair | Form | Effect |
+| --- | --- | --- |
+| Stormcall and Ember Bell | Volcanic Tempest | Stormcall triggers three explosions. |
+| Dawn Bolt and Moon Blades | Winter’s Edge | Dash to summon orbiting frost swords. |
+| Moon Blades and Ember Bell | Blood Moon | A blade hit summons two healing spectral wolves. |
+| Dawn Bolt and Ember Bell | Phoenix Oath | Bell pulses unleash wings. Revive once at 35% health. |
+| Moon Blades and Stormcall | Stormweave | Blade hits chain lightning through up to six enemies. |
+| Dawn Bolt and Stormcall | Aurora Lance | Dawn Bolt fires a piercing beam. |
+
+Run `node scripts/check-roads.cjs` against the local server with Playwright installed. Set `COOP_TEST_ORIGIN` to select a different local port. Set `ROAD_PREVIEW=1` to save screenshots in the working directory.

@@ -64,7 +64,8 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
         * getClanLowHpDamageMultiplier(game),
     ),
   );
-  let finalDamage = isGodMode(game) ? getGodModeDamage(game, scaledDamage, enemy) : scaledDamage;
+  const godMode=isGodMode(game);
+  let finalDamage = godMode ? getGodModeDamage(game, scaledDamage, enemy) : scaledDamage;
   const isCrit = computeCrit(game, enemy, finalDamage);
 
   if (isCrit) {
@@ -77,7 +78,9 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
 
   game.traitSystem?.registerWeaponHit();
 
+  if(game.combat&&!godMode)finalDamage=game.combat.hunt.adjust(enemy,finalDamage,hitDirection);
   enemy.takeDamage(finalDamage, hitDirection);
+  game.combat?.impact(game,enemy,impact);
   game.awakening?.hit(game,enemy);
   game.runTracker.damageDealt = (game.runTracker?.damageDealt ?? 0) + finalDamage;
   game.damageNumbers.push(
@@ -115,7 +118,7 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
 // extra on-hit effects, but its kills still count for loot, seals and bosses.
 function applyStatusDamage(game, enemy, amount, impact) {
   if (enemy.isDead) return;
-  enemy.health -= amount;
+  enemy.health -= enemy.trial ? enemy.trial.adjust(amount) : amount;
   if (enemy.health > 0) return;
   enemy.isDead = true;
   enemy.deathLinger = GameConfig.feel?.enemyDeathFade ?? 0.34;
@@ -124,6 +127,7 @@ function applyStatusDamage(game, enemy, amount, impact) {
 
 function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
   game.expedition?.reward(game,enemy);
+  game.combat?.kill(game,enemy,impact);
   game.awakening?.kill(game,enemy);
   if (enemy.hunt==="stag") game.wilds.victory(game);
   // A siege awards its own town standard. Patrol loot and quest credit stay in patrols.
@@ -162,6 +166,9 @@ function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
   onEnemyRoleDeath(enemy, game);
   onEnemyModifierDeath(enemy, game);
 
+  // The sentinel's reward is access to the vault. Don't roll another
+  // chest or a level-up pickup on top of the entrance.
+  if(enemy.vaultGuard)return true;
   if (enemy.isEliteModified) {
     const eliteTier = GameConfig.eliteModifiers?.xpReward ?? "green";
     game.xpGems.push(new XPGem(enemy.position.x, enemy.position.y, eliteTier));
@@ -171,7 +178,10 @@ function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
     return true;
   }
 
-  game.xpGems.push(new XPGem(enemy.position.x, enemy.position.y, chooseGemTier(game.survivalTime ?? 0)));
+  const tier=game.combat&&!game.subBiomeSystem.stash
+    ? game.combat.hunt.gem(game.survivalTime)
+    : chooseGemTier(game.survivalTime ?? 0);
+  if(tier)game.xpGems.push(new XPGem(enemy.position.x,enemy.position.y,tier));
   maybeDropCoin(game, enemy.position.x, enemy.position.y);
   game.magnetSystem.trySpawnFromEnemy(game, enemy.position.x, enemy.position.y, enemy);
   return true;

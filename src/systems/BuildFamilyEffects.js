@@ -402,6 +402,10 @@ export function applyPlayerHeal(game, amount) {
 
   healAmount = Math.max(1, Math.round(healAmount * (game.runModifiers?.healingMultiplier ?? 1)));
   const player = game.player;
+  if(game.combat && game.state==="playing" && amount<=10 && !game.subBiomeSystem.stash){
+    healAmount=game.combat.hunt.heal(healAmount);
+    if(!healAmount)return 0;
+  }
   const missing = player.maxHealth - player.health;
   const healedToHp = Math.min(missing, healAmount);
   player.health += healedToHp;

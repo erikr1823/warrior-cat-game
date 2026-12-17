@@ -157,6 +157,17 @@ export class WildHunt {
     this.announce(game,"Thornking fell  ·  Skills ready","#94ffe5");
   }
 
+  summon(game,id,pos){
+    const e=new Enemy(pos.x,pos.y,"slime");
+    e.controller=pursue;
+    e.speed=profiles[id].speed;
+    e.damage=game.nightmare?16:11;
+    const scale=(game.nightmare?1.38:1)*(1+Math.min(game.player.level,45)*.11+game.survivalTime/250);
+    promoteEnemy(e,id,game,scale);
+    game.enemies.push(e);
+    return e;
+  }
+
   patrol(game,dt) {
     if (game.subBiomeSystem.stash)return;
     const t=game.survivalTime;
@@ -258,7 +269,9 @@ export class WildHunt {
       ctx.globalAlpha=cd>0 ? .37 : near<118 ? .57 : 1;
       if (sprite)ctx.drawImage(sprite,-79,-131,158,158);
       else text(ctx,"✦",0,-42,84,"#ffee9a");
-      if (cd<=0 && near<450 && !this.rings) {
+      // Keep the first-use tip out of the way once the pack closes in.
+      if (cd<=0 && near>145 && near<450 && !this.rings && !game.combat?.roads?.pending && !game.bossActive &&
+          game.enemies.length<12 && !game.enemies.some(e=>!e.isDead&&Math.abs(e.position.x-b.x)<195&&Math.abs(e.position.y-b.y-78)<117)) {
         ctx.globalAlpha=1;frame(ctx,rect(-132,36,264,55),"#0b0a1be6","#bd9356",14);
         text(ctx,"Dash to ring",0,64,33,"#ffe39d");
       }

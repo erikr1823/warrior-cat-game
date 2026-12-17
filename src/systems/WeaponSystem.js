@@ -78,6 +78,7 @@ export class WeaponSystem {
     }
 
     this.manualShotCooldown = shotConfig.cooldown;
+    game.combat?.hunt.spend(game);
     game.feedback.onShoot();
     triggerBowDraw(game.player, aimDirection);
 
@@ -331,6 +332,7 @@ export class WeaponSystem {
     weapon.timer = weapon.cooldown / (game.runModifiers?.attackSpeedMultiplier ?? 1);
     game.feedback.onShoot();
 
+    game.combat?.cast(game,weapon,targets[0].position);
     // Every third volley can thread the crowd to reach a boss.
     const focus = (++this.volleyNumber % 3 === 0)
       ? game.enemies.find(foe => foe.isBoss && !foe.isDead &&
@@ -391,6 +393,7 @@ export class WeaponSystem {
           continue;
         }
 
+        game.combat?.cast(game,weapon,enemy.position);
         damageEnemy(game, enemy, weapon.damage, playerDirection(game.player.position, enemy.position), "blade");
         weapon.hitTimers.set(enemy, weapon.hitCooldown * (weapon.branch === 'guard' ? 0.7 : 1));
 
@@ -430,6 +433,7 @@ export class WeaponSystem {
   }
 
   firePulse(weapon, game, origin, echo) {
+    if(!echo)game.combat?.cast(game,weapon);
     this.visualEffects.push({
       type: "pulse",
       position: { ...origin },
@@ -477,7 +481,8 @@ export class WeaponSystem {
     // not refresh invulnerability before the previous pulse has elapsed.
     const ironFaith=game.synergySystem?.has("ironFaith") && hits>=4;
     if ((ironFaith || (hits && weapon.branch==="ward")) && !(weapon.shieldDelay>0)) {
-      game.player.invincibilityTime=Math.max(game.player.invincibilityTime,ironFaith?1.1:.8);
+      const shieldSeconds=game.combat ? (ironFaith ? .54 : .36) : (ironFaith ? 1.1 : .8);
+      game.player.invincibilityTime=Math.max(game.player.invincibilityTime,shieldSeconds);
       weapon.shieldDelay=1.65;
     }
   }
@@ -508,6 +513,7 @@ export class WeaponSystem {
       if (slot > 0) targets[slot] = targets[0];
       targets[0] = strongest;
     }
+    game.combat?.cast(game,weapon,targets[0]?.position);
     const hitEnemies = new Set();
 
     for (const target of targets) {

@@ -148,6 +148,13 @@ export class CollisionSystem {
               * (game.runEventEnemyDamageMultiplier ?? 1),
           ),
         );
+        if(enemy.flank?.mode==="rush"){
+          const p=game.player,dx=enemy.position.x-p.position.x,dy=enemy.position.y-p.position.y;
+          if(dx*p.aimDirection.x+dy*p.aimDirection.y < -.45*Math.hypot(dx,dy)){
+            adjusted=Math.ceil(adjusted*1.35);
+            game.combat?.notice(game,p.position,"Backstab","#ff946f");
+          }
+        }
         adjusted = absorbDamageWithShield(game, adjusted);
 
         if (adjusted <= 0) {

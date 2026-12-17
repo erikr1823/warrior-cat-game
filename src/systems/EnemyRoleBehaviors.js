@@ -159,7 +159,11 @@ function updateArcher(enemy, deltaTime, player, game) {
     state.fireTimer = 2.3 + Math.random() * 0.6;
     state.pendingShot = {
       time: 0.38,
-      direction: toPlayer,
+      // Lock a short lead during the tell. A change of course beats the shot.
+      direction: game.combat ? normalizeVector({
+        x:toPlayer.x*dist+player.velocity.x*.47,
+        y:toPlayer.y*dist+player.velocity.y*.47,
+      }) : toPlayer,
     };
     enemy.attackAnticipation = 0.38;
   }
@@ -279,7 +283,7 @@ function updateSummoner(enemy, deltaTime, player, game) {
 
 function healNearbyEnemies(healer, game) {
   const radius = 190;
-  const healAmount = 7;
+  const healAmount = game.combat ? 12 : 7;
 
   for (const other of game.enemies) {
     if (other.isDead || other.isBoss || other === healer) {

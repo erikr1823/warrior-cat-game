@@ -4,8 +4,8 @@ import { GameConfig } from "../config/GameConfig.js";
 import { Enemy } from "../entities/Enemy.js";
 import { initBossPhase } from "./BossPhaseSystem.js";
 import { guardianController } from "./GuardianBehavior.js";
-import { guardianByWorld, guardianHealth } from "../config/BiomeBosses.js";
-import { getWaveForTime } from "../config/WaveDefinitions.js";
+import { guardians, guardianByWorld, guardianHealth } from "../config/BiomeBosses.js";
+
 
 export class BossDirector {
   constructor(spawner) {
@@ -34,8 +34,8 @@ export class BossDirector {
       }
     }
 
-    if(game.campaign)return;
-    const wave=getWaveForTime(game.biomeTime);
+    if(game.campaign||game.combat?.roads?.pending)return;
+    const wave=this.spawner.getWaveDirector().waveAt(game.biomeTime);
     const def=guardianByWorld[wave.worldId];
     if (!def || wave.id===this.encounterFloor) return;
     const due=wave.startTime+(wave.isLateGame ? 49 : GameConfig.bosses.firstSpawnTime)-(game.nightmare ? 10 : 0);
@@ -45,7 +45,7 @@ export class BossDirector {
   }
 
   spawnBoss(game, echo = null) {
-    const wave=getWaveForTime(game.biomeTime);
+    const wave=this.spawner.getWaveDirector().waveAt(game.biomeTime);
     const world=this.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
     const def=echo ?? guardianByWorld[world.id];
     if (!def || game.enemies.some(e=>e.isBoss && !e.isDead)) return;
@@ -53,17 +53,21 @@ export class BossDirector {
     this.floorEnd=wave.endTime;
     this.nextBossTime=Infinity;
     const position=this.spawner.getSpawnPosition(game.player.position,game.camera,game);
+    // Route order determines health. The destination still owns the attack pattern.
+    const curve=!echo&&game.combat?.roads?.active ? guardians[Math.min(wave.id,guardians.length)-1] : def;
     const boss=new Enemy(position.x,position.y,def.id,{
-      healthMultiplier:guardianHealth(def,wave.id)*(game.nightmare ? 1.6 : 1)/def.maxHealth,
+      healthMultiplier:guardianHealth(curve,wave.id)*(game.nightmare ? 1.6 : 1)/def.maxHealth,
       bossIndex:++this.bossSpawnCount,enemyPack:world.enemyPack,worldId:world.id,isBoss:true,
     });
     const pressure=Math.min(1,Math.max(0,(wave.id-9)/15));
     boss.damage=Math.round(boss.damage*(1+pressure*.56)*(game.nightmare ? 1.5 : 1));
     boss.speed*=(1+pressure*.23)*(game.nightmare ? 1.24 : 1);
     boss.guardian=def;
+    boss.huntRank=curve.index;
     if(echo)boss.isEcho=true;
     boss.controller=guardianController();
     initBossPhase(boss);
+    game.combat?.hunt.begin(game,boss);
     game.enemies.push(boss);
     startGate(game,boss,wave);
     game.feedback.onBossSpawn(boss);

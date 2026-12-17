@@ -102,7 +102,7 @@ export class GuardianEntrance {
     for(const sign of [-1,1])ctx.fillRect(x+sign*20,556,sign*333*enter,3);
     ctx.save();ctx.translate(x,558);ctx.rotate(Math.PI/4);ctx.fillRect(-9,-9,18,18);ctx.restore();
     text(ctx,def.move,x,645,62,color,"center",true,860);
-    text(ctx,tells[def.index],x,744,38,"#fff3e1","center",false,908);
+    text(ctx,this.boss.trial?.hint()??tells[def.index],x,744,38,"#fff3e1","center",false,908);
     text(ctx,game.input.isTouchEnabled()?"Tap to continue   ›":"Space or click to continue   ›",1595,1034,33,"#f3d097","center",true);
     ctx.restore();
   }

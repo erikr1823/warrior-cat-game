@@ -33,7 +33,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 export class SecretVault {
   claimed=new Set();
   props=0;
-  elite=false;
+  next=null;
   selected=-1;
   time=0;
   enabled(g){
@@ -41,20 +41,21 @@ export class SecretVault {
       !g.subBiomeSystem.stash&&!g.player.isDead;
   }
   sync(g){
+    this.next??=g.campaign?45:100;
     const id=g.worldMap.activeWorldId;
     if(this.world!==id){
-      this.world=id;this.props=0;this.elite=false;this.door=null;this.notice=0;
+      if(this.guard)this.guard.vaultGuard=false;
+      this.world=id;this.props=0;this.guard=null;this.door=null;this.notice=0;
     }
   }
   discover(g,elite){
     if(!this.enabled(g))return;
     this.sync(g);
-    if(this.door||this.claimed.has(this.world))return;
-    if(elite)this.elite=true;
-    else this.props++;
-    if(!this.props)return;
+    if(this.door||this.claimed.has(this.world)||g.bossActive||g.survivalTime<this.next)return;
+    this.props=Math.min(4,this.props+(elite?2:1));
     this.notice=3;
-    if(!this.elite&&this.props<3)return;
+    if(this.props<4)return;
+    this.next=g.survivalTime+210+Math.random()*60;
     const p=g.player.position;
     this.door={...p};
     // Keep the entrance within reach even for a ranged kill across a wall.
@@ -65,10 +66,13 @@ export class SecretVault {
         this.door={x,y};break;
       }
     }
+    this.guard=g.wilds.summon(g,"shell",this.door);
+    this.guard.name="Vault sentinel";
+    this.guard.vaultGuard=true;
     this.image=kingdomArt("vault");
     g.feedback.audio.play("sanctuaryBell");
   }
-  near(g){return this.door&&distance(this.door,g.player.position)<156;}
+  near(g){return this.door&&this.guard?.isDead&&distance(this.door,g.player.position)<156;}
   check(g,dt){
     this.sync(g);
     this.notice=Math.max(0,(this.notice||0)-dt);
@@ -148,9 +152,9 @@ export class SecretVault {
     if(this.near(g)){
       button(ctx,g.input,enter,g.input.isTouchEnabled()?"Enter vault  ›":"F   Enter vault",true,36);
     }else if(this.door||this.notice>0){
-      let label="Vault seals   "+this.props+"/3";
+      let label="Vault seals   "+this.props+"/4";
       const p=g.player.position;
-      if(this.door)label="Hidden vault   "+Math.ceil(distance(this.door,p)/50)+" m";
+      if(this.door)label=(!this.guard?.isDead?"Slay sentinel   ":"Hidden vault   ")+Math.ceil(distance(this.door,p)/50)+" m";
       ctx.save();
       frame(ctx,rect(37,357,408,76),"#180e1ae9","#e5b764",11);
       text(ctx,label,219,395,30,gold,"center",true,320);

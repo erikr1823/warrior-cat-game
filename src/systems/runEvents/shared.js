@@ -1,6 +1,4 @@
 import { randomBetween } from "../../core/MathUtils.js";
-import { getWaveForTime } from "../../config/WaveDefinitions.js";
-import { getWorldForWave } from "../../config/WorldDefinitions.js";
 import { Enemy } from "../../entities/Enemy.js";
 import { applyEnemyModifier, ENEMY_MODIFIERS } from "../../config/EnemyModifiers.js";
 import { directionBetween } from "../../core/MathUtils.js";
@@ -22,10 +20,9 @@ export function createEventContext(instance, game, spawner, director) {
 
 export function spawnEventEnemy(ctx, extra = {}) {
   const { game, spawner } = ctx;
-  const wave = getWaveForTime(game.biomeTime);
-  const world = getWorldForWave(wave);
+  const world = game.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
   const waveDirector = spawner.getWaveDirector();
-  const type = waveDirector.pickEnemyType(game.survivalTime);
+  const type = waveDirector.pickEnemyType(game.biomeTime);
   const position = spawner.getSpawnPosition(game.player.position, game.camera);
 
   const enemy = new Enemy(position.x, position.y, type, {
@@ -83,7 +80,7 @@ export function createTreasureGoblinController() {
 export function spawnTreasureGoblin(ctx) {
   const { game, spawner, intensity } = ctx;
   const waveDirector = spawner.getWaveDirector();
-  const world = getWorldForWave(getWaveForTime(game.biomeTime));
+  const world = game.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
   const angle = randomBetween(0, Math.PI * 2);
   const distance = randomBetween(220, 340);
   const x = game.player.position.x + Math.cos(angle) * distance;

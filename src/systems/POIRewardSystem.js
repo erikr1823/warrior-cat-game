@@ -6,8 +6,6 @@ import { applyPlayerHeal } from "./BuildFamilyEffects.js";
 import { boostEliteStats, pickAllowedModifier } from "./runEvents/shared.js";
 import { applyEnemyModifier } from "../config/EnemyModifiers.js";
 import { Enemy } from "../entities/Enemy.js";
-import { getWaveForTime } from "../config/WaveDefinitions.js";
-import { getWorldForWave } from "../config/WorldDefinitions.js";
 import { FloatingLabel } from "../entities/FloatingLabel.js";
 
 function pickLockedHelperCat(saveData) {
@@ -151,8 +149,7 @@ export class POIRewardSystem {
   }
 
   spawnBattlefieldElites(game, poiInstance, definition) {
-    const wave = getWaveForTime(game.biomeTime);
-    const world = getWorldForWave(wave);
+    const world = game.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
     const waveDirector = game.spawner.getWaveDirector();
     const count = definition.eliteCount ?? 3;
     const tag = poiInstance.combatTag ?? `poi-${poiInstance.instanceId}`;
@@ -161,7 +158,7 @@ export class POIRewardSystem {
     for (let index = 0; index < count; index += 1) {
       const angle = (Math.PI * 2 * index) / count + Math.random() * 0.4;
       const distance = 70 + Math.random() * 40;
-      const type = waveDirector.pickEnemyType(game.survivalTime);
+      const type = waveDirector.pickEnemyType(game.biomeTime);
       const enemy = new Enemy(
         poiInstance.x + Math.cos(angle) * distance,
         poiInstance.y + Math.sin(angle) * distance,

@@ -1,8 +1,6 @@
 import { GameConfig } from "../config/GameConfig.js";
 import { randomBetween } from "../core/MathUtils.js";
 import { getSubBiomeDefinition, buildSubBiomeWorld } from "../config/SubBiomeDefinitions.js";
-import { getWaveForTime } from "../config/WaveDefinitions.js";
-import { getWorldForWave } from "../config/WorldDefinitions.js";
 import { applyEnemyModifier } from "../config/EnemyModifiers.js";
 import { boostEliteStats, pickAllowedModifier } from "./runEvents/shared.js";
 import { Enemy } from "../entities/Enemy.js";
@@ -40,6 +38,8 @@ export class SubBiomeSystem {
     this.herbsCollected = 0;
     this.portalActive = false;
     this.rewardGranted = false;
+    this.expired = false;
+    this.portalDelay = 0;
     this.rewardSummary = null;
     this.bannerTimer = 0;
     this.objectiveText = "";
@@ -74,6 +74,8 @@ export class SubBiomeSystem {
     this.active = true;
     this.definition = definition;
     this.poiInstance = poiInstance;
+    this.canRescue=definition.rescueMedicineCatId&&
+      !game.saveData.rescuedCats?.unlocked?.includes(definition.rescueMedicineCatId);
     this.combatTag = `subbiome-${poiInstance.instanceId}`;
     this.objectiveText = definition.objective;
     this.bannerTimer = 4.5;
@@ -106,6 +108,10 @@ export class SubBiomeSystem {
     game.hazardSystem.projectiles = [];
 
     this.world = buildSubBiomeWorld(definition);
+    if(definition.id==="herbGrove"){
+      this.world.subBiomeTint="#0a23431a";
+      this.world.ambientOverlayColor="#17358312";
+    }
     this.startFadeOut(game);
     return true;
   }
@@ -178,7 +184,8 @@ export class SubBiomeSystem {
 
     for (let index = 0; index < total; index += 1) {
       const angle = (Math.PI * 2 * index) / total + randomBetween(-0.2, 0.2);
-      const distance = randomBetween(radius * 0.25, radius);
+      // Keep all seven leaves distinct, clear of the arrival and return point.
+      const distance = randomBetween(radius * .84, radius * 1.33);
       this.herbs.push({
         x: this.arenaCenter.x + Math.cos(angle) * distance,
         y: this.arenaCenter.y + Math.sin(angle) * distance,
@@ -211,8 +218,7 @@ export class SubBiomeSystem {
   }
 
   spawnCombatWave(game, combatConfig, waveIndex = 0) {
-    const wave = getWaveForTime(game.biomeTime);
-    const world = getWorldForWave(wave);
+    const world = game.spawner.getWaveDirector().getCurrentWorld(game.biomeTime);
     const waveDirector = game.spawner.getWaveDirector();
     const count = combatConfig.count ?? combatConfig.eliteCount ?? 3;
     const radius = combatConfig.spawnRadius ?? 130;
@@ -221,7 +227,7 @@ export class SubBiomeSystem {
     for (let index = 0; index < count; index += 1) {
       const angle = (Math.PI * 2 * index) / count + randomBetween(-0.25, 0.25);
       const distance = radius * (0.55 + Math.random() * 0.45);
-      const type = waveDirector.pickEnemyType(game.survivalTime);
+      const type = waveDirector.pickEnemyType(game.biomeTime);
       const enemy = new Enemy(
         this.arenaCenter.x + Math.cos(angle) * distance,
         this.arenaCenter.y + Math.sin(angle) * distance,
@@ -340,6 +346,8 @@ export class SubBiomeSystem {
         this.herbsCollected += 1;
         applyPlayerHeal(game, game.player.maxHealth * (herb.heal ?? 0.06));
         game.feedback.spawnBurst(herb.x, herb.y, "#7ecf8a", 8);
+        game.feedback.audio.play("xpPickup");
+        if(this.herbsCollected>=required)break;
       }
     }
 
@@ -404,6 +412,15 @@ export class SubBiomeSystem {
     this.objectiveText = "Return through the portal at the center";
     this.bannerTimer = 3.5;
 
+    if(this.definition.objectiveType==="collectHerbs"){
+      this.portalDelay=1;
+      if(timedOut){
+        this.expired=true;
+        this.rewardSummary="Time ran out. You keep the healing from each herb.";
+        return;
+      }
+      game.feedback.audio.play("sanctuaryBell");
+    }
     if (!this.rewardGranted) {
       this.rewardGranted = true;
       this.rewardSummary = this.rewardSystem.grant(
@@ -423,6 +440,8 @@ export class SubBiomeSystem {
     }
 
     const playerPos = game.player.position;
+    this.portalDelay=Math.max(0,this.portalDelay-step);
+    if(this.portalDelay>0)return;
     const portalRadius = 52;
     const distance = Math.hypot(playerPos.x - this.arenaCenter.x, playerPos.y - this.arenaCenter.y);
 
@@ -474,7 +493,10 @@ export class SubBiomeSystem {
     const poi = this.poiInstance;
 
     if (poi && game.poiSystem) {
-      game.poiSystem.finishPOI(game, poi, summary);
+      if(this.expired){
+        // Retire the marker without crediting a successful journal entry.
+        poi.completed=true;poi.despawnTimer=1.2;
+      }else game.poiSystem.finishPOI(game, poi, summary);
     }
 
     this.reset();
@@ -520,6 +542,9 @@ export class SubBiomeSystem {
     }
 
     return {
+      grove:this.definition?.objectiveType==="collectHerbs",
+      count:this.herbsCollected,required:this.definition?.herbs?.required,
+      reward:this.rewardSummary,expired:this.expired,canRescue:this.canRescue,
       name: this.definition?.name ?? "Hidden Area",
       objective: this.objectiveText || this.definition?.objective,
       bannerAlpha: this.bannerTimer > 0 ? Math.min(1, this.bannerTimer / 0.5) : 0.85,
@@ -531,7 +556,7 @@ export class SubBiomeSystem {
   }
 
   getHerbPickups() {
-    if (this.portalActive) return [];
+    if (this.portalActive || this.rewardGranted || this.expired) return [];
     return this.herbs.filter((herb) => !herb.collected);
   }
 

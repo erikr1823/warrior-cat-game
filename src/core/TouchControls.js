@@ -110,14 +110,14 @@ export class TouchControls {
       const pulse=b.code==="KeyQ";
       const cooldown=pulse?ui.pulseTime:ui.skillTime;
       const ready=dash?ui.dash>=1:!cooldown;
-      const color=pulse?"#8effef":dash?"#9cebd7":"#ffce85";
+      const color=pulse?"#8effef":dash?(ui.dashStyle?.color??"#9cebd7"):"#ffce85";
       circle(b.x,b.y,b.r,pressed?"#964439ed":ready?"#1d1024d9":"#100e1ac2",ready?color:"#968a89");
       if(dash&&!ready){
         ctx.beginPath();ctx.arc(b.x,b.y,b.r,-Math.PI/2,Math.PI*2*ui.dash-Math.PI/2);
         ctx.lineWidth=9;ctx.strokeStyle=color;ctx.stroke();
       }
       ctx.fillStyle=ready?color:"#ddd2cc";ctx.font="bold 42px Georgia";
-      ctx.fillText(dash?"»":cooldown?cooldown.toFixed(1):pulse?"◎":"✦",b.x,b.y-30);
+      ctx.fillText(dash?({dawn:"➶",blade:"☽",ember:"✹",storm:"ϟ"}[ui.dashStyle?.element]??"»"):cooldown?cooldown.toFixed(1):pulse?"◎":"✦",b.x,b.y-30);
       ctx.fillStyle="#fff2d7";ctx.font="bold 33px Georgia";
       ctx.fillText(dash||pulse?b.title:ui.skillName,b.x,b.y+23,166);
     }

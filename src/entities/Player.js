@@ -89,6 +89,7 @@ export class Player {
       speedMultiplier *= getShadowFormSpeedMultiplier(game);
     }
     const movement = normalizeVector(input.getMovementVector());
+    if(game?.combat?.hunt.pact?.id==="heavy")speedMultiplier *= .8;
     speedMultiplier *= game?.footing?.speed ?? 1;
     this.velocity.x = movement.x * this.speed * speedMultiplier;
     this.velocity.y = movement.y * this.speed * speedMultiplier;
@@ -143,6 +144,7 @@ export class Player {
       return false;
     }
 
+    if(game?.combat?.hunt.pact?.id==="heavy")amount=Math.max(1,Math.round(amount*.65));
     this.health = Math.max(0, this.health - amount);
     bloomAfterHit(game, this);
     this.invincibilityTime = this.invincibilityDuration;
@@ -153,7 +155,9 @@ export class Player {
     }
 
     if (this.health <= 0) {
-      if(game?.expedition?.partner)down(game,this);
+      if(game?.expedition?.partner){
+        if(!game.combat?.legend.revive(game))down(game,this);
+      }
       else this.isDead = true;
     }
 

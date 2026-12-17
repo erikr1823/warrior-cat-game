@@ -16,8 +16,7 @@ import {
  * Picks enemy type + combat role based on floor/biome progression.
  * Early floors stay simple; advanced roles unlock one floor at a time.
  */
-export function pickEnemySpawn(survivalTime) {
-  const wave = getWaveForTime(survivalTime);
+export function pickEnemySpawn(survivalTime,wave=getWaveForTime(survivalTime)) {
   const world = getWorldForWave(wave);
   const floor = wave.id;
   const type = pickEnemyType(survivalTime, world.id);

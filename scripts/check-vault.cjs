@@ -48,10 +48,18 @@ async function run(){
     const p=game.player,pieces=game.breakables;
     p.invincibilityTime=120;
     const o=pieces.visible[0];
+    game.vault.discover(game,true);
+    game.vault.discover(game,true);
+    if(game.vault.door||game.vault.props)throw Error("Early vault");
+    game.vault.next=0;
+    game.chestDropSystem.nextEliteChest=60;
     pieces.shatter(game,o);
+    game.vault.discover(game,false);
     const e=game.spawner.spawnEnemy(game,{x:p.position.x-290,y:p.position.y+55});
     e.isEliteModified=true;e.modifierColor="#80eaff";
     damageEnemy(game,e,999999);
+    if(!game.vault.guard||game.vault.near(game))throw Error("Missing lock");
+    damageEnemy(game,game.vault.guard,999999);
     if(!game.vault.door||!game.feedback.finishes.souls.some(s=>s.life>0))throw Error("Missing vault or soul");
   });
   await p.waitForTimeout(290);
@@ -86,10 +94,13 @@ async function run(){
   }));
   await p.setViewportSize({width:844,height:390});await p.waitForTimeout(260);
   for(const i of [1,2]){
-    await p.evaluate(i=>{
+    await p.evaluate(async i=>{
       game.startRun(false,null,false,i);
       const v=game.vault;
-      for(let j=0;j<3;j++)v.discover(game,false);
+      v.next=0;
+      for(let j=0;j<4;j++)v.discover(game,false);
+      const {damageEnemy}=await import("/src/systems/EnemyDamage.js");
+      damageEnemy(game,v.guard,999999);
       Object.assign(game.player.position,v.door);
       game.player.health=35;game.player.invincibilityTime=50;
     },i);

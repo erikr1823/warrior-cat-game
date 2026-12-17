@@ -76,7 +76,7 @@ export class SubBiomeRewardSystem {
   }
 
   grantHerbGrove(game, definition, context) {
-    const summaries = ["Herbs gathered"];
+    const summaries = ["+25% healing"];
     const center = context.arenaCenter ?? game.player.position;
     const catId = definition.rescueMedicineCatId ?? "mistleaf";
     const unlocked = new Set(game.saveData?.rescuedCats?.unlocked ?? []);
@@ -84,7 +84,7 @@ export class SubBiomeRewardSystem {
 
     applyPlayerHeal(game, game.player.maxHealth * 0.25);
     game.clanReputationSystem.addReputation("riverClan", 8, "poi-herbGrove");
-    summaries.push("Medicine cat favor");
+    summaries.push("+8 RiverClan reputation");
 
     if (!alreadyHasCat && Math.random() < (definition.rescueChance ?? 0.4)) {
       game.rescuedCatSystem.unlock(catId, game.saveData, game.saveSystem);

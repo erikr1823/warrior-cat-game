@@ -9,6 +9,7 @@ import { CHEST_DROP_SOURCES } from "../config/ChestDefinitions.js";
 export class BossRewardSystem {
   grantDefeatRewards(game, enemy) {
     game.bossDefeatedCount += 1;
+    if(enemy.guardian&&!enemy.isEcho)game.combat?.roads?.victory(game,enemy);
     const restored = enemy.isEcho ? null : restoreTown(game, enemy);
     game.spawner.getBossDirector().onBossDefeated(enemy, restored);
 
@@ -36,7 +37,7 @@ export class BossRewardSystem {
   }
 
   spawnBonusResources(game, x, y) {
-    const bonusOrbs = this.getScaledBonusOrbs(game);
+    const bonusOrbs = game.combat ? Math.ceil(this.getScaledBonusOrbs(game)*.5) : this.getScaledBonusOrbs(game);
     const coinAmount = this.getScaledCoinAmount(game);
 
     for (let index = 0; index < bonusOrbs; index += 1) {
@@ -53,7 +54,7 @@ export class BossRewardSystem {
 
     game.coinPickups.push(new CoinPickup(x + 18, y + 12, coinAmount));
 
-    if (game.bossDefeatedCount === 1 && GameConfig.bosses?.firstKillGuaranteedChest) {
+    if (!game.combat && game.bossDefeatedCount === 1 && GameConfig.bosses?.firstKillGuaranteedChest) {
       game.chestDropSystem.spawn(game, x - 40, y + 8, "rare");
     }
   }

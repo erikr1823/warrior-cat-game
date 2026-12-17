@@ -33,7 +33,8 @@ export class ChestDropSystem {
     if (sourceKey === "elite" && game.survivalTime < this.nextEliteChest) return false;
     const chance = (game.nightmare ? source.nightmareChance : null) ?? source.chance ?? source.chestChance ?? 0;
 
-    if (Math.random() >= chance) {
+    const rate = sourceKey==="elite" && game.combat ? chance*.53 : chance;
+    if (Math.random() >= rate) {
       return false;
     }
 
@@ -50,7 +51,7 @@ export class ChestDropSystem {
           return false;
         }
       }
-      this.nextEliteChest = game.survivalTime + source.cooldown;
+      this.nextEliteChest = game.survivalTime + (game.combat ? 20 : source.cooldown);
     }
     return this.spawn(game, x, y, tier);
   }

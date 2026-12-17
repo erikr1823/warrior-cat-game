@@ -139,6 +139,30 @@ export class AudioSystem {
     this.ensureContext();
 
     const handlers = {
+      weaponDash: () => {
+        const tones={dawn:[392,1046],blade:[820,115],ember:[208,48],storm:[110,880]};
+        const [start,end]=tones[options.element];
+        this.playSweep(start,end,.18,"triangle",.088);
+        this.playSweep(160,53,.22,"sine",.072);
+      },
+      riposte: () => this.playArpeggio([523,784,1047],.047,.076),
+      shatter: () => this.playArpeggio([1318,988,659],.035,.048),
+      finisher: () => this.playSweep(195,42,.32,"triangle",.14),
+      crossroads: () => this.playArpeggio([220,330,440,554,659],.088,.073),
+      ascend: () => {
+        this.playSweep(90,440,.38,"triangle",.105);
+        this.playArpeggio([392,494,587,784,988,1175],.067,.078);
+      },
+      myth: () => {
+        const tone=[147,370,196,392,247,523][options.index]??330;
+        this.playSweep(tone*2,tone*.5,.24,"sine",.055);
+        this.playArpeggio([tone,tone*1.5,tone*2],.038,.044);
+      },
+      reaction: () => {
+        const note=[0,0,0,523,0,330,392,0,0,740,880,0,659][options.pair];
+        this.playTone(note,.21,"triangle",.064);
+        this.playSweep(note*.5,64,.23,"sine",.08);
+      },
       shoot: () => this.playShoot(),
       oath: () => this.playSweep(185, 46, 0.38, "triangle", 0.19),
       legend: () => {
