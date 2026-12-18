@@ -1,3 +1,5 @@
+import { chooseBanner,colorsAtHome } from "./BannerArt.js";
+import { Rematch,practiceButton } from "./Rematch.js";
 import { drawResident,residentArt } from "../assets/patrol/Residents.js";
 import { frame,rect,text } from "./DenHall.js";
 import { button } from "./MenuPanels.js";
@@ -102,6 +104,12 @@ export class District {
   }
   update(input,g,dt){
     this.t+=dt;
+    if(this.practice){
+      const action=this.practice.pick(g);
+      if(action==="back")this.practice=null;
+      else return action;
+      return;
+    }
     if(input.consumeUiClick(back)||input.wasPauseJustPressed())return "close";
     for(const [i,b] of tabs.entries()){
       if(input.consumeUiClick(b)){
@@ -130,6 +138,7 @@ export class District {
       }
       return;
     }
+    if(this.tab===2)chooseBanner(g);
     if(this.tab===3){
       if(input.consumeUiClick(tributeLink)||input.wasKeyJustPressed("KeyR"))return "tribute";
       for(const [i,b] of stones.entries())if(input.consumeUiClick(b))this.stone=i;
@@ -141,6 +150,7 @@ export class District {
       return;
     }
     if(this.tab===1){
+      if(input.consumeUiClick(practiceButton)||input.wasKeyJustPressed("KeyR")){this.practice=new Rematch(g);return;}
       if(input.consumeUiClick(targets)){this.solo=!this.solo;this.train(g);}
       if(input.consumeUiClick(toggle)){this.trial=!this.trial;this.train(g);}
       if(input.consumeUiClick(cast)||input.wasKeyJustPressed("KeyV"))this.train(g,true);
@@ -170,6 +180,7 @@ export class District {
       }
       ctx.globalAlpha=1;
     }
+    if(this.practice){this.practice.draw(g,time);ctx.restore();return;}
     button(ctx,input,back,"‹  Square",false,36);
     tabs.forEach((b,i)=>button(ctx,input,b,b.name,i===this.tab,39));
     if(this.tab===1||this.tab===2)choices.forEach((b,i)=>{
@@ -227,6 +238,9 @@ export class District {
       title(ctx,mode?"Legend":"Base",1749,417+i*103,210,27,soft);
       title(ctx,this.scores.get(this.matchup+mode)??"—",1749,461+i*103,223,39,mode?legend.color:ivory);
     }
+    panel(ctx,practiceButton,input.isMouseOver(practiceButton)?ivory:gold);
+    title(ctx,"Guardian",174,650,247,39,gold);
+    title(ctx,"rematches  ›",174,704,245,34);
     button(ctx,input,targets,this.solo?"1 target   ↻":"3 targets   ↻",false,33);
     button(ctx,input,toggle,this.trial?"Switch to base":"Try legendary",false,37);
     button(ctx,input,cast,a.active>0?"Recast":"Cast ultimate",true,39);
@@ -236,7 +250,8 @@ export class District {
   }
   home(ctx,save,time){
     const info=petInfo(save,this.slot),{p,role}=info;
-    pet(ctx,info,545,866,409,time);
+    pet(ctx,info,545,866,save.trials?.banners.length?282:409,time);
+    colorsAtHome(ctx,save.trials,time);
     panel(ctx,rect(967,310,856,681));
     title(ctx,info.name+"’s quarters",1395,382,764,50,gold);
     title(ctx,info.spec.name+"   ·   "+p.xp+" XP",1395,450,757,34,info.spec.color);
@@ -249,6 +264,7 @@ export class District {
     });
     title(ctx,legends[role].name+"   ·   "+(empowered(p)?"Ready":"300 XP + 3 matching pieces"),1395,751,758,32,empowered(p)?jade:ivory);
     const t=save.trophyStats;
+    if(save.trials?.banners.length)title(ctx,"Tap a banner to fly or lower it",638,1005,557,29,ivory);
     title(ctx,"KINGDOM RECORDS",1395,838,751,28,gold);
     title(ctx,t.mostKills+" best kills   ·   "+t.bossesDefeated+" bosses   ·   "+save.hearth.seals+" seals",1395,914,765,32);
     const tier=Math.min(3,Math.floor(save.hearth.seals/2));

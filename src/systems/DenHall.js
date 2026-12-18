@@ -137,7 +137,7 @@ function drawHero(ctx,game,previews,input) {
   const lifted=buttons.length>4?106:0;
   text(ctx,hero.name,403,634-lifted,78,white,"center",true,680);
   text(ctx,hero.passiveLabel,403,705-lifted,25,gold);
-  text(ctx,odin?"Iron Oath   ·   E":"Starfall   ·   E",403,760-lifted,34,white,"center",true);
+  text(ctx,(odin?"Iron Oath":"Starfall")+(input.isTouchEnabled()?"":"   ·   E"),403,760-lifted,34,white,"center",true);
   text(ctx,odin?"Slam the ground and shield yourself.":"Fire a fan of piercing shots.",403,809-lifted,24,soft);
   ctx.restore();
   for (const b of buttons) {
@@ -199,16 +199,16 @@ const hearth = new Image();
 hearth.src = new URL(openingArt("../assets/patrol/hearth.webp"),import.meta.url).href;
 
 function homeLayout(layout) {
-  layout.backButton = rect(94,54,166,65);
+  layout.backButton = rect(94,39,158,96);
   layout.expedition = rect(1052,915,664,112);
   layout.spellcraft=rect(790,39,368,96);
   layout.armory=rect(265,39,183,96);
-  layout.workshop = rect(454,54,316,65);
+  layout.workshop = rect(461,39,309,96);
   layout.start = rect(108,704,662,102);
   layout.tabs = [
     {...rect(108,322,662,126),id:"loadout",name:"Loadout"},
-    {...rect(108,843,318,82),id:"mastery",name:"Hero Mastery"},
-    {...rect(452,843,318,82),id:"trainingHollow",name:"Manage Camp"},
+    {...rect(108,833,318,103),id:"mastery",name:"Hero Mastery"},
+    {...rect(452,833,318,103),id:"trainingHollow",name:"Manage Camp"},
   ];
   layout.modes = [
     {...rect(108,512,331,81),nightmare:false,name:"Normal"},
@@ -256,16 +256,16 @@ function drawHearth(ctx,input,game,layout) {
     ctx.fillRect(878+((i*173)%1020)+16*Math.cos(i+p*6),970-730*p,2+i%3,4+i%4);
   }
   ctx.globalAlpha=1;
-  text(ctx,"‹   Back",108,86,26,input.isMouseOver(layout.backButton)?white:soft,"left",true);
+  text(ctx,"‹  Back",108,86,33,input.isMouseOver(layout.backButton)?white:soft,"left",true);
   const forgeHot=input.isMouseOver(layout.armory);
   frame(ctx,layout.armory,forgeHot?"#663c26":"#402126",gold,13);
   text(ctx,"Armory",356,87,32,white,"center",true);
   const shopHot=input.isMouseOver(layout.workshop);
   frame(ctx,layout.workshop,shopHot?"#5c2728":"#211523",shopHot?white:"#b78650");
-  text(ctx,"Pet Workshop   \u203a",612,86,28,shopHot?white:gold,"center",true);
+  text(ctx,"Pet Workshop",615,87,32,shopHot?white:gold,"center",true);
   const accent=night?"#ff847e":gold;
   text(ctx,"Warrior’s Den",104,218,85,white,"left",true,693);
-  line(ctx,109,298,661,"#9f774f88");
+
   const save=game.saveData;
   const id=save.selectedCharacter;
   const entry=heroButtons(game).find(b=>b.entry.selected)?.entry;
@@ -273,37 +273,40 @@ function drawHearth(ctx,input,game,layout) {
   const power=routeFor({weaponId:save.startingWeapon}).base.name + (favor?"  ·  "+favor.favor:"");
   const rank=masteryRank(save.heroMastery[id]?.xp??0);
   const hot=input.isMouseOver(layout.tabs[0]);
+  frame(ctx,layout.tabs[0],hot?"#462730":"#211522dc",hot?gold:"#845d46",14);
   if (entry) {
     ctx.save();
-    ctx.beginPath();ctx.arc(163,383,51,0,2*Math.PI);ctx.clip();
-    portrait(ctx,entry,game.warriorsDen.characterSelect,rect(102,326,122,125),true);
+    ctx.beginPath();ctx.arc(177,384,51,0,2*Math.PI);ctx.clip();
+    portrait(ctx,entry,game.warriorsDen.characterSelect,rect(116,327,122,125),true);
     ctx.restore();
     ctx.strokeStyle=gold;ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(163,383,52,0,2*Math.PI);ctx.stroke();
+    ctx.beginPath();ctx.arc(177,384,52,0,2*Math.PI);ctx.stroke();
   }
   const name=entry?.name??"Odin";
-  text(ctx,name+"   ·   Rank "+rank,244,360,32,white,"left",true,315);
-  text(ctx,power,245,410,25,soft,"left",false,308);
-  text(ctx,"Loadout   ›",764,384,28,hot?white:gold,"right",true);
-  line(ctx,109,466,661,"#9f774f66");
+  text(ctx,name+"   ·   Rank "+rank,252,362,34,white,"left",true,296);
+  text(ctx,power,252,410,29,soft,"left",false,296);
+  text(ctx,"Loadout  ›",747,384,33,hot?white:gold,"right",true);
+
   frame(ctx,rect(108,511,662,83),"#06060e99","#745444",10);
   for(const b of layout.modes) {
     const active=night===b.nightmare, hover=input.isMouseOver(b);
     const color=b.nightmare?"#ff8074":gold;
     if(active||hover)frame(ctx,b,active?(night?"#60202b":"#443021"):"#241922",active?color:"#9f7d67",9);
     const x=b.x+b.width/2;
-    text(ctx,(active?"◆   ":"")+b.name,x,553,29,active?color:hover?white:soft,"center",true);
+    text(ctx,(active?"◆   ":"")+b.name,x,553,33,active?color:hover?white:soft,"center",true);
   }
   if(night) {
     const target = game.challengeTarget;
     const description = target == null ? "Faster hordes, deadly hits and earlier guardians."
       : "Friend challenge    /    Survive longer than " + formatTime(target);
-    text(ctx,description,108,631,23,white,"left");
+    text(ctx,description,108,629,29,white,"left",false,660);
     const best=save.nightmareBest;
-    text(ctx,"+50% Spirit Shards"+(best?"     ·     Best  "+formatTime(best.seconds):""),108,667,23,accent,"left");
+    text(ctx,"+50% Spirit Shards"+(best?"     ·     Best  "+formatTime(best.seconds):""),108,669,27,accent,"left",false,660);
   } else {
-    const count=save.heroMastery[id]?.seals.length??0;
-    text(ctx,count===10?"All ten guardian seals earned":count+" of 10 guardian seals earned",109,645,24,soft,"left");
+    const seals=save.heroMastery[id]?.seals??[];
+    const next=guardians.find(b=>!seals.includes(b.id));
+    text(ctx,next?"Next seal   ·   Defeat "+next.name:"All guardian seals earned",109,647,30,soft,"left",false,504);
+    text(ctx,seals.length+" / "+guardians.length,764,647,30,gold,"right",true);
   }
   const squadHot=input.isMouseOver(layout.expedition);
   frame(ctx,layout.expedition,squadHot?"#2e5054":"#101e2afa",squadHot?white:gold,18);
@@ -318,9 +321,10 @@ function drawHearth(ctx,input,game,layout) {
   text(ctx,night?"Begin Nightmare":"Begin Patrol",439,755,40,white,"center",true);
   if(!input.isTouchEnabled()) text(ctx,"↵",717,753,29,"#ffe5b9");
   for (const item of layout.tabs.slice(1)) {
-    text(ctx,item.name,item.x+item.width/2,884,30,input.isMouseOver(item)?white:gold,"center",true);
+    const over=input.isMouseOver(item);
+    frame(ctx,item,over?"#482332":"#211523dc",over?gold:"#855f49",13);
+    text(ctx,item.name,item.x+item.width/2,884,32,over?white:gold,"center",true);
   }
-  ctx.fillStyle="#856448";ctx.fillRect(438,866,2,36);
   const castHot=input.isMouseOver(layout.spellcraft);
   frame(ctx,layout.spellcraft,castHot?"#413052":"#241b37","#bc98e3",17);
   text(ctx,"✦   Spellcraft   ›",974,87,36,"#f2deff","center",true);
@@ -469,9 +473,23 @@ export function drawJournal(ctx,game,x,y,width) {
   return row-y;
 }
 
+export const tactics={
+  ironmane:"Line up a gold pillar behind you. Sidestep as Ironmane charges.",
+  briarhart:"Shoot the roots or dash through them before they heal Briarhart.",
+  vesper:"Dash through the real guardian’s gold ring to clear both copies.",
+  akhru:"Cross the seals in order. You have 7.5 seconds to reach the third.",
+  mourningWing:"Stand in the flock’s eye when the circle closes to break the ward.",
+  caldera:"Stay inside the shrinking ring. Save a dash for the edge.",
+  lexara:"Dash across the sweeping beam to break the ward.",
+  blighttail:"Shoot the pods or dash through them before they burst.",
+  rimehide:"Dash out of the ice circle before it freezes under your paws.",
+  ossaryn:"Break the roots, dash through the real guardian, then stay in the ring."
+};
+
 function masteryLayout(layout) {
-  layout.backButton=rect(1652,45,180,55);
-  layout.tabs=[{...rect(1432,45,200,55),id:"loadout",name:"Loadout"}];
+  layout.backButton=rect(1652,28,180,92);
+  layout.seals=guardians.map((g,i)=>({...rect(773+107*i,818,100,109),id:g.id}));
+  layout.tabs=[{...rect(1432,28,200,92),id:"loadout",name:"Loadout"}];
   layout.paths=[0,1].map(i=>rect(773+538*i,353,512,166));
   layout.heroes=["bramblepaw","odin"].map((id,i)=>({...rect(82+i*290,859,275,85),id}));
   return layout;
@@ -503,7 +521,7 @@ function drawMastery(ctx,input,game,den) {
   for(const b of [layout.tabs[0],layout.backButton]) {
     const hot=input.isMouseOver(b);
     frame(ctx,b,hot?"#56232f":"#1d1421",hot?white:"#996c4d");
-    text(ctx,b.name??"Back",b.x+b.width/2,b.y+b.height/2,24,hot?white:gold,"center",true);
+    text(ctx,b.name??"Back",b.x+b.width/2,b.y+b.height/2,30,hot?white:gold,"center",true);
   }
   text(ctx,"Hero Mastery",773,74,49,white,"left",true);
   line(ctx,773,135,1058);
@@ -512,7 +530,7 @@ function drawMastery(ctx,input,game,den) {
   const progress=next?(record.xp-milestones[rank-1])/(next-milestones[rank-1]):1;
   text(ctx,record.xp.toLocaleString()+(next?"  /  "+next.toLocaleString():"")+" mastery",1830,185,26,white,"right");
   ctx.fillStyle="#472736";ctx.fillRect(773,219,1058,12);ctx.fillStyle=tint;ctx.fillRect(773,219,1058*progress,12);
-  text(ctx,"Earn 1 per enemy, 4 per elite and 75 per guardian. Each pet keeps its own ranks.",773,261,22,soft,"left",false,1055);
+  text(ctx,"Earn 1 per enemy, 4 per elite and 75 per guardian. Ranks follow the hero you equip.",773,261,22,soft,"left",false,1055);
   text(ctx,rank<2?"Choose a path at rank 2":"Choose a path",773,318,31,gold,"left",true);
   if(rank>=2)text(ctx,"Switch freely between patrols",1830,318,21,soft,"right");
   layout.paths.forEach((b,i)=>{
@@ -537,18 +555,23 @@ function drawMastery(ctx,input,game,den) {
   line(ctx,773,739,1058);
   text(ctx,"Guardian seals",773,785,34,gold,"left",true);
   text(ctx,record.seals.length+"  /  "+guardians.length,1827,785,26,tint,"right");
-  let hover=null;
+  const touch=input.isTouchEnabled();
+  text(ctx,touch?"Tap a seal for tactics":"Select a seal for tactics",1460,785,25,soft,"center",false,453);
+  const hover=touch?null:layout.seals.find(b=>input.isMouseOver(b));
+  const focus=guardians.find(g=>g.id===(hover?.id??den.selectedSeal))
+    ??guardians.find(g=>!record.seals.includes(g.id))??guardians[0];
   guardians.forEach((g,i)=>{
-    const b=rect(774+i*107,834,94,102), hot=input.isMouseOver(b),won=record.seals.includes(g.id);
-    if(hot)hover=g;
-    frame(ctx,b,won?"#3b2125":"#201826",hot?white:won?gold:"#533643",10);
+    const b=layout.seals[i],hot=focus===g,won=record.seals.includes(g.id);
+    frame(ctx,b,hot?"#48303b":won?"#3b2125":"#201826",hot?g.color:won?gold:"#533643",10);
+    if(hot){ctx.fillStyle=g.color;ctx.fillRect(b.x+18,b.y+b.height-3,64,5);}
     const art=enemyArt(g.id);
     ctx.globalAlpha=won||hot?1:.52;
-    if(art)ctx.drawImage(art.sprite,b.x+3,b.y+6,88,88);
+    if(art)ctx.drawImage(art.sprite,b.x+6,b.y+6,88,88);
     ctx.globalAlpha=1;
-    if(won)text(ctx,"✦",b.x+47,b.y+102,28,gold);
+    if(won)text(ctx,"✦",b.x+85,b.y+15,29,gold);
   });
-  const info=hover?hover.name+"    ·    "+getWorldDefinition(hover.world).name+"    ·    "+hover.move:
-    "Defeat each guardian with "+name+" to light its seal.";
-  text(ctx,info,775,986,25,hover?hover.color:soft,"left",false,1050);
+  const info=focus.name+"   ·   "+getWorldDefinition(focus.world).name+"   ·   "+focus.move;
+  text(ctx,info,775,966,30,focus.color,"left",true,815);
+  text(ctx,record.seals.includes(focus.id)?"✦ Seal earned":"Undefeated",1830,966,25,gold,"right",true,196);
+  text(ctx,tactics[focus.id],775,1016,30,white,"left",false,1050);
 }

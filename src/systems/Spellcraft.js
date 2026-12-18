@@ -1,3 +1,4 @@
+import { leaveRune,crossRune } from "./RuneDash.js";
 import { damageEnemy } from "./EnemyDamage.js";
 import { applySlow } from "./BuildEvolutionSystem.js";
 import { weave } from "../config/SpellRunes.js";
@@ -11,6 +12,7 @@ function direction(a,b){
 // A trigger only requests a cast. Resolve it after the collision grid rebuild
 // so damage callbacks cannot change a live weapon or collision iterator.
 export class Spellcraft {
+  crossings=0;
   casts=0;
   wolves=0;
   remaining=0;
@@ -18,9 +20,11 @@ export class Spellcraft {
   events=[];
   scratch=[];
   bind(ids,evolved=false){
+    this.clear();
     this.spell=weave(ids,evolved);
   }
   clear(){
+    this.rune=null;
     this.fx.length=this.events.length=0;
     this.pending=null;
   }
@@ -129,6 +133,10 @@ export class Spellcraft {
   blast(g,{point:q,power,kind,target}){
     const {element,modifier}=this.spell;
     const burning=kind==="burn"||kind==="flame",first=kind==="strike";
+    if(first&&g.combat?.craft===this){
+      leaveRune(this,q,this.spell);
+      g.combat.ground?.touch(g,q,element.id);
+    }
     if(first&&this.spell.evolved)this.ascend(g,q,power);
     const size=kind==="shatter"?201:kind==="flame"?103:modifier.id==="meteor"?170:108;
     this.effect(burning?"coal":"blast",q,burning ? .37 : .58,{size,element:element.id});
@@ -157,7 +165,7 @@ export class Spellcraft {
       }
     }
   }
-  update(g,dt){
+  update(g,dt,from=null){
     this.remaining=Math.max(0,this.remaining-dt);
     if(g.player.downed||g.player.isDead){this.clear();return;}
     let n=0;
@@ -165,6 +173,7 @@ export class Spellcraft {
     this.fx.length=n;
     this.resolving=true;
     try{
+      crossRune(g,this,dt,from);
       for(let i=this.events.length-1;i>=0;i--){
         const event=this.events[i];
         if((event.delay-=dt)>0)continue;

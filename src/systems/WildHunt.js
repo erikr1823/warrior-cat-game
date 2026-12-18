@@ -1,3 +1,4 @@
+import { ready } from "../assets/patrol/PatrolImages.js";
 import { Enemy } from "../entities/Enemy.js";
 import { FloatingLabel } from "../entities/FloatingLabel.js";
 import { GameConfig } from "../config/GameConfig.js";
@@ -22,7 +23,7 @@ export function huntArt() {
 }
 
 function crop(i) {
-  if (!atlas?.naturalWidth) return null;
+  if (!atlas || !ready(atlas)) return null;
   if (!sprites[i]) {
     const sprite=document.createElement("canvas");
     sprite.width=sprite.height=304;

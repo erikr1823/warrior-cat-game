@@ -119,13 +119,48 @@ export class Adventure {
       }else this.site.missed=true;
     }
   }
+  // Each shortcut is optional. The ordinary route must work with any build.
+  react(g,p,element){
+    const s=this.site;
+    if(!s||s.done||g.bossActive||g.combat.roads?.pending)return;
+    const d=distance(p,s.o);
+    let line;
+    if(s.kind==="bridge"&&element==="ice"&&Math.abs(s.o.x-p.x)<353&&Math.abs(s.o.y-p.y)<152){
+      if(!s.frozen)line="Bridge frozen";
+      s.frozen=4.5;
+    }else if(s.kind==="village"&&!s.stage&&element==="storm"&&distance(p,s.nodes[0])<=215){
+      // Remote toll starts the same six-second clock as a physical crossing.
+      s.first=this.age;s.stage=1;
+      g.combat.fx("storm",s.nodes[0],"#9ceeff",152,.6);
+      line="Thunder bell";
+    }else if(s.kind==="grave"&&element==="shade"&&d<334&&this.band){
+      if(!s.silenced)line="Graves sealed";
+      s.silenced=5;
+      this.band.ritual=this.band.channel=null;
+      this.band.raise=Math.max(5,this.band.raise);
+    }else if(s.kind==="keep"&&element==="ember"&&d<286&&this.band&&!s.scorched){
+      s.scorched=true;line="Barricade burned";
+      for(const e of this.band.troops){
+        if(e.isDead)continue;
+        e.order.cover=null;
+        if(e.order.job!=="guard")continue;
+        e.shield=null;e.order.attack=null;e.order.stagger=1.6;
+        g.combat.hunt.specialists.delete(e);
+        g.combat.fx("ember",e.position,"#ff9a55",104,.58);
+      }
+    }
+    if(!line)return;
+    g.combat.notice(g,s.o,line,s.color);
+    g.combat.fx("finish",s.o,s.color,195,.8);
+    g.feedback.audio.play("sanctuaryBell");
+  }
   bridge(g,s,dt){
     const p=g.player.position;
     s.elapsed+=dt;
     const sign=Math.sign(s.nodes[1].x-s.o.x);
     for(let i=0;i<3;i++){
       const tile=s.tiles[i];
-      if(tile.gone)continue;
+      if(tile.gone||s.frozen>0)continue;
       tile.t-=dt;
       if(tile.t>0)continue;
       tile.gone=true;
@@ -170,6 +205,8 @@ export class Adventure {
       }
       return;
     }
+    if(s.frozen)s.frozen=Math.max(0,s.frozen-dt);
+    if(s.silenced)s.silenced=Math.max(0,s.silenced-dt);
     if(!this.band&&distance(p,s.o)<345&&g.enemies.length<=GameConfig.spawn.maxEnemies-8){
       this.band=new Warband(g,s.o,s.kind);
       if(!this.band.leader){this.band.retire();this.band=null;}

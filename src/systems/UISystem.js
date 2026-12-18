@@ -199,7 +199,7 @@ export class UISystem {
     ctx.save();
     ctx.textBaseline = "top";
 
-    if(!subBiomeHud)drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, this.mobile ? null : worldSimulationHud, nightmare, challengeTarget);
+    if(!subBiomeHud)drawPatrolHeader(ctx, this.width, wave, survivalTime, boss, this.mobile ? null : worldSimulationHud, nightmare, challengeTarget, this.mobile);
     this.hudLayout.eventY = boss ? 156 : 78;
     this.drawCompactStatsPanel({ killCount, coins });
     this.drawQuestTracker(questTracker);
@@ -262,6 +262,20 @@ export class UISystem {
       cornerAccent: false,
     });
 
+    if(this.mobile) {
+      const y=card.y+card.height/2;
+      ctx.save();
+      ctx.textBaseline="middle";
+      ctx.textAlign="left";
+      ctx.font="bold 27px Georgia";
+      ctx.fillStyle="#fff2d5";
+      ctx.fillText(killCount+(killCount===1?" kill":" kills"),card.x+12,y,card.width*.43);
+      ctx.fillStyle="#ffcb79";
+      ctx.textAlign="right";
+      ctx.fillText(coins+(coins===1?" coin":" coins"),card.x+card.width-12,y,card.width*.44);
+      ctx.restore();
+      return;
+    }
     ctx.font = UITheme.fonts.hud;
     ctx.fillStyle = UITheme.colors.textSecondary;
     ctx.fillText(`Vanquished ${killCount}`, card.x + pad, card.y + pad);
@@ -419,7 +433,7 @@ export class UISystem {
     }
 
     const activeCount = tracker.active.length;
-    const collapsedHeight = this.mobile?75:50;
+    const collapsedHeight = this.mobile?92:50;
     const rowHeight = HUD_LAYOUT.questRowHeight;
     const expandedHeight = 30 + activeCount * rowHeight + (tracker.finished.length > 0 ? 20 + tracker.finished.length * 14 : 0) + 8;
     const panelHeight = this.questExpanded ? expandedHeight : collapsedHeight;
@@ -440,6 +454,29 @@ export class UISystem {
       height: collapsedHeight,
       label: headerText,
     };
+    if(this.mobile && !this.questExpanded){
+      const q=tracker.active[0], x=panelX+13;
+      ctx.save();
+      ctx.textAlign="left";
+      ctx.textBaseline="middle";
+      ctx.font="bold 26px Georgia";
+      ctx.fillStyle="#fff2d5";
+      ctx.fillText(headerText,x,panelY+(q?24:46));
+      ctx.fillStyle="#ffcb79";
+      ctx.textAlign="right";
+      ctx.fillText("›",panelX+panelWidth-14,panelY+(q?24:46));
+      if(q){
+        ctx.textAlign="left";
+        ctx.fillStyle=q.rarityColor??"#ffcb79";
+        ctx.font="bold 24px Arial";
+        ctx.fillText(q.name,x,panelY+57,panelWidth-26);
+        drawProgressBar(ctx,x,panelY+76,panelWidth-26,6,q.progress,{
+          trackColor:"#ffffff24",fillColor:q.rarityColor??"#ffcb79"
+        });
+      }
+      ctx.restore();
+      return;
+    }
 
     ctx.font = UITheme.fonts.label;
     ctx.fillStyle = UITheme.colors.accentBright;

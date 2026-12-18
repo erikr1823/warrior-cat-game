@@ -11,11 +11,11 @@ import { getPlayerDamageReduction } from "./BuildEvolutionEffects.js";
 const MAX_HAZARDS = 40;
 const MAX_PROJECTILES = 120;
 
-export function rewardDash(game,sourcePosition){
+export function rewardDash(game,sourcePosition,crossedOnDash=false){
   const player=game.player;
   // Only the active dash frames count. Shield time and ordinary hit immunity
   // do not pay out, and a whole volley still counts as one dodge.
-  if (!player.downed && !player.isDead && player.dashDuration > 0 && !player.dashRewarded) {
+  if (!player.downed && !player.isDead && (player.dashDuration > 0 || crossedOnDash) && !player.dashRewarded) {
     player.dashRewarded = true;
     game.combat?.perfect(game,sourcePosition);
     const hero = game.weaponSystem.hero;
@@ -32,12 +32,12 @@ export function rewardDash(game,sourcePosition){
   return false;
 }
 
-export function hurtPlayer(game, amount, sourcePosition) {
+export function hurtPlayer(game, amount, sourcePosition, source=null) {
   const player = game.player;
   if (player.downed || player.isDead) return;
   if(rewardDash(game,sourcePosition))return;
   const adjusted = Math.max(1, Math.round(amount * getPlayerDamageReduction(game)));
-  const tookDamage = game.player.takeDamage(adjusted, sourcePosition, game);
+  const tookDamage = game.player.takeDamage(adjusted, sourcePosition, game, source);
 
   if (tookDamage) {
     game.feedback.onPlayerDamage();

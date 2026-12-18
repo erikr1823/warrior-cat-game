@@ -1,3 +1,4 @@
+import { CursedRoad,wagerInput } from "./CursedRoad.js";
 import { chapters } from "../config/ShatteredKingdom.js";
 import { getWaveForTime } from "../config/WaveDefinitions.js";
 import { kingdomArt } from "../assets/patrol/KingdomArt.js";
@@ -6,7 +7,7 @@ import { items } from "./Armory.js";
 import { roadCards, enterRoad, blessingBox, drawRoads } from "./RoadArt.js";
 
 export const paths={
-  wild:{name:"Cursed Forest",risk:"CURSE",danger:"The horde moves 18% faster.",reward:"Earn 4 bonus coins every 25 kills.",color:"#ff9e7a"},
+  wild:{name:"Cursed Forest",risk:"HASTE",danger:"The horde moves 18% faster.",reward:"Earn 4 bonus coins every 25 kills.",color:"#ff9e7a"},
   crypt:{name:"Forgotten Crypt",risk:"AMBUSH",danger:"Two skeletal packs stalk you.",reward:"Hunt both captains for a rare chest.",color:"#c7abff"},
   haven:{name:"Warrior’s Sanctuary",risk:"REFUGE",danger:"Rest now or offer 12 coins.",reward:"Restore 25% HP on arrival.",color:"#94f5c8"},
   elite:{name:"Elite Territory",risk:"BLOOD HUNT",danger:"Two elite hunters enter together.",reward:"Defeat both for Tide gear or 8 ore.",color:"#ffc66e"}
@@ -23,10 +24,13 @@ export class Crossroads{
   reset(g){
     this.release(g);
     this.pending=this.limit=this.active=null;
+    this.earned=this.preview=null;this.choosing=false;
     this.visited.clear();
     g.spawner.waveDirector.route=null;
   }
   release(g){
+    this.curse?.clear(g);
+    this.curse=this.bound=null;
     if(this.blessed)g.player.dashCooldownScale/=.76;
     this.blessed=false;
     this.captains=0;
@@ -34,6 +38,8 @@ export class Crossroads{
   }
   victory(g,boss){
     if(this.pending)return;
+    this.earned=this.curse?.finish(g);
+    this.curse=this.bound=null;this.choosing=false;
     const wave=g.spawner.waveDirector.waveAt(g.biomeTime);
     this.visited.add(boss.guardian.index);
     const next=getWaveForTime(wave.endTime+.02);
@@ -68,8 +74,10 @@ export class Crossroads{
     this.time+=dt;
     const input=g.input,key=k=>input.wasKeyJustPressed(k);
     if(this.time<.22){input.clearClick();return;}
+    if(wagerInput(g,this))return;
     for(let i=0;i<2;i++){
       if(input.consumeUiClick(roadCards[i])||key("Digit"+(i+1))||key(i?"ArrowRight":"ArrowLeft")){
+        if(this.selected!==i)this.bound=null;
         this.selected=i;this.offer=false;
         g.feedback.audio.play("xpPickup");
         return;
@@ -86,7 +94,9 @@ export class Crossroads{
     const choice=this.options[this.selected];
     if(!choice||!this.pending||g.state!=="crossroads")return;
     const floor=this.pending.next,sp=g.spawner;
+    const o=this.bound;
     this.release(g);
+    if(o)this.curse=new CursedRoad(o);
     this.active=choice;
     this.pending=null;this.limit=null;this.kills=0;
     sp.waveDirector.setRoute(floor,choice.chapter);
@@ -130,7 +140,8 @@ export class Crossroads{
     if(this.pending||!this.active)return;
     if(this.active.id==="wild")e.speed*=1.18;
   }
-  update(g){
+  update(g,dt,from){
+    this.curse?.update(g,dt,from);
     if(this.pending||!this.waves?.length)return;
     while(this.waves.length&&g.survivalTime-this.arrived>=this.waves[0]){
       this.waves.shift();

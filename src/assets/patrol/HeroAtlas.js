@@ -13,6 +13,11 @@ const poses = {
 };
 const frames = new WeakMap();
 
+// A preset can be previewed before its painted canvas receives its pixels.
+export function invalidateHeroFrames(sheet) {
+  frames.delete(sheet);
+}
+
 export function heroFrame(sheet, config, facing, row, phase) {
   if (!frames.has(sheet)) frames.set(sheet, new Map());
   const cache = frames.get(sheet);
@@ -36,7 +41,9 @@ export function heroFrame(sheet, config, facing, row, phase) {
     ctx.drawImage(sheet,sx,sy,width,height,
       sw/2 + (sx-pose.x[row][col])*scale, sh-3 + (sy-pose.foot[row][col])*scale,
       width*scale,height*scale);
-    cache.set(key,{image,sx:0,sy:0,sw,sh});
+    const frame={image,sx:0,sy:0,sw,sh};
+    if (sheet instanceof HTMLImageElement && (!sheet.complete || !sheet.naturalWidth)) return frame;
+    cache.set(key,frame);
   }
   return cache.get(key);
 }

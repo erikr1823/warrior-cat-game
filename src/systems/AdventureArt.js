@@ -1,3 +1,4 @@
+import { frozenSpan } from "./GroundArt.js";
 import { glow } from "./LegendaryArt.js";
 import { frame, text, rect } from "./DenHall.js";
 
@@ -83,7 +84,8 @@ function drawBridge(c,s,t){
     c.save();c.beginPath();c.rect(l,-286,r-l+.4,610);c.clip();
     illustration(c,1,0,40,532,435);
     c.restore();
-    if(tile&&tile.t<.49)glow(c,(l+r)/2,-6,114,"#ff5228",.9);
+    if(s.frozen>0&&r-l>100)frozenSpan(c,(l+r)/2,t);
+    else if(tile&&tile.t<.49)glow(c,(l+r)/2,-6,114,"#ff5228",.9);
   }
   c.restore();
   sparks(c,s.o,"#db99ff",t);
@@ -197,7 +199,14 @@ export function adventureHud(c,g,ad){
     text(c,s.title,157,y+28,29,s.color,"left",true,243);
     text(c,ad.hint(),157,y+71,27,"#fff1d4","left",false,286);
     const bonus=s.kind==="village"&&s.stage===1?Math.max(0,6-(ad.age-s.first)).toFixed(1)+"s left":bonuses[s.kind];
-    text(c,s.missed?"":bonus+"   +4 coins",157,y+108,24,"#edca94","left",false,280);
+    const element=g.combat.craft.spell?.element.id??g.combat.style?.element;
+    const tactic=s.frozen>0?"Frozen   ·   "+s.frozen.toFixed(1)+"s":
+      s.silenced>0&&s.stage<2?"Silenced   ·   "+s.silenced.toFixed(1)+"s":
+      s.kind==="bridge"&&element==="ice"&&!s.frozen?"Dash to freeze":
+      s.kind==="village"&&element==="storm"&&!s.stage?"Dash to ring":
+      s.kind==="grave"&&element==="shade"&&!s.silenced&&s.stage<2?"Dash to silence":
+      s.kind==="keep"&&element==="ember"&&!s.scorched?"Dash to burn shields":null;
+    text(c,tactic??(s.missed?"":bonus+"   +4 coins"),157,y+108,24,tactic?"#91edff":"#edca94","left",false,280);
     text(c,Math.ceil(dist/50)+" m",96,y+114,22,"#ffeacd","center",true,94);
     c.translate(427,y+30);c.rotate(Math.atan2(t.y-p.y,t.x-p.x));c.fillStyle=s.color;
     c.beginPath();c.moveTo(19,0);c.lineTo(-12,-15);c.lineTo(-7,0);c.lineTo(-12,15);c.closePath();c.fill();

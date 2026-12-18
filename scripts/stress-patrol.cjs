@@ -7,7 +7,8 @@ const assert = require("node:assert/strict");
 async function benchmark() {
   const expedition=process.argv.includes("--expedition");
   // --front uses phone dimensions with a continuous storm and elite deaths.
-  const combat=process.argv.includes("--combat");
+  const trials=process.argv.includes("--trials");
+  const combat=trials||process.argv.includes("--combat");
   const front=combat||process.argv.includes("--front");
   const browser = await chromium.launch({executablePath: process.env.PATROL_CHROMIUM || undefined});
   try {
@@ -27,7 +28,7 @@ async function benchmark() {
     await page.goto(origin);
     await page.waitForFunction(() => window.benchGame);
     await page.waitForTimeout(800);
-    const result = await page.evaluate(async ({squad,front,combat}) => {
+    const result = await page.evaluate(async ({squad,front,combat,trials}) => {
       const g = window.benchGame;
       const { XPGem } = await import("/src/entities/XPGem.js");
       const { DamageNumber } = await import("/src/entities/DamageNumber.js");
@@ -81,6 +82,14 @@ async function benchmark() {
         if(!ad.site||ad.band.troops.length<6)throw Error("Missing encounter or squad");
         for(const e of ad.band.troops)e.health=e.maxHealth=2000;
       }
+      if(trials){
+        const {CursedRoad}=await import("/src/systems/CursedRoad.js");
+        const {curses}=await import("/src/systems/TrialBook.js");
+        const roads=g.combat.roads;
+        roads.arrived=g.survivalTime;
+        roads.curse=new CursedRoad(curses.find(c=>c.id==="thorn"));
+        roads.curse.next=.5;
+      }
       const particles=g.feedback.particles;
       for(let j=0;j<239;j++) {
         const a=j*2.39996, r=.21+.77*Math.sqrt(j/239);
@@ -109,10 +118,21 @@ async function benchmark() {
       await new Promise(resolve=>setTimeout(resolve,500));
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       let last=await frame(), minEnemies=Infinity, minParticles=Infinity;
+      let minAreas=Infinity,peakThorns=0;
       const intervals=[], sizes={};
       for(let i=0;i<400;i++) {
         if(g.state!=="playing") throw Error("Interrupted by "+g.state);
+        if(trials&&i%38===0){
+          for(let j=0;j<5;j++){
+            const a=j*Math.PI*.4;
+            g.combat.ground.touch(g,{x:player.position.x+365*Math.cos(a),y:player.position.y+245*Math.sin(a)},j%2?"ember":"shade");
+          }
+        }
         g.update(1/60);
+        if(trials){
+          minAreas=Math.min(minAreas,g.combat.ground.areas.length);
+          peakThorns=Math.max(peakThorns,hazards.hazards.filter(h=>h.curse).length);
+        }
         if(front){
           if(!g.front.active||!g.vault.door)throw Error("Missing storm or entrance");
           if(i%8===0){
@@ -151,16 +171,21 @@ async function benchmark() {
       return {
         companions:g.expedition?.pets.map(m=>({role:m.key,casts:m.casts,hits:m.hits})),
         combat:combat?{formation:g.combat.adventure.band?.troops.length,dashes:g.combat.dashes,combos:g.combat.combos,legend:g.combat.legend.casts,spells:g.combat.craft.casts}:undefined,
+        trials:trials?{minAreas,peakThorns}:undefined,
         frames:intervals.length, minEnemies, minParticles, framesByWorldWidth:sizes,
         fps:+(intervals.length*1000/intervals.reduce((a,b)=>a+b)).toFixed(2),
         p95ms:+intervals[Math.floor(intervals.length*.95)].toFixed(2),
         over22ms:intervals.filter(ms=>ms>22).length,
       };
-    },{squad:expedition,front,combat});
+    },{squad:expedition,front,combat,trials});
     console.log(result);
     if(expedition)assert.ok(result.companions.length===1 && result.companions.every(m=>m.hits>0));
     if(combat)assert.ok(result.combat.spells>0,"Custom spell never cast");
     if(combat)assert.ok(result.combat.legend>0,"Legendary attack never fired");
+    if(trials){
+      assert.equal(result.trials.minAreas,5);
+      assert.ok(result.trials.peakThorns>0);
+    }
     assert.deepEqual(errors,[]);
     assert.ok(result.minEnemies>=240);
     assert.ok(result.minParticles>=220);

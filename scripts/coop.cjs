@@ -35,10 +35,22 @@ http.createServer(async(req,res)=>{
     let name;
     try{name=decodeURIComponent(url==="/" ? "/index.html":url)}catch{return reply(400)}
     if(name==="/src/assets/environment/courtyard/overrides.json")return reply(200,[]);
-    const mime=types[path.extname(name)];
+    const mime=name.endsWith(".mp4")?"video/mp4":types[path.extname(name)];
     if(!mime || !/^\/(index\.html|styles\.css|src\/[a-z0-9._ /-]+)$/i.test(name) || name.includes(".."))return reply(404);
     const file=path.resolve(root,"."+name);
     if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile() || !fs.realpathSync(file).startsWith(root+path.sep))return reply(404);
+    if(mime==="video/mp4"){
+      const size=fs.statSync(file).size;
+      res.setHeader("Accept-Ranges","bytes");
+      const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||"");
+      if(range){
+        const start=Number(range[1]),end=range[2]?Math.min(Number(range[2]),size-1):size-1;
+        if(start>end){res.writeHead(416,{"Content-Range":"bytes */"+size});res.end();return;}
+        res.writeHead(206,{"Content-Type":mime,"Content-Length":end-start+1,"Content-Range":"bytes "+start+"-"+end+"/"+size});
+        fs.createReadStream(file,{start,end}).on("error",()=>res.destroy()).pipe(res);return;
+      }
+      res.setHeader("Content-Length",size);
+    }
     res.writeHead(200,{"Content-Type":mime});
     fs.createReadStream(file).on("error",()=>res.destroy()).pipe(res);return;
   }

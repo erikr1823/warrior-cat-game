@@ -162,7 +162,7 @@ export class CollisionSystem {
           return;
         }
 
-        const tookDamage = game.player.takeDamage(adjusted, enemy.position, game);
+        const tookDamage = game.player.takeDamage(adjusted, enemy.position, game, enemy.name||'contact');
         this.playerBumpCooldown = this.playerBumpCooldownDuration;
 
         if (tookDamage) {

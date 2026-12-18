@@ -1,3 +1,5 @@
+import { landscapeTips } from "./LivingGround.js";
+import { runeMoves } from "./RuneDash.js";
 import { styles, elements, dashBranches, reactions, relicLevels } from "../config/CombatPaths.js";
 import { drawWrappedText } from "../config/UITheme.js";
 import { frame, rect, text } from "./DenHall.js";
@@ -148,8 +150,8 @@ export function drawNotes(ctx,g,c){
   note(55,378,c.style.name+"   ·   Dash",dashBranches[w?.branch]??c.style.hint,c.style.color);
   note(55,535,"Perfect dodge",g.awakening?"Dash through a shot or blast to counter, charge Awakening and recover Dash faster.":"Dash through a shot or blast to counter and recover Dash faster.","#86ffe4");
   const spell=c.craft.spell;
-  if(spell)note(55,744,spell.name,spell.trigger.name+"   ·   "+spell.cooldown+"s cooldown"+
-    "   ·   "+spell.element.name+" + "+spell.modifier.name+"   ·   Casts "+c.craft.casts+"   ·   Wolves "+c.craft.wolves,spell.color);
+  if(spell)note(55,744,spell.name+"   ·   "+c.craft.casts+" casts   ·   "+c.craft.wolves+" wolves",spell.trigger.name+"   ·   "+spell.cooldown+"s cooldown"+
+    ". "+runeMoves[spell.element.id][1]+" "+landscapeTips[spell.element.id],spell.color);
   else note(55,744,"Rift crystals","Dash, shoot or use a hero skill to shatter crystals before the red ring fills.","#ffac80");
   if(c.hunt.pact){
     const pact=c.hunt.pact;

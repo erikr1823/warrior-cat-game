@@ -1,3 +1,5 @@
+import { landscapeTips } from "./LivingGround.js";
+import { runeMoves } from "./RuneDash.js";
 import { illustration } from "./AdventureArt.js";
 import { guardianByWorld } from "../config/BiomeBosses.js";
 import { getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
@@ -142,9 +144,10 @@ function description(c,spell,inRun,level){
   text(c,spell.name,x,618,53,paper,"center",true,687);
   frame(c,rect(1114,659,716,55),"#101424",color+"af",14);
   text(c,trigger.detail+"   ·   "+power+" base dmg   ·   "+spell.cooldown+"s cooldown",x,686,28,color,"center",false,677);
-  text(c,spell.evolved?spell.detail:element.detail,x,751,31,spell.evolved?color:"#fff0d6","center",true,702);
-  text(c,modifier.detail,x,795,31,"#fff0d6");
-  text(c,spell.evolved?element.detail:"First spell kill calls a wolf if prey is near.",x,846,29,mint);
+  text(c,spell.evolved?spell.detail:element.detail,x,739,28,spell.evolved?color:"#fff0d6","center",true,702);
+  text(c,modifier.detail,x,774,28,"#fff0d6","center",false,708);
+  text(c,landscapeTips[element.id],x,809,27,paper,"center",false,708);
+  text(c,runeMoves[element.id][1],x,846,29,mint,"center",false,708);
   const enabled=c.createLinearGradient(0,892,0,1012);
   enabled.addColorStop(0,"#21635c");enabled.addColorStop(1,"#133338");
   frame(c,confirm,enabled,mint,23);frame(c,rect(1098,900,749,104),"#0000","#e2c28180",17);
@@ -289,7 +292,7 @@ export class SpellTable{
     description(c,this.scene.cast.spell,this.inRun,this.level);
     const help=this.evolving?"Swap one rune or keep all three   ·   Gold marks originals":this.inRun?"Run only   ·   Your saved pages stay unchanged":"Save all three pages   ·   Your selected page opens first";
     text(c,help,557,1043,25,muted,"center",false,985);
-    text(c,g.ui.mobile?"Tap the arena to replay":"Arrows to edit   ·   Space to test   ·   Enter to confirm",1472,1043,24,muted,"center",false,765);
+    text(c,g.ui.mobile?"First spell kill calls a wolf if prey is near.":"Arrows to edit   ·   Space to test   ·   Enter to confirm",1472,1043,24,muted,"center",false,765);
     c.restore();
   }
 }

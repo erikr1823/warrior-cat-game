@@ -1,5 +1,30 @@
 # Warrior Pets
 
+## Guardian rematches, curses and terrain
+
+- In **Town Square → Tavern → Yard**, tap **Guardian rematches** or press R. Ironmane is available immediately. Meeting another guardian in battle unlocks practice even if you lose. Pick Normal or Nightmare for a level 5 fight as your lead pet, or use **Wave drill** to counter three Crown waves. Retry or leave from the pause and results screens. Practice awards no loot, scores or permanent progress.
+- In **Patrol** or **Nightmare**, defeat a guardian and select the next road. Tap **Add curse** or press X. Choose a banner, bind it and travel. You can change your mind before setting out. Skip this step for an ordinary road. Outrun Ashfall’s paired explosions, dash through Hollow Moon’s hunter, or escape Thornbound through a diagonal gap. Beat that road’s guardian for the banner. Tap a banner at **Tavern → Home** to fly it by the gate or lower it. Banners are cosmetic.
+- In outdoor combat, land a dash or hit with the main strike of a learned spell. Before learning a spell, Firestep and Stormstep use their starter elements. Up to five patches can be active. The pale rim shows remaining time.
+  - **Frost** freezes water, mud and lava for 5.5 seconds. Hold the intact sections of Shardfall Bridge for 4.5 seconds.
+  - **Fire** burns foes, turns water to projectile-clearing steam and breaks the guards’ shields at Ember Keep.
+  - **Storm** electrifies water and can ring the first bell at Silent Ward from a distance.
+  - **Shadow** slows enemies and stops new resurrections at Whispering Graves for five seconds.
+
+With the local game running and Playwright installed, run `node scripts/check-trials.cjs` and `node scripts/check-ground.cjs`. Set COOP_TEST_ORIGIN to the local game URL if using a port other than 8787. With port 8765, `node scripts/stress-patrol.cjs --trials` measures dense combat and `node scripts/soak-patrol.cjs --assist` plays a ten-minute Patrol in real time with logged low-health refills. Omit --assist to test survival without refills. Add `--nightmare` to test Nightmare.
+
+### Missing art and pickup checks
+
+Run `node scripts/check-visibility.cjs` with Playwright to stream image headers before the rest of the pixels. The test uses a temporary loopback server and checks pet frames, all regional walk cycles in both directions, guardian art, equipment, the Wild Hunt bell and landmark collisions. It fails if a partially loaded sheet produces permanently invisible sprites. The ground test also checks for a stale magnet blocking later drops. Regular drops still share one nearby magnet. A guardian’s guaranteed drop gets priority.
+
+## New moves to try locally
+
+- Tap the lead pet in Town Square to hear a remark. Tap a squadmate to swap as usual. The Den shows which guardian seal that hero is missing next. Open Hero Mastery and tap a guardian portrait for its location, signature attack and a way to counter it.
+- In Patrol, Nightmare, Campaign and offline Expeditions, watch for a **Crown wave** from phase two of a guardian fight. Move into the gold opening to pass safely or dash across the red rim as it reaches you. A successful counter stuns the guardian for 1.15 seconds and exposes it for 2.8 seconds. The gap narrows in phase three and on Nightmare.
+- Learn a spell at level 5 or later. Its primary strike leaves a temporary rune. Dash through it within 2.65 seconds. Fire leaves a burning path, Frost slows nearby enemies and erases hostile shots, Storm chains lightning and Shadow pulls enemies toward a decoy. Each rune pays out once. These moves use the existing dash controls and do not change online play, Beacon Run or Kingdom Defense.
+- Open **Battle report** on the patrol or chapter results screen to see attack totals by type, the last three hits, and a suggestion for your next run. Totals count actual HP removed, including lingering damage. The report stays in memory until the next run.
+
+With the game running locally and Playwright available, run `node scripts/check-reversal.cjs` for a touch walkthrough and controlled tests of all ten guardians, all four rune effects, rotation, results and retry.
+
 ## Paw of Fame
 
 In Town Square, tap Queen Reese’s golden statue by the merchant or press **R**. You can also enter through **Tavern → Memorial → Paw of Fame**. Tap **Light a candle** or press Enter. A local copy with the optional private photograph shows the framed portrait instead. Tap it to enlarge it. Use Back or Escape to return. This tribute is always open and independent of guardian unlocks.

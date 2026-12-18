@@ -1,3 +1,4 @@
+import { trialBook } from "./TrialBook.js";
 import { spellBook } from "../config/SpellRunes.js";
 import { normalizeHearth } from "./Hearth.js";
 import { normalizeArmory } from "./Armory.js";
@@ -50,6 +51,7 @@ export function createDefaultSaveData() {
     bonds: normalizeBonds(),
     heroMastery: normalizeMastery(),
     armory: normalizeArmory(),
+    trials: trialBook(),
     hearth: normalizeHearth(),
     journey: normalizeJourney(),
     kingdom: normalizeKingdom(),
@@ -142,6 +144,7 @@ function normalizeSaveData(saveData) {
     bonds: normalizeBonds(saveData?.bonds),
     heroMastery: normalizeMastery(saveData?.heroMastery),
     armory: normalizeArmory(saveData?.armory),
+    trials: trialBook(saveData?.trials),
     hearth: normalizeHearth(saveData?.hearth),
     journey: normalizeJourney(saveData?.journey),
     kingdom: normalizeKingdom(saveData?.kingdom, saveData?.heroMastery),

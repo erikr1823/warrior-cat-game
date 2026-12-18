@@ -70,7 +70,7 @@ export function drawGroveHud(ctx,width,h) {
   ctx.restore();
 }
 
-export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,target) {
+export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,target,mobile=false) {
   const x=width/2;
   ctx.save();
   if (nightmare) {
@@ -83,7 +83,7 @@ export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,targ
     label(ctx,"NIGHTMARE",x-321,41,20,"#ffb797","center",true,157);
   }
   plate(ctx,x-222,14,444,52);
-  label(ctx, (wave?.waveName ?? wave?.worldName ?? "Patrol").toUpperCase(),x-55,41,21,gold,"center",true,284);
+  label(ctx, (wave?.waveName ?? wave?.worldName ?? "Patrol").toUpperCase(),x-55,41,mobile?26:21,gold,"center",true,284);
   label(ctx,formatTime(time),x+155,41,28);
   if (weather) {
     const title = [weather.timeLabel,weather.weatherLabel, weather.fullMoon ? "Full moon" : weather.seasonLabel].filter(Boolean).join("  /  ");
@@ -98,9 +98,9 @@ export function drawPatrolHeader(ctx,width,wave,time,boss,weather,nightmare,targ
       plate(ctx,x-178,y+70,356,43,tint);
       label(ctx,boss.guardian.move.toUpperCase(),x,y+91,21,tint,"center",true,328);
     }
-    label(ctx,boss.name.toUpperCase(),x-308,y+21,23,tint,"left",true,294);
-    label(ctx,"PHASE "+(boss.bossPhase ?? 1),x+68,y+21,15,muted);
-    label(ctx,Math.ceil(boss.health)+" / "+boss.maxHealth,x+308,y+21,18,ivory,"right");
+    label(ctx,boss.name.toUpperCase(),x-308,y+21,mobile?27:23,tint,"left",true,294);
+    label(ctx,"PHASE "+(boss.bossPhase ?? 1),x+54,y+21,mobile?21:15,muted);
+    label(ctx,Math.ceil(boss.health)+" / "+boss.maxHealth,x+308,y+21,mobile?23:18,ivory,"right",false,173);
     meter(ctx,x-308,y+40,616,12,boss.health/boss.maxHealth,"#c42d49","#ff936c");
     if(boss.trial){
       const warn=boss.windup>0;
@@ -187,9 +187,9 @@ export function drawArsenal(ctx,width,weapons,passives,mobile=false) {
     const branch=route?.branches.find(b=>b[0]===weapon.branch);
     const atMilestone=route && !weapon.isEvolved && weapon.level>=route.evolution.requiredLevel;
     const hint=atMilestone ? (linked ? "Ready to evolve" : "Find "+route.relic.name) : branch?.[1];
-    label(ctx,weapon.name,x+57,y+(hint?17:26),19,color,"left",true,172);
-    label(ctx,weapon.isEvolved?"EVO":"R"+weapon.level,x+274,y+26,16,ivory,"right");
-    if(hint) label(ctx,hint,x+57,y+37,15,atMilestone?gold:muted,"left",195);
+    label(ctx,weapon.name,x+57,y+(hint?16:26),mobile?25:19,color,"left",true,linked?150:166);
+    label(ctx,weapon.isEvolved?"EVO":"R"+weapon.level,x+277,y+26,mobile?21:16,ivory,"right",false,45);
+    if(hint) label(ctx,hint,x+57,y+39,mobile?19:15,atMilestone?gold:muted,"left",false,linked?151:169);
   }
   ctx.restore();
 }
@@ -627,7 +627,7 @@ export function drawPatrolReport(ui, summary, leaderboard, input) {
   backdrop.addColorStop(1,"#0d0a13");
   plate(ctx,270,59,1380,954,"#daa751",backdrop,24);
   plate(ctx,279,68,1362,936,"#ac785160","#0000",19);
-  label(ctx,summary.duoLoss?summary.duoLoss:summary.missedGate?"Extraction missed":summary.expedition ? (night?"Nightmare Expedition":"Expedition ended") : night ? "Nightmare ended" : "Patrol ended",cx,136,59,ivory,"center",true);
+  label(ctx,summary.duoLoss?summary.duoLoss:summary.missedGate?"Extraction missed":summary.expedition ? (night?"Nightmare Expedition":"Expedition ended") : night ? "Nightmare ended" : "Patrol ended",cx,136,55,ivory,"center",true,640);
 
   const totals = [
     ["Survived",formatTime(summary.survivalTime)], ["Floor",summary.floorReached],

@@ -100,7 +100,7 @@ export class RiftStones {
       if(s.until===Infinity&&near(s,p,188))s.until=s.period=1.35;
       if((s.until-=dt)>0)continue;
       const damage=s.owner?Math.ceil(s.owner.damage*.67):g.nightmare?12:8;
-      if(near(s,p,s.radius))hurtPlayer(g,damage,s);
+      if(near(s,p,s.radius))hurtPlayer(g,damage,s,"rift");
       if(g.expedition&&near(s,g.expedition.partner.position,s.radius))hurtPartner(g,damage);
       combat.fx("pulse",s,"#ff664e",s.radius,.39);
       if(s.kind===2){

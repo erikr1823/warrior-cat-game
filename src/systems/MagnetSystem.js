@@ -58,8 +58,13 @@ export class MagnetSystem {
   }
 
   trySpawn(game, x, y, source = "unknown") {
-    if (this.hasGroundMagnet()) {
-      return false;
+    const previous=this.pickups.find(m=>!m.isDead);
+    if(previous){
+      // Preserve the one-magnet limit. A distant, forgotten pickup must not
+      // suppress drops forever, and the guardian's guaranteed drop takes priority.
+      const p=game.player.position;
+      if(source!=="boss" && Math.hypot(previous.position.x-p.x,previous.position.y-p.y)<1800)return false;
+      previous.isDead=true;
     }
 
     const pickup = new MagnetPickup(x, y);

@@ -1,9 +1,10 @@
-import { patrolImage } from "./PatrolImages.js";
+import { patrolImage, ready } from "./PatrolImages.js";
 import { stamp } from "./PatrolArt.js";
 import { hashTile } from "../WorldTiles.js";
 import { FloatingLabel } from "../../entities/FloatingLabel.js";
 
 const atlas = patrolImage("landmarks");
+const sanctums = patrolImage("sanctums");
 const sx=1860, sy=1380;
 const bridge=0, inn=1, spring=2, abbey=3;
 const cuts=[[0,0,625,615],[626,0,628,615],[0,616,625,638],[626,616,628,638]];
@@ -53,8 +54,14 @@ function plot(id,i,j) {
   return sites;
 }
 
+// Test the shared sheets once after loading. Collision checks run for each
+// pursuer. Never create a solid wall until its painting is available.
+let atlasLoaded=false,sanctumsLoaded=false;
 export function hasSites(id) {
-  return Boolean(places[id] && atlas.naturalWidth);
+  return Boolean(places[id] && (atlasLoaded ||= ready(atlas)));
+}
+function visible(site){
+  return site.kind<arch || (sanctumsLoaded ||= ready(sanctums));
 }
 
 // Only the player and nearby active actors query collision each tick.
@@ -63,7 +70,8 @@ export function siteBlocks(id,x,y) {
   const i=Math.round(x/sx), j=Math.round(y/sy);
   if (Math.abs(x-i*sx)<270 || y-j*sy>292) return null;
   const sites=plot(id,i,j);
-  return sites[sites.length-1];
+  const site=sites[sites.length-1];
+  return site&&visible(site)?site:null;
 }
 
 export function visibleSites(id,x,y,right,bottom) {
@@ -73,7 +81,7 @@ export function visibleSites(id,x,y,right,bottom) {
     for(let i=Math.floor(x/sx);i<=Math.ceil(right/sx);i++) {
       for(const site of plot(id,i,j)) {
         const r=site.size*.5;
-        if (site.x+r>=x && site.x-r<=right && site.y+r>=y && site.y-r<=bottom) list.push(site);
+        if (visible(site) && site.x+r>=x && site.x-r<=right && site.y+r>=y && site.y-r<=bottom) list.push(site);
       }
     }
   }
@@ -144,7 +152,7 @@ export function visitSite(game,id) {
   if (land.claimed || !hasSites(id) || game.state!=="playing") return;
   const {x,y}=game.player.position;
   for (const site of plot(id,Math.round(x/sx),Math.round(y/sy))) {
-    if (Math.hypot(x-site.x,y-site.foot)>66) continue;
+    if (!visible(site) || Math.hypot(x-site.x,y-site.foot)>66) continue;
     land.claimed=true;
     game.coins+=12;
     game.feedback.onCoinCollect(x,y,12);

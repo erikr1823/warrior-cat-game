@@ -8,7 +8,7 @@ const radius=GameConfig.subBiomes.arenaRadius;
 // Cache only the clearing. Leaves and fireflies stay in world coordinates.
 function clearing(){
   const trees=[0,1,3,4,6,7].map(n=>stamp("wood",n,336));
-  if(!ground.naturalWidth||!trees.every(Boolean))return null;
+  if(!ground.complete||!ground.naturalWidth||!trees.every(Boolean))return null;
   const tile=document.createElement("canvas");
   tile.width=1640;tile.height=1160;
   const ctx=tile.getContext("2d"),random=mulberry32(714);

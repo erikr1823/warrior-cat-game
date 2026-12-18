@@ -1,3 +1,4 @@
+import { flyColors } from "./BannerArt.js";
 import { PawOfFame } from "./PawOfFame.js";
 import { painting } from "./Legend.js";
 import { District,drawDoor,visitTavern } from "./District.js";
@@ -12,7 +13,7 @@ import { drawWelcome, loadTownArt, drawProjects, townProjects, projectAt, kingdo
 import { drawCrown } from "../assets/patrol/RoyalCrown.js";
 import { GameConfig } from "../config/GameConfig.js";
 import { getPlayableCatDefinition } from "../config/PlayableCatDefinitions.js";
-import { baseSheet, petPose, wornPet, petSlots, petProfile, selectMember, petsReady } from "../assets/patrol/PetSkins.js";
+import { baseSheet, petPose, wornPet, activeSlot, petSlots, petProfile, selectMember, petsReady } from "../assets/patrol/PetSkins.js";
 import { frame, rect, text } from "./DenHall.js";
 import { button } from "./MenuPanels.js";
 
@@ -33,6 +34,13 @@ const stations=[
   station("merchantStall","Merchant",176,870,256,389,767,rect(0,552,318,295)),
   station("leaderboard","Leaderboards",1730,870,319,1515,760,rect(1600,550,320,292)),
 ];
+// A tap on the leader is optional. Keep the ground and every door usable.
+const remarks={
+  guardian:["I smelled a skeleton. Just the one bone.","Hold my shield. I heard a squirrel.","Red wave? Dash at it. Trust me."],
+  bruce:["I pushed a relic off the shelf. It was cursed.","If I fit in the chest, it’s mine.","The gold gap is safe. I checked."],
+  odin:["I call dibs on the biggest stick.","Nobody tell Odin I buried his shield.","Dash through the rune. I dare you."],
+  bramblepaw:["I trained for this in a cardboard box.","My battle cry is mostly purring.","A frost rune can wipe out their shots."]
+};
 const directions=["up","down","left","right"];
 const coords=(x,y)=>{
   x=clamp(x,328,1592);
@@ -106,6 +114,7 @@ export class TownSquare {
   time=0;
   enter(game,fresh=false) {
     this.district=null;
+    this.speech=null;
     this.tribute.prepare();
     this.projectArt=loadTownArt();
     this.welcome=fresh ? game.saveData.kingdom.unseen[0] : null;
@@ -183,7 +192,31 @@ export class TownSquare {
       }
       if (this.visitors.channel)this.visitors.send(hero);
     } else this.enter(game);
+    this.speak();
     game.feedback.audio.play("xpPickup");
+  }
+  visits=Object.create(null);
+  speak(){
+    const slot=this.hero.slot??activeSlot(this.hero.id);
+    const lines=remarks[slot]??remarks.bruce;
+    const index=this.visits[slot]??0;
+    this.visits[slot]=(index+1)%lines.length;
+    this.speech={line:lines[index],until:this.time+2.65};
+  }
+  drawSpeech(ctx){
+    const talk=this.speech;
+    if(!talk||talk.until<=this.time||this.hero.moving)return;
+    const {x,y}=this.hero;
+    ctx.save();
+    ctx.font="bold 31px Georgia";
+    const w=clamp(ctx.measureText(talk.line).width+68,300,762);
+    const left=clamp(x-w/2,32,1888-w),top=Math.max(255,y-248);
+    if(this.animated)ctx.globalAlpha=Math.min(1,(talk.until-this.time)*4);
+    frame(ctx,rect(left,top,w,76),"#1e1224fa","#f5c477",17);
+    ctx.fillStyle="#f5c477";
+    ctx.beginPath();ctx.moveTo(x-11,top+75);ctx.lineTo(x,top+89);ctx.lineTo(x+11,top+75);ctx.fill();
+    text(ctx,talk.line,left+w/2,top+38,31,"#fff0d1","center",true,w-42);
+    ctx.restore();
   }
   close(){this.visitors.close();}
   nearby(){
@@ -210,6 +243,7 @@ export class TownSquare {
     }
     if(this.district){
       const action=this.district.update(input,game,dt);
+      if(action==="rematch")return action;
       if(action==="close")this.district=null;
       if(action==="tribute")this.tribute.open(input);
       return null;
@@ -258,6 +292,11 @@ export class TownSquare {
       if(near?.squad){this.lead(near,game);return null;}
       if(near)return near.action||near.id;
     }
+    if(!hero.moving&&input.consumeUiClick(rect(hero.x-53,hero.y-130,106,113))){
+      this.destination=null;
+      this.speak();
+      return null;
+    }
     if(input.consumeUiClick(ground))this.destination=coords(input.mousePosition.x,input.mousePosition.y);
     let {x,y}=input.getMovementVector();
     const norm=Math.max(1,Math.hypot(x,y));
@@ -272,6 +311,7 @@ export class TownSquare {
     if(x||y)hero.dir=face(x,y);
     const pos=coords(hero.x+x*stride,hero.y+y*stride);
     hero.moving=distance(pos,hero)>.01;
+    if(hero.moving)this.speech=null;
     hero.phase=hero.moving?hero.phase+dt*10:1;
     Object.assign(hero,pos);
     if(this.welcome && this.projectArt.complete)this.welcomeTime+=dt;
@@ -384,6 +424,7 @@ export class TownSquare {
         ctx.restore();
       }
     }
+    flyColors(ctx,game.saveData.trials,t);
     drawStandard(ctx,game.saveData.defense);
     if(this.animated)drawWelcome(ctx,this.items,this.welcome,this.welcomeTime);
     const fade=ctx.createLinearGradient(0,910,0,1080);
@@ -411,6 +452,7 @@ export class TownSquare {
       ctx.fillStyle=winter?"#ebfaffed":seasonId==="spring"?"#ffbfcde3":seasonId==="summer"?"#ffda62cb":i%2?"#d77326dc":"#ca372aca";
       ctx.beginPath();ctx.ellipse(0,0,winter?3:6,1+3*Math.abs(Math.cos(i+t)),0,0,Math.PI*2);ctx.fill();ctx.restore();
     }
+    this.drawSpeech(ctx);
     button(ctx,input,leave,"‹  Menu");
     button(ctx,input,forgeButton,"Blacksmith",false,32);
     drawDoor(ctx,input,game.saveData.hearth);

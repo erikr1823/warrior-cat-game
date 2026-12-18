@@ -15,7 +15,8 @@ export class Footing {
   notice=0;
   update(game,dt) {
     const p=game.player,world=game.worldMap.activeWorldId;
-    const pool=poolAt(world,p.position);
+    const water=poolAt(world,p.position);
+    const pool=water&&game.combat?.ground?.frozen(game,water)?null:water;
     const type=types[pool?.kind];
     this.speed=type?.speed ?? 1;
     this.notice=Math.max(0,this.notice-dt);
@@ -55,7 +56,7 @@ export class Footing {
 export function enemyFooting(game,e,dt) {
   if (e.isBoss || e.isDead) return;
   const pool=poolAt(game.worldMap.activeWorldId,e.position);
-  if (!pool) {e.heat=0;return;}
+  if (!pool || game.combat?.ground?.frozen(game,pool)) {e.heat=0;return;}
   if (pool.kind!=="lava") {
     const factor=types[pool.kind].speed;
     e.velocity.x*=factor;e.velocity.y*=factor;

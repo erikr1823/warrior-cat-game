@@ -68,3 +68,29 @@ body {
   }
   #game-shell > canvas { transform: rotate(90deg); }
 }
+
+#opening-film {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #06070b;
+}
+#opening-film video { width: 100%; height: 100%; object-fit: contain; }
+#opening-film div {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+}
+#opening-film button {
+  background: #100e0bd9;
+  border: 1px solid #ba915a;
+  border-radius: 6px;
+  color: #ffe4ac;
+  min-height: 44px;
+  padding: 0 16px;
+  font: 600 15px Georgia, serif;
+  cursor: pointer;
+}
+#opening-film button:is(:hover,:focus-visible) { background: #50341d; }

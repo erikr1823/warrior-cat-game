@@ -51,4 +51,48 @@ function boot() {
   }
 }
 
-boot();
+function playOpening() {
+  if (location.hash.startsWith("#duo=") || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    boot();
+    return;
+  }
+  const intro = document.createElement("div");
+  intro.id = "opening-film";
+  intro.innerHTML = `
+    <video muted playsinline aria-label="Warrior Pets opening cinematic"></video>
+    <div><button type="button">Sound on</button><button type="button">Skip intro</button></div>`;
+  shell.append(intro);
+  const video = intro.querySelector("video");
+  const [sound, skip] = intro.querySelectorAll("button");
+  const timeout = setTimeout(finish, 22000);
+  function finish() {
+    if (!intro.isConnected) return;
+    clearTimeout(timeout);
+    window.removeEventListener("keydown", onKey);
+    window.removeEventListener("hashchange", finish);
+    intro.remove();
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    boot();
+  }
+  function onKey(event) {
+    if (event.key === "Escape" || (event.target !== sound && ["Enter", " "].includes(event.key))) {
+      event.preventDefault();
+      finish();
+    }
+  }
+  sound.onclick = () => {
+    video.muted = !video.muted;
+    sound.textContent = video.muted ? "Sound on" : "Mute";
+  };
+  skip.onclick = finish;
+  window.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", finish);
+  video.onended = video.onerror = finish;
+  video.muted = true;
+  video.src = "./src/assets/menu/warrior-pets-intro.mp4";
+  video.play().catch(finish);
+}
+
+playOpening();

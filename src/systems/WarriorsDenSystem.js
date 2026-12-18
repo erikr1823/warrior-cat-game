@@ -97,6 +97,7 @@ export class WarriorsDenSystem {
     this.catMemberButtons = [];
     this.purchaseFlash.time = 0;
     this.showPath = false;
+    this.selectedSeal = null;
     this.activeTab = id;
     this.layout = hallLayout(this.width, this.height, this.activeTab);
     this.scrollOffset = 0;
@@ -195,8 +196,15 @@ export class WarriorsDenSystem {
     }
 
     if (this.activeTab === "mastery") {
+      for(const seal of this.layout.seals){
+        if(input.consumeUiClick(seal)){
+          this.selectedSeal=seal.id;
+          return null;
+        }
+      }
       for(const b of this.layout.heroes) {
         if(input.consumeUiClick(b)) {
+          this.selectedSeal=null;
           game.playableCatSystem.select(saveData,b.id,game.saveSystem);
           return null;
         }

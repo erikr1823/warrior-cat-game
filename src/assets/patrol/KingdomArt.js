@@ -1,3 +1,4 @@
+import { ready } from "./PatrolImages.js";
 import { chapters } from "../../config/ShatteredKingdom.js";
 const images=new Map(),cache=new Map();
 export function kingdomArt(id){
@@ -14,7 +15,9 @@ const byWorld=new Map(chapters.map(c=>[c.world,c.foes]));
 export function creature(id){
   if(cache.has(id))return cache.get(id);
   const img=kingdomArt("foes");
-  if(!img.naturalWidth)return null;
+  // WebP exposes dimensions before pixels. Never turn that partial load
+  // into a blank atlas entry and eight permanently invisible walk frames.
+  if(!ready(img))return null;
   const sprite=document.createElement("canvas");
   sprite.width=sprite.height=192;
   const ctx=sprite.getContext("2d");
@@ -42,7 +45,7 @@ export function regionalEnemy(e){
 }
 export function paintSiteSprite(ctx,index,x,y,w){
   const img=kingdomArt("sites");
-  if(!img.naturalWidth)return;
+  if(!ready(img))return;
   const xs=[0,420,839,img.naturalWidth],ys=[0,415,825,img.naturalHeight];
   const col=index%3,row=Math.floor(index/3);
   ctx.drawImage(img,xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row],x-w/2,y-w,w,w);

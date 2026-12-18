@@ -1,3 +1,4 @@
+import { CrownWave } from "./CrownWave.js";
 import { hurtPlayer } from "./HazardSystem.js";
 import { courtyardPositionBlocked } from "./CourtyardNavigation.js";
 
@@ -26,6 +27,7 @@ function intersects(s,a,dx,dy,r){
 // One encounter owns all its props. They never enter the enemy pool or grant
 // loot. Breaking a ward opens a damage window, but every build can chip it down.
 export class GuardianTrial {
+  wave=new CrownWave();
   nodes=[];
   age=0;
   phase=0;
@@ -39,6 +41,8 @@ export class GuardianTrial {
     return id==="ossaryn"?["briarhart","vesper","caldera"][this.boss.bossPhase-1]:id;
   }
   hint(){
+    if(this.drill&&!this.wave.current)return this.near?"Get ready to dash through red":"Move closer to the guardian";
+    if(this.wave.current)return "Dash through red or take the gold gap";
     if(this.exposed>0)return "Exposed   ·   Strike now";
     if(this.kind==="ironmane"&&this.boss.windup)return "Sidestep the charge";
     if(this.kind==="rimehide"&&this.cooldown>0)return "Keep moving off the ice";
@@ -112,6 +116,15 @@ export class GuardianTrial {
         this.cooldown=this.exposed;
       }
     }
+    if(g.rematch?.drill){
+      this.drill=true;
+      this.near=distance(q,p)<=650;
+      this.wave.remaining=Math.min(2.3,this.wave.remaining);
+      this.wave.update(g,this,dt,from);
+      return;
+    }
+    this.wave.update(g,this,dt,from);
+    if(g.player.downed||g.player.isDead)return;
     if(this.cooldown>0){
       this.cooldown=Math.max(0,this.cooldown-dt);
       if(!this.cooldown)this.center=null;
@@ -123,7 +136,7 @@ export class GuardianTrial {
     }
     this.age+=dt;
     this.pulse-=dt;
-    const hit=(source,factor=1)=>hurtPlayer(g,Math.ceil(b.damage*factor),source);
+    const hit=(source,factor=1)=>hurtPlayer(g,Math.ceil(b.damage*factor),source,"trial");
     if(k==="ironmane"){
       if(b.charging&&this.nodes.some(n=>distance(n,q)<92))this.breakWard(g);
       return;

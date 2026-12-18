@@ -1,3 +1,4 @@
+import { LivingGround } from "./LivingGround.js";
 import { Adventure } from "./Adventure.js";
 import { Spellcraft } from "./Spellcraft.js";
 import { Crossroads } from "./Crossroads.js";
@@ -41,6 +42,7 @@ function imminent(g,p){
 }
 
 export class Combat {
+  ground=new LivingGround();
   stones=new RiftStones();
   deck=shuffledRelics();
   relics=new Map();
@@ -49,6 +51,7 @@ export class Combat {
   pending=[];
   scratch=[];
   dashes=0;
+  reversals=0;
   perfects=0;
   combos=0;
   kills=0;
@@ -342,6 +345,7 @@ export class Combat {
       this.hunt.resetField(g);
       this.legend.clearField();
       this.adventure.reset();
+      this.ground.clear();
       this.craft.clear();
       this.marks=new WeakMap();
     }
@@ -358,6 +362,7 @@ export class Combat {
     if(this.travel&&g.player.dashDuration<=0){
       const dash=this.travel;
       this.travel=null;
+      this.ground.touch(g,p,this.craft.spell?.element.id??this.style?.element);
       this.strike(g,p,dash);
       this.legend.dash(g,p,dash);
       this.craft.request("dash");
@@ -368,15 +373,17 @@ export class Combat {
         this.schedule("comet",p,.22);
       }
     }
-    this.stones.update(g,this,dt,from,skill);
+    if(this.ground.areas.length)this.ground.update(g,dt);
+    if(!g.rematch)this.stones.update(g,this,dt,from,skill);
     this.hunt.update(g,dt,from,skill);
     if(g.player.isDead)return;
-    this.roads?.update(g,dt);
-    this.adventure.update(g,dt,from);
+    this.roads?.update(g,dt,from);
+    if(g.player.isDead)return;
+    if(!g.rematch)this.adventure.update(g,dt,from);
     this.legend.update(g,dt);
     if(this.craft.spell){
       if(skill)this.craft.request("skill");
-      this.craft.update(g,dt);
+      this.craft.update(g,dt,from);
     }
     // Process only the entries present at frame start. A kill or hit may queue more.
     for(let i=this.pending.length-1;i>=0;i--){

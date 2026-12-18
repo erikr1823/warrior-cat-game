@@ -139,19 +139,21 @@ export class Player {
     this.bumpTime = GameConfig.player.bumpTime;
   }
 
-  takeDamage(amount, enemyPosition, game = null) {
+  takeDamage(amount, enemyPosition, game = null, source = null) {
     if (this.godMode || this.invincibilityTime > 0 || this.downed || this.isDead) {
       return false;
     }
 
     if(game?.combat?.hunt.pact?.id==="heavy")amount=Math.max(1,Math.round(amount*.65));
+    const lost=Math.min(amount,this.health);
+    game?.battleReport?.hit(game,lost,enemyPosition,source);
     this.health = Math.max(0, this.health - amount);
     bloomAfterHit(game, this);
     this.invincibilityTime = this.invincibilityDuration;
     this.registerBump(enemyPosition);
 
     if (game?.runTracker) {
-      game.runTracker.damageTaken = (game.runTracker.damageTaken ?? 0) + amount;
+      game.runTracker.damageTaken = (game.runTracker.damageTaken ?? 0) + lost;
     }
 
     if (this.health <= 0) {

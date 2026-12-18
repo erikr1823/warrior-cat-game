@@ -1,3 +1,4 @@
+import { huntArt } from "./WildHunt.js";
 import { kingdomArt } from "../assets/patrol/KingdomArt.js";
 import { squadArt } from "./ExpeditionRoster.js";
 import { ready, warmPatrolImages } from "../assets/patrol/PatrolImages.js";
@@ -24,7 +25,11 @@ export class PatrolLoading {
     const hero = getPlayableCatDefinition(game.saveData.selectedCharacter);
     this.required = defenseAssets ? [...defenseAssets, baseSheet(hero.spriteSetId)] : [...warmPatrolImages(), slate, baseSheet(hero.spriteSetId)];
     if (expedition) this.required=[...new Set([...this.required,...squadArt(game.saveData)])];
-    if(chapter!==null)this.required.push(kingdomArt('sites'),kingdomArt('foes'));
+    // Request the regional roster and bells before the first encounter.
+    // Ordinary patrols can use the loaded starter sprites while these stream.
+    huntArt();
+    const foes=kingdomArt("foes");
+    if(chapter!==null)this.required.push(kingdomArt("sites"),foes);
     this.lastProgress = performance.now();
     this.count = 0;
     this.failed = false;
@@ -34,13 +39,14 @@ export class PatrolLoading {
     const input = game.input;
     if (input.wasPauseJustPressed() || input.consumeUiClick(this.failed ? cancel : back)) {
       game.pendingPatrol = null;
-      if (game.state === "menu" && game.menu.page === "town") game.menu.town.enter(game);
+      if (!this.rematch && game.state === "menu" && game.menu.page === "town") game.menu.town.enter(game);
       return;
     }
     const missing = this.required.filter(img => !ready(img));
     if (!missing.length) {
       game.pendingPatrol = null;
-      if (this.defenseAssets) game.startDefense(this.nightmare,this.endless);
+      if(this.rematch)this.rematch.begin(game);
+      else if (this.defenseAssets) game.startDefense(this.nightmare,this.endless);
       else game.startRun(this.nightmare, this.race, this.expedition,this.chapter);
       return;
     }
@@ -76,8 +82,8 @@ export class PatrolLoading {
     ctx.fillRect(0, 0, 1920, 1080);
     const pct = this.count / this.required.length;
     const gold = "#ffce83";
-    text(ctx, this.chapter!==null?"THE SHATTERED KINGDOM":this.expedition ? "S Q U A D    E X P E D I T I O N" : this.endless ? "E N D L E S S   S I E G E" : this.defenseAssets ? "K I N G D O M   D E F E N S E" : this.nightmare ? "N I G H T M A R E" : "C A S T L E   C O U R T Y A R D", 960, 578, 29, gold);
-    text(ctx, this.failed ? "The path is blocked" : this.chapter!==null?"Entering chapter "+(this.chapter+1):this.defenseAssets ? "Preparing the defense" : "Preparing your patrol", 960, 659, 58, "#fff0d2", "center", true);
+    text(ctx, this.rematch?"G U A R D I A N    R E M A T C H":this.chapter!==null?"THE SHATTERED KINGDOM":this.expedition ? "S Q U A D    E X P E D I T I O N" : this.endless ? "E N D L E S S   S I E G E" : this.defenseAssets ? "K I N G D O M   D E F E N S E" : this.nightmare ? "N I G H T M A R E" : "C A S T L E   C O U R T Y A R D", 960, 578, 29, gold);
+    text(ctx, this.failed ? "The path is blocked" : this.rematch?this.rematch.boss.name:this.chapter!==null?"Entering chapter "+(this.chapter+1):this.defenseAssets ? "Preparing the defense" : "Preparing your patrol", 960, 659, 58, "#fff0d2", "center", true);
     frame(ctx, rect(565, 727, 790, 22), "#211623", "#b68a55");
     if (pct) frame(ctx, rect(570, 732, 780*pct, 12), gold, gold);
     text(ctx, this.failed ? "Check your connection and try again." :

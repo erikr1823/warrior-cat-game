@@ -1,3 +1,4 @@
+import { meetGuardian } from "./TrialBook.js";
 import { GuardianEntrance } from "./GuardianEntrance.js";
 import { startGate } from "./Extraction.js";
 import { GameConfig } from "../config/GameConfig.js";
@@ -68,6 +69,7 @@ export class BossDirector {
     boss.controller=guardianController();
     initBossPhase(boss);
     game.combat?.hunt.begin(game,boss);
+    meetGuardian(game,def);
     game.enemies.push(boss);
     startGate(game,boss,wave);
     game.feedback.onBossSpawn(boss);

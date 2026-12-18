@@ -1,3 +1,4 @@
+import { drawWave } from "./CrownWave.js";
 import { enemyArt } from "../assets/patrol/PatrolArt.js";
 import { frame,rect,text } from "./DenHall.js";
 
@@ -114,7 +115,10 @@ export function drawHunt(ctx,g,h){
       ray(ctx,p,{x:p.x+420*d.x,y:p.y+420*d.y},"#ffc693ad",3);
     }
   }
-  if(h.trial&&!h.trial.boss.isDead)trialArt(ctx,h.trial);
+  if(h.trial&&!h.trial.boss.isDead){
+    trialArt(ctx,h.trial);
+    drawWave(ctx,h.trial.wave.current);
+  }
   const c=h.camp;
   if(c?.time>=2.55){
     arc(ctx,c,106,"#2a0a14",11,0,tau,"#d6382d54");
@@ -129,7 +133,8 @@ export function drawHunt(ctx,g,h){
   ctx.restore();
 }
 export function drawHuntHud(ctx,g,h){
-  const move=h.camp?.time>=2.55,boss=h.trial&&!h.trial.boss.isDead;
+  const boss=h.trial&&!h.trial.boss.isDead;
+  const move=h.camp?.time>=2.55&&!(boss&&h.trial.wave.current);
   if(!move&&!boss)return;
   const msg=move?"Move out of the red ring":h.trial.hint();
   const color=move?"#ffab89":h.trial.exposed?mint:gold;

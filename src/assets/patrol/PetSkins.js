@@ -1,6 +1,6 @@
 // Work on a square crop only. Atlas coordinates are in the original 1254px sheets.
 // The left-facing walk cycle is mirrored by HeroAtlas after the skin is painted.
-import { heroFrame } from "./HeroAtlas.js";
+import { heroFrame, invalidateHeroFrames } from "./HeroAtlas.js";
 import { GameConfig } from "../../config/GameConfig.js";
 
 export const petTypes = {
@@ -67,12 +67,13 @@ function preset(slot,enabled=false){
   const spec=defaults[slot];
   if(!spec.cloak)return null;
   const sheet=baseSheet(spec.base);
-  if(slot==="odin"&&sheet.naturalWidth&&minnieArt.naturalWidth)
+  if(slot==="odin"&&sheet.complete&&sheet.naturalWidth&&minnieArt.complete&&minnieArt.naturalWidth)
     return {...spec,preset:true,skin:minnieSkin(),slot,enabled};
   const skin=square(1254),ctx=skin.getContext("2d");
   function bake(){
     ctx.drawImage(sheet,0,0);
     shadeCloth(ctx,spec.base,spec.cloak,slot==="odin"?[93,94,108]:[210,205,195]);
+    invalidateHeroFrames(skin);
   }
   if(sheet.complete&&sheet.naturalWidth)bake();
   else sheet.addEventListener("load",bake,{once:true});

@@ -1,3 +1,4 @@
+import { drawWager } from "./CursedRoad.js";
 import { frame,rect,text } from "./DenHall.js";
 import { enemyArt } from "../assets/patrol/PatrolArt.js";
 
@@ -92,5 +93,6 @@ export function drawRoads(c,g,r){
   }
   frame(c,enterRoad,choice?"#15504b":"#161729",choice?jade:"#766353",22);
   text(c,choice?"Travel to "+choice.chapter.name+"   ›":"Select a road",960,944,40,choice?pearl:"#c0afb2","center",true,558);
+  drawWager(c,g,r,still?0:r.time);
   c.restore();
 }

@@ -1,3 +1,4 @@
+import { ready } from "../assets/patrol/PatrolImages.js";
 import { guardians } from "../config/BiomeBosses.js";
 import { activeSlot,petProfile,defaults,petPose,baseSheet } from "../assets/patrol/PetSkins.js";
 
@@ -85,7 +86,7 @@ const icons=new Map();
 export function icon(id){
   if(icons.has(id))return icons.get(id);
   const source=forgeArt();
-  if(!source.naturalWidth||!items[id])return null;
+  if(!ready(source)||!items[id])return null;
   const cuts=[[0,285,568,833,1132,1402],[0,285,568,830,1134,1402],[0,285,568,819,1137,1402],[0,286,568,818,1130,1402]];
   const {type:i,set:j}=items[id],col=cuts[j];
   const ys=[0,274,555,833,1122];

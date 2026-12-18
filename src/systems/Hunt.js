@@ -197,7 +197,7 @@ export class Hunt {
     if(g.player.downed||g.player.isDead)return;
     // A fixed patch of ground, small enough to circle inside a capture site.
     // Stepping out resets both the tell and the escalating damage.
-    if(g.survivalTime<4&&!g.nightmare)return;
+    if(g.rematch?.drill||g.survivalTime<4&&!g.nightmare)return;
     if(!this.camp||(p.x-this.camp.x)**2+(p.y-this.camp.y)**2>106**2){
       this.camp={...p,time:0,hits:0,next:4};
     }

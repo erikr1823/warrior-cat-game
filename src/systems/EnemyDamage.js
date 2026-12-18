@@ -28,8 +28,15 @@ import {
 } from "./ClanRewardSystem.js";
 import { getXpGemTierRollBonus } from "../config/RunBalanceDefinitions.js";
 
+// Only credit HP removed. Count status ticks once, without repeating hit effects.
+function creditDamage(game,enemy,amount,impact) {
+  const dealt=Math.max(0,Math.min(amount,enemy.health));
+  game.battleReport?.dealt(impact,dealt);
+  if(game.runTracker)game.runTracker.damageDealt=(game.runTracker.damageDealt??0)+dealt;
+}
+
 export function damageEnemy(game, enemy, damage, direction = null, impact = null) {
-  if (enemy.isDead) {
+  if (enemy.isDead||game.rematch?.drill) {
     return false;
   }
 
@@ -79,10 +86,10 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
   game.traitSystem?.registerWeaponHit();
 
   if(game.combat&&!godMode)finalDamage=game.combat.hunt.adjust(enemy,finalDamage,hitDirection);
+  creditDamage(game,enemy,finalDamage,impact);
   enemy.takeDamage(finalDamage, hitDirection);
   game.combat?.impact(game,enemy,impact);
   game.awakening?.hit(game,enemy);
-  game.runTracker.damageDealt = (game.runTracker?.damageDealt ?? 0) + finalDamage;
   game.damageNumbers.push(
     new DamageNumber(
       enemy.position.x,
@@ -118,7 +125,9 @@ export function damageEnemy(game, enemy, damage, direction = null, impact = null
 // extra on-hit effects, but its kills still count for loot, seals and bosses.
 function applyStatusDamage(game, enemy, amount, impact) {
   if (enemy.isDead) return;
-  enemy.health -= enemy.trial ? enemy.trial.adjust(amount) : amount;
+  const applied=enemy.trial ? enemy.trial.adjust(amount) : amount;
+  creditDamage(game,enemy,applied,"status");
+  enemy.health -= applied;
   if (enemy.health > 0) return;
   enemy.isDead = true;
   enemy.deathLinger = GameConfig.feel?.enemyDeathFade ?? 0.34;
@@ -126,6 +135,7 @@ function applyStatusDamage(game, enemy, amount, impact) {
 }
 
 function finishEnemy(game, enemy, impact, isCrit, hitDirection) {
+  if(game.rematch)return true;
   // A raised soldier has already paid out its kill, loot and mastery credit.
   if(enemy.order?.ghost){
     game.feedback.onEnemyDeath(enemy,{impact,isCrit,direction:hitDirection});
